@@ -46,7 +46,7 @@ export default function LoginPage() {
       if (data.success && data.accessToken) {
         setStoredToken(data.accessToken, data.user.role, data.user.name);
         toast.success(`Selamat datang, ${data.user.name}!`);
-        router.push("/");
+        window.location.href = "/";
       } else {
         toast.error(data.message || "PIN tidak valid atau ditolak");
         setPin("");

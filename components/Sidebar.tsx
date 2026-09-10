@@ -41,7 +41,7 @@ export default function Sidebar() {
 
   const handleLogout = () => {
     clearStoredToken();
-    router.push("/login");
+    window.location.href = "/login";
   };
 
   if (pathname === "/login") return null;
@@ -88,8 +88,8 @@ export default function Sidebar() {
             <Shield className="w-4 h-4 text-red-400" />
           </div>
           <div className="overflow-hidden">
-            <p className="text-sm font-semibold text-white truncate">{user?.name || "Administrator"}</p>
-            <p className="text-xs text-slate-400 uppercase tracking-wider">{user?.role || "Master"}</p>
+            <p className="text-sm font-semibold text-white truncate">{user?.name || "Admin Panitia"}</p>
+            <p className="text-xs text-red-400 font-semibold uppercase tracking-wider">{user?.role ? user.role.toUpperCase() : "PANITIA"}</p>
           </div>
         </div>
 

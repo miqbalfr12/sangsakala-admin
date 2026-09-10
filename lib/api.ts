@@ -12,11 +12,14 @@ export function syncAdminCookie() {
   if (token) {
     const hostname = window.location.hostname;
     const isProd = hostname.endsWith("sangsakala.com");
-    const domainPart = isProd ? "; domain=.sangsakala.com" : "";
-    const securePart = isProd ? "; Secure" : "";
+    const securePart = isProd || window.location.protocol === "https:" ? "; Secure" : "";
     const maxAge = 60 * 60 * 24 * 7; // 7 days
-    document.cookie = `sangsakala_admin_token=${encodeURIComponent(token)}; path=/; max-age=${maxAge}${domainPart}${securePart}; SameSite=Lax`;
-    document.cookie = `sangsakala_admin_role=${encodeURIComponent(role)}; path=/; max-age=${maxAge}${domainPart}${securePart}; SameSite=Lax`;
+    document.cookie = `sangsakala_admin_token=${encodeURIComponent(token)}; path=/; max-age=${maxAge}${securePart}; SameSite=Lax`;
+    document.cookie = `sangsakala_admin_role=${encodeURIComponent(role)}; path=/; max-age=${maxAge}${securePart}; SameSite=Lax`;
+    if (isProd) {
+      document.cookie = `sangsakala_admin_token=${encodeURIComponent(token)}; path=/; domain=.sangsakala.com; max-age=${maxAge}${securePart}; SameSite=Lax`;
+      document.cookie = `sangsakala_admin_role=${encodeURIComponent(role)}; path=/; domain=.sangsakala.com; max-age=${maxAge}${securePart}; SameSite=Lax`;
+    }
   }
 }
 
@@ -36,11 +39,13 @@ export function clearStoredToken() {
 
   const hostname = window.location.hostname;
   const isProd = hostname.endsWith("sangsakala.com");
-  const domainPart = isProd ? "; domain=.sangsakala.com" : "";
-  document.cookie = `sangsakala_admin_token=; path=/; max-age=0${domainPart}; SameSite=Lax`;
-  document.cookie = `sangsakala_admin_role=; path=/; max-age=0${domainPart}; SameSite=Lax`;
-  document.cookie = `sangsakala_admin_token=; path=/; max-age=0; SameSite=Lax`;
-  document.cookie = `sangsakala_admin_role=; path=/; max-age=0; SameSite=Lax`;
+  const securePart = isProd || window.location.protocol === "https:" ? "; Secure" : "";
+  document.cookie = `sangsakala_admin_token=; path=/; max-age=0${securePart}; SameSite=Lax`;
+  document.cookie = `sangsakala_admin_role=; path=/; max-age=0${securePart}; SameSite=Lax`;
+  if (isProd) {
+    document.cookie = `sangsakala_admin_token=; path=/; domain=.sangsakala.com; max-age=0${securePart}; SameSite=Lax`;
+    document.cookie = `sangsakala_admin_role=; path=/; domain=.sangsakala.com; max-age=0${securePart}; SameSite=Lax`;
+  }
 }
 
 export function getStoredUser() {
