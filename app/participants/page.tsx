@@ -265,6 +265,37 @@ export default function ParticipantsPage() {
     }
   };
 
+  const handleDeleteParticipant = async (p: any) => {
+    if (!p) return;
+    const confirmDelete = confirm(
+      `⚠️ PERINGATAN: Apakah Anda yakin ingin MENGHAPUS PERMANEN peserta ini?\n\n` +
+      `Nama: ${p.name}\n` +
+      `ID Peserta: ${p.uniqueId}\n` +
+      `Kontingen: ${p.kontingen || "-"}\n\n` +
+      `Seluruh data pendaftaran kategori dan alokasi nomor G-BT peserta ini akan dihapus dari database. Lanjutkan?`
+    );
+    if (!confirmDelete) return;
+
+    const toastId = toast.loading(`Menghapus peserta ${p.name}...`);
+    try {
+      const res = await fetchApi(`/admin/participants/${p.id}`, {
+        method: "DELETE",
+      });
+
+      if (res.success) {
+        toast.success(res.message || `Peserta ${p.name} berhasil dihapus!`, { id: toastId });
+        if (editingPart?.id === p.id) {
+          setEditingPart(null);
+        }
+        loadData();
+      } else {
+        toast.error(res.message || "Gagal menghapus peserta", { id: toastId });
+      }
+    } catch (err: any) {
+      toast.error("Terjadi kesalahan saat menghapus peserta", { id: toastId });
+    }
+  };
+
   const handleSyncSpreadsheet = async () => {
     if (
       !confirm(
@@ -539,13 +570,22 @@ export default function ParticipantsPage() {
                       )}
                     </td>
                     <td className="px-5 py-4 text-center">
-                      <button
-                        onClick={() => openEditModal(p)}
-                        className="p-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white transition-all border border-slate-700"
-                        title="Full Edit Atlet & Kategori"
-                      >
-                        <Edit2 className="w-3.5 h-3.5" />
-                      </button>
+                      <div className="flex items-center justify-center gap-1.5">
+                        <button
+                          onClick={() => openEditModal(p)}
+                          className="p-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white transition-all border border-slate-700"
+                          title="Full Edit Atlet & Kategori"
+                        >
+                          <Edit2 className="w-3.5 h-3.5" />
+                        </button>
+                        <button
+                          onClick={() => handleDeleteParticipant(p)}
+                          className="p-1.5 rounded-lg bg-rose-950/40 hover:bg-rose-900/60 text-rose-400 hover:text-rose-200 transition-all border border-rose-800/60"
+                          title="Hapus Peserta"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
                     </td>
                   </tr>
                 ))
@@ -781,22 +821,32 @@ export default function ParticipantsPage() {
               </div>
 
               {/* ACTION BUTTONS */}
-              <div className="pt-3 flex items-center justify-end gap-3 border-t border-slate-800">
+              <div className="pt-3 flex items-center justify-between gap-3 border-t border-slate-800">
                 <button
                   type="button"
-                  onClick={() => setEditingPart(null)}
-                  className="px-4 py-2 rounded-lg text-xs font-semibold text-slate-400 hover:text-white bg-slate-800 hover:bg-slate-700 transition-colors"
+                  onClick={() => handleDeleteParticipant(editingPart)}
+                  className="flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-semibold text-rose-400 hover:text-rose-200 bg-rose-950/40 hover:bg-rose-900/60 border border-rose-800/60 transition-colors"
                 >
-                  Tutup
+                  <Trash2 className="w-3.5 h-3.5" />
+                  <span>Hapus Peserta</span>
                 </button>
-                <button
-                  type="submit"
-                  disabled={saving}
-                  className="flex items-center gap-2 px-5 py-2 rounded-lg text-xs font-semibold text-white bg-red-600 hover:bg-red-500 shadow-md shadow-red-600/30 transition-all disabled:opacity-50"
-                >
-                  <Save className="w-3.5 h-3.5" />
-                  <span>{saving ? "Menyimpan..." : "Simpan Seluruh Perubahan"}</span>
-                </button>
+                <div className="flex items-center gap-3">
+                  <button
+                    type="button"
+                    onClick={() => setEditingPart(null)}
+                    className="px-4 py-2 rounded-lg text-xs font-semibold text-slate-400 hover:text-white bg-slate-800 hover:bg-slate-700 transition-colors"
+                  >
+                    Tutup
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={saving}
+                    className="flex items-center gap-2 px-5 py-2 rounded-lg text-xs font-semibold text-white bg-red-600 hover:bg-red-500 shadow-md shadow-red-600/30 transition-all disabled:opacity-50"
+                  >
+                    <Save className="w-3.5 h-3.5" />
+                    <span>{saving ? "Menyimpan..." : "Simpan Seluruh Perubahan"}</span>
+                  </button>
+                </div>
               </div>
             </form>
           </div>
