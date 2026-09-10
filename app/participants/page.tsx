@@ -24,7 +24,7 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 
-type SortField = "uniqueId" | "name" | "kontingen" | "category" | "gbt" | "status" | "absen";
+type SortField = "regNum" | "uniqueId" | "name" | "kontingen" | "category" | "gbt" | "status" | "absen";
 type SortDirection = "asc" | "desc";
 
 export default function ParticipantsPage() {
@@ -36,7 +36,7 @@ export default function ParticipantsPage() {
   const [loading, setLoading] = useState(true);
 
   // Sorting State
-  const [sortField, setSortField] = useState<SortField>("name");
+  const [sortField, setSortField] = useState<SortField>("regNum");
   const [sortDirection, setSortDirection] = useState<SortDirection>("asc");
 
   // Edit Modal State
@@ -110,6 +110,9 @@ export default function ParticipantsPage() {
     list.sort((a, b) => {
       let comparison = 0;
       switch (sortField) {
+        case "regNum":
+          comparison = (a.regNum ?? 0) - (b.regNum ?? 0);
+          break;
         case "uniqueId":
           comparison = (a.uniqueId || "").localeCompare(b.uniqueId || "");
           break;
@@ -380,6 +383,16 @@ export default function ParticipantsPage() {
           <table className="w-full text-left text-sm">
             <thead className="bg-slate-950/80 border-b border-slate-800 text-xs text-slate-400 uppercase tracking-wider font-semibold">
               <tr>
+                <th className="px-4 py-4 w-16 text-center cursor-pointer hover:text-white transition-colors" onClick={() => handleSort("regNum")}>
+                  <div className="flex items-center justify-center gap-1">
+                    <span>No.</span>
+                    {sortField === "regNum" ? (
+                      sortDirection === "asc" ? <ArrowUp className="w-3.5 h-3.5 text-red-400" /> : <ArrowDown className="w-3.5 h-3.5 text-red-400" />
+                    ) : (
+                      <ArrowUpDown className="w-3 h-3 text-slate-600" />
+                    )}
+                  </div>
+                </th>
                 <th className="px-5 py-4 cursor-pointer hover:text-white transition-colors" onClick={() => handleSort("uniqueId")}>
                   <div className="flex items-center gap-1.5">
                     <span>ID Peserta</span>
@@ -456,19 +469,22 @@ export default function ParticipantsPage() {
             <tbody className="divide-y divide-slate-800/60">
               {loading ? (
                 <tr>
-                  <td colSpan={8} className="px-5 py-10 text-center text-slate-500">
+                  <td colSpan={9} className="px-5 py-10 text-center text-slate-500">
                     Memuat data atlet...
                   </td>
                 </tr>
               ) : sortedParticipants.length === 0 ? (
                 <tr>
-                  <td colSpan={8} className="px-5 py-10 text-center text-slate-500">
+                  <td colSpan={9} className="px-5 py-10 text-center text-slate-500">
                     Tidak ada data atlet yang sesuai.
                   </td>
                 </tr>
               ) : (
                 sortedParticipants.map((p) => (
                   <tr key={p.id} className="hover:bg-slate-800/30 transition-colors">
+                    <td className="px-4 py-4 text-center font-mono text-slate-400 font-semibold text-xs">
+                      {p.regNum}
+                    </td>
                     <td className="px-5 py-4 font-mono font-bold text-red-400">{p.uniqueId}</td>
                     <td className="px-5 py-4 font-semibold text-white">{p.name}</td>
                     <td className="px-5 py-4 text-slate-300">
