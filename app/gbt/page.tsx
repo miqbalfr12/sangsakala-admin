@@ -129,10 +129,15 @@ export default function GbtManagerPage() {
     try {
       const res = await fetchApi("/admin/stats");
       if (res.success && res.categories) {
-        // Filter out official categories from G-BT Manager
-        const compCats = res.categories.filter((c: any) => !c.isOfficial);
+        // Filter out official categories from G-BT Manager (Official tidak bertanding / tidak memiliki G-BT)
+        const isOfficialCategory = (c: any) =>
+          Boolean(c.isOfficial) ||
+          c.slug === "official" ||
+          c.name?.toLowerCase().includes("official");
+
+        const compCats = res.categories.filter((c: any) => !isOfficialCategory(c));
         setCategories(compCats);
-        if (!selectedCatId && compCats.length > 0) {
+        if ((!selectedCatId || !compCats.some((c: any) => c.id === selectedCatId)) && compCats.length > 0) {
           setSelectedCatId(compCats[0].id);
         }
       }

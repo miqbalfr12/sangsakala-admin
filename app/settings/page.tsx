@@ -18,6 +18,7 @@ import {
   Trophy,
   Zap,
   RotateCcw,
+  FileSpreadsheet,
 } from "lucide-react";
 import { toast } from "sonner";
 
@@ -35,6 +36,7 @@ interface StageCategory {
 
 export default function SettingsPage() {
   const [syncingPanitia, setSyncingPanitia] = useState(false);
+  const [syncingParticipants, setSyncingParticipants] = useState(false);
   const [loggingOutAll, setLoggingOutAll] = useState(false);
 
   // Stage Controller State
@@ -146,6 +148,31 @@ export default function SettingsPage() {
       toast.error("Terjadi kesalahan jaringan");
     } finally {
       setSyncingPanitia(false);
+    }
+  };
+
+  const handleSyncParticipants = async () => {
+    if (
+      !confirm(
+        "Tarik data pendaftar terbaru dari Google Spreadsheet ke database?\nData baru akan otomatis dimasukkan dan disusunkan nomor G-BT jika lunas."
+      )
+    ) {
+      return;
+    }
+
+    setSyncingParticipants(true);
+    const toastId = toast.loading("Sedang menyinkronkan data pendaftar dari Google Spreadsheet...");
+    try {
+      const res = await fetchApi("/admin/sync-participants", { method: "POST" });
+      if (res.success) {
+        toast.success(res.message, { id: toastId, duration: 6000 });
+      } else {
+        toast.error(res.message || "Gagal menyinkronkan data pendaftar", { id: toastId });
+      }
+    } catch (err: any) {
+      toast.error("Terjadi kesalahan jaringan", { id: toastId });
+    } finally {
+      setSyncingParticipants(false);
     }
   };
 
@@ -389,7 +416,31 @@ export default function SettingsPage() {
       </div>
 
       {/* Grid Kartu Tindakan */}
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+        {/* Sinkronisasi Pendaftar Master Sheet */}
+        <div className="bg-slate-900 border border-slate-800 rounded-2xl p-6 flex flex-col justify-between space-y-4 shadow-lg">
+          <div>
+            <div className="flex items-center gap-3 mb-2">
+              <div className="w-10 h-10 rounded-xl bg-emerald-600/10 text-emerald-400 flex items-center justify-center">
+                <FileSpreadsheet className="w-5 h-5" />
+              </div>
+              <h3 className="font-bold text-white text-base">Sync Pendaftar Master</h3>
+            </div>
+            <p className="text-xs text-slate-400 leading-relaxed">
+              Tarik pendaftar baru dari tab <strong className="text-slate-200">Pendaftaran Event</strong> di Google Spreadsheet Master. Pendaftar baru otomatis masuk database & slot G-BT disusun.
+            </p>
+          </div>
+
+          <button
+            onClick={handleSyncParticipants}
+            disabled={syncingParticipants}
+            className="flex items-center justify-center gap-2 bg-emerald-600 hover:bg-emerald-500 active:scale-98 text-white px-4 py-2.5 rounded-xl text-xs font-semibold shadow-md shadow-emerald-600/20 transition-all disabled:opacity-50"
+          >
+            <FileSpreadsheet className={`w-4 h-4 ${syncingParticipants ? "animate-spin" : ""}`} />
+            <span>{syncingParticipants ? "Menyinkronkan..." : "Sinkronkan Pendaftar (1-Klik)"}</span>
+          </button>
+        </div>
+
         {/* Sinkronisasi Panitia */}
         <div className="bg-slate-900 border border-slate-800 rounded-2xl p-6 flex flex-col justify-between space-y-4 shadow-lg">
           <div>

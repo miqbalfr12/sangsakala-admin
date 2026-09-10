@@ -17,9 +17,15 @@ export default function BracketPage() {
     try {
       const res = await fetchApi("/admin/stages");
       if (res.success && res.categories) {
-        setCategories(res.categories);
-        if (!selectedCatId && res.categories.length > 0) {
-          setSelectedCatId(res.categories[0].id);
+        const isOfficialCategory = (c: any) =>
+          Boolean(c.isOfficial) ||
+          c.slug === "official" ||
+          c.name?.toLowerCase().includes("official");
+
+        const compCats = res.categories.filter((c: any) => !isOfficialCategory(c));
+        setCategories(compCats);
+        if (!selectedCatId && compCats.length > 0) {
+          setSelectedCatId(compCats[0].id);
         }
       }
     } catch (err: any) {

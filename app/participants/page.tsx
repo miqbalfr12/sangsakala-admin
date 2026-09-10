@@ -19,6 +19,7 @@ import {
   Trash2,
   Tag,
   UserCheck,
+  FileSpreadsheet,
 } from "lucide-react";
 import { toast } from "sonner";
 
@@ -54,6 +55,7 @@ export default function ParticipantsPage() {
   const [saving, setSaving] = useState(false);
   const [addingCat, setAddingCat] = useState(false);
   const [removingCatId, setRemovingCatId] = useState<string | null>(null);
+  const [syncing, setSyncing] = useState(false);
 
   const loadData = async () => {
     setLoading(true);
@@ -255,6 +257,35 @@ export default function ParticipantsPage() {
     }
   };
 
+  const handleSyncSpreadsheet = async () => {
+    if (
+      !confirm(
+        "Tarik data pendaftar terbaru dari Google Spreadsheet ke database?\nData baru akan otomatis dimasukkan dan disusunkan nomor G-BT jika lunas."
+      )
+    ) {
+      return;
+    }
+
+    setSyncing(true);
+    const toastId = toast.loading("Sedang menyinkronkan data pendaftar dari Google Spreadsheet...");
+    try {
+      const res = await fetchApi("/admin/sync-participants", {
+        method: "POST",
+      });
+
+      if (res.success) {
+        toast.success(res.message || "Sinkronisasi berhasil!", { id: toastId, duration: 6000 });
+        await loadData();
+      } else {
+        toast.error(res.message || "Gagal menyinkronkan data", { id: toastId });
+      }
+    } catch (err: any) {
+      toast.error("Terjadi kesalahan jaringan saat sinkronisasi", { id: toastId });
+    } finally {
+      setSyncing(false);
+    }
+  };
+
   return (
     <div className="space-y-6">
       {/* Header */}
@@ -266,14 +297,26 @@ export default function ParticipantsPage() {
           </p>
         </div>
 
-        <button
-          onClick={loadData}
-          disabled={loading}
-          className="flex items-center gap-2 bg-slate-800 hover:bg-slate-700 text-slate-200 px-4 py-2 rounded-lg text-xs font-semibold border border-slate-700 transition-all self-start"
-        >
-          <RefreshCw className={`w-3.5 h-3.5 ${loading ? "animate-spin" : ""}`} />
-          <span>Segarkan Data</span>
-        </button>
+        <div className="flex items-center gap-2.5 self-start">
+          <button
+            onClick={handleSyncSpreadsheet}
+            disabled={syncing || loading}
+            className="flex items-center gap-2 bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white px-4 py-2 rounded-lg text-xs font-semibold shadow-lg shadow-emerald-950/30 transition-all cursor-pointer"
+            title="Tarik pendaftar baru dari Google Spreadsheet Master ke Database"
+          >
+            <FileSpreadsheet className={`w-3.5 h-3.5 ${syncing ? "animate-spin" : ""}`} />
+            <span>{syncing ? "Menyinkronkan..." : "Sync Spreadsheet"}</span>
+          </button>
+
+          <button
+            onClick={loadData}
+            disabled={loading || syncing}
+            className="flex items-center gap-2 bg-slate-800 hover:bg-slate-700 text-slate-200 px-4 py-2 rounded-lg text-xs font-semibold border border-slate-700 transition-all"
+          >
+            <RefreshCw className={`w-3.5 h-3.5 ${loading ? "animate-spin" : ""}`} />
+            <span>Segarkan Data</span>
+          </button>
+        </div>
       </div>
 
       {/* Filter & Search Toolbar */}

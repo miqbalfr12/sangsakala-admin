@@ -9,6 +9,7 @@ import {
   Clock,
   RotateCcw,
   ExternalLink,
+  FileSpreadsheet,
 } from "lucide-react";
 import { toast } from "sonner";
 
@@ -54,6 +55,27 @@ export default function SyncLogPage() {
     }
   };
 
+  const [syncingMaster, setSyncingMaster] = useState(false);
+
+  const handleSyncMaster = async () => {
+    if (!confirm("Tarik data pendaftar baru dari Google Spreadsheet Master ke database?")) return;
+    setSyncingMaster(true);
+    const toastId = toast.loading("Sedang menyinkronkan data pendaftar dari Google Spreadsheet...");
+    try {
+      const res = await fetchApi("/admin/sync-participants", { method: "POST" });
+      if (res.success) {
+        toast.success(res.message, { id: toastId, duration: 6000 });
+        loadLogs();
+      } else {
+        toast.error(res.message || "Gagal menyinkronkan data", { id: toastId });
+      }
+    } catch (err: any) {
+      toast.error("Terjadi kesalahan jaringan", { id: toastId });
+    } finally {
+      setSyncingMaster(false);
+    }
+  };
+
   return (
     <div className="space-y-6">
       {/* Header */}
@@ -65,14 +87,26 @@ export default function SyncLogPage() {
           </p>
         </div>
 
-        <button
-          onClick={loadLogs}
-          disabled={loading}
-          className="flex items-center gap-2 bg-slate-800 hover:bg-slate-700 text-slate-200 px-4 py-2 rounded-lg text-xs font-semibold border border-slate-700 transition-all self-start"
-        >
-          <RefreshCw className={`w-3.5 h-3.5 ${loading ? "animate-spin" : ""}`} />
-          <span>Segarkan Log</span>
-        </button>
+        <div className="flex items-center gap-2.5 self-start">
+          <button
+            onClick={handleSyncMaster}
+            disabled={syncingMaster || loading}
+            className="flex items-center gap-2 bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white px-4 py-2 rounded-lg text-xs font-semibold shadow-lg shadow-emerald-950/30 transition-all cursor-pointer"
+            title="Tarik data pendaftar dari Google Spreadsheet Master ke Database"
+          >
+            <FileSpreadsheet className={`w-3.5 h-3.5 ${syncingMaster ? "animate-spin" : ""}`} />
+            <span>{syncingMaster ? "Menyinkronkan..." : "Tarik Pendaftar Spreadsheet"}</span>
+          </button>
+
+          <button
+            onClick={loadLogs}
+            disabled={loading || syncingMaster}
+            className="flex items-center gap-2 bg-slate-800 hover:bg-slate-700 text-slate-200 px-4 py-2 rounded-lg text-xs font-semibold border border-slate-700 transition-all"
+          >
+            <RefreshCw className={`w-3.5 h-3.5 ${loading ? "animate-spin" : ""}`} />
+            <span>Segarkan Log</span>
+          </button>
+        </div>
       </div>
 
       {/* Table */}
