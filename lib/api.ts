@@ -1,0 +1,54 @@
+const API_BASE = process.env.NEXT_PUBLIC_API_URL || "http://localhost:4000";
+
+export function getStoredToken(): string | null {
+  if (typeof window === "undefined") return null;
+  return localStorage.getItem("sangsakala_admin_token");
+}
+
+export function setStoredToken(token: string, role: string, name: string) {
+  if (typeof window === "undefined") return;
+  localStorage.setItem("sangsakala_admin_token", token);
+  localStorage.setItem("sangsakala_admin_role", role);
+  localStorage.setItem("sangsakala_admin_name", name);
+}
+
+export function clearStoredToken() {
+  if (typeof window === "undefined") return;
+  localStorage.removeItem("sangsakala_admin_token");
+  localStorage.removeItem("sangsakala_admin_role");
+  localStorage.removeItem("sangsakala_admin_name");
+}
+
+export function getStoredUser() {
+  if (typeof window === "undefined") return null;
+  const token = localStorage.getItem("sangsakala_admin_token");
+  const role = localStorage.getItem("sangsakala_admin_role");
+  const name = localStorage.getItem("sangsakala_admin_name");
+  if (!token) return null;
+  return { token, role: role || "admin", name: name || "Administrator" };
+}
+
+export async function fetchApi(endpoint: string, options: RequestInit = {}) {
+  const token = getStoredToken();
+  const headers = new Headers(options.headers || {});
+  if (!headers.has("Content-Type") && !(options.body instanceof FormData)) {
+    headers.set("Content-Type", "application/json");
+  }
+  if (token && !headers.has("Authorization")) {
+    headers.set("Authorization", `Bearer ${token}`);
+  }
+
+  const res = await fetch(`${API_BASE}${endpoint}`, {
+    ...options,
+    headers,
+  });
+
+  if (res.status === 401 && typeof window !== "undefined") {
+    clearStoredToken();
+    if (!window.location.pathname.includes("/login")) {
+      window.location.href = "/login";
+    }
+  }
+
+  return res.json();
+}
