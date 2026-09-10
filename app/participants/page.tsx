@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState, useMemo } from "react";
+import Link from "next/link";
 import { fetchApi } from "@/lib/api";
 import {
   Search,
@@ -297,11 +298,20 @@ export default function ParticipantsPage() {
           </p>
         </div>
 
-        <div className="flex items-center gap-2.5 self-start">
+        <div className="flex flex-wrap items-center gap-2.5 self-start">
+          <Link
+            href="/category-sheet"
+            className="flex items-center gap-2 bg-slate-800 hover:bg-slate-700 text-slate-200 px-3.5 py-2 rounded-lg text-xs font-semibold border border-slate-700 transition-all"
+            title="Buka tampilan tabel spreadsheet per kategori beserta nilai 3-tahap"
+          >
+            <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-400" />
+            <span>Sheet per Kategori</span>
+          </Link>
+
           <button
             onClick={handleSyncSpreadsheet}
             disabled={syncing || loading}
-            className="flex items-center gap-2 bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white px-4 py-2 rounded-lg text-xs font-semibold shadow-lg shadow-emerald-950/30 transition-all cursor-pointer"
+            className="flex items-center gap-2 bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white px-3.5 py-2 rounded-lg text-xs font-semibold shadow-lg shadow-emerald-950/30 transition-all cursor-pointer"
             title="Tarik pendaftar baru dari Google Spreadsheet Master ke Database"
           >
             <FileSpreadsheet className={`w-3.5 h-3.5 ${syncing ? "animate-spin" : ""}`} />
@@ -311,10 +321,10 @@ export default function ParticipantsPage() {
           <button
             onClick={loadData}
             disabled={loading || syncing}
-            className="flex items-center gap-2 bg-slate-800 hover:bg-slate-700 text-slate-200 px-4 py-2 rounded-lg text-xs font-semibold border border-slate-700 transition-all"
+            className="flex items-center gap-2 bg-slate-800 hover:bg-slate-700 text-slate-200 px-3.5 py-2 rounded-lg text-xs font-semibold border border-slate-700 transition-all"
           >
             <RefreshCw className={`w-3.5 h-3.5 ${loading ? "animate-spin" : ""}`} />
-            <span>Segarkan Data</span>
+            <span>Segarkan</span>
           </button>
         </div>
       </div>

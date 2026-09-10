@@ -283,7 +283,7 @@ export default function PrintCenterPage() {
             const qrPayload = `${slot.uniqueId}*${slot.name}*${currentCategory?.slug || "kat"}*${selectedTahap}*${arrowCount}`;
             const qrEncrypted = encryptQRText(qrPayload);
             const qrIdUrl = `https://quickchart.io/qr?text=${encodeURIComponent(slot.uniqueId)}&size=160`;
-            const qrRunnerUrl = `https://quickchart.io/qr?text=${encodeURIComponent(qrEncrypted)}&size=160&margin=1`;
+            const qrRunnerUrl = `https://quickchart.io/qr?text=${encodeURIComponent(qrEncrypted)}&size=300&margin=1`;
 
             return (
               <div
@@ -305,7 +305,7 @@ export default function PrintCenterPage() {
                   </div>
 
                   {/* Judul Tengah */}
-                  <div className="text-center flex-1">
+                  <div className="text-center flex-1 px-2">
                     <h3 className="text-xs font-bold text-gray-600 uppercase tracking-widest">
                       INDONESIA HORSEBOW COMPETITION 2026
                     </h3>
@@ -317,15 +317,15 @@ export default function PrintCenterPage() {
                     </p>
                   </div>
 
-                  {/* QR Kanan: Enkripsi Sandi Caesar SS26 Runner */}
-                  <div className="flex flex-col items-center">
+                  {/* QR Kanan: Enkripsi Sandi Caesar SS26 Runner (DIPERBESAR UNTUK SCAN CEPAT) */}
+                  <div className="flex flex-col items-center bg-gray-50 p-1.5 rounded-lg border-2 border-dashed border-gray-400">
                     <img
                       src={qrRunnerUrl}
                       alt="Runner Score QR"
-                      className="w-20 h-20 object-contain"
+                      className="w-32 h-32 object-contain"
                     />
-                    <span className="text-[9px] font-mono font-bold text-gray-500 uppercase tracking-wider mt-0.5">
-                      RUNNER QR
+                    <span className="text-[10px] font-mono font-black text-red-700 uppercase tracking-wider mt-1 bg-red-100 px-2 py-0.5 rounded border border-red-300">
+                      SCAN RUNNER QR
                     </span>
                   </div>
                 </div>

@@ -13,6 +13,7 @@ import {
   LogOut,
   Shield,
   Printer,
+  FileSpreadsheet,
 } from "lucide-react";
 import { clearStoredToken, getStoredUser } from "@/lib/api";
 import { useEffect, useState } from "react";
@@ -20,6 +21,7 @@ import { useEffect, useState } from "react";
 const NAV_ITEMS = [
   { label: "Dashboard", href: "/", icon: LayoutDashboard },
   { label: "Peserta", href: "/participants", icon: Users },
+  { label: "Sheet Kategori", href: "/category-sheet", icon: FileSpreadsheet },
   { label: "G-BT Manager", href: "/gbt", icon: Target },
   { label: "Antrean & Skor", href: "/queue", icon: Clock },
   { label: "Bagan Aduan", href: "/bracket", icon: GitBranch },
