@@ -244,12 +244,13 @@ export default function SettingsPage() {
             <span>Buka Semua Aduan</span>
           </button>
           <button
-            onClick={() => handleBatchAction("reset_default", "Reset ke Default (Kualifikasi Saja)")}
+            onClick={() => handleBatchAction("reset_default", "Reset ke Default (Kunci Semua / Tampilkan Daftar Peserta)")}
             disabled={!!batchingAction}
             className="px-3 py-1.5 bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-300 text-xs font-medium rounded-lg flex items-center gap-1.5 transition-all ml-auto"
+            title="Kunci seluruh tahapan (Kualifikasi, Eliminasi, Aduan) sehingga live score menampilkan Daftar Peserta"
           >
             <RotateCcw className="w-3.5 h-3.5 text-slate-400" />
-            <span>Reset ke Default</span>
+            <span>Reset Default (Kunci Semua)</span>
           </button>
         </div>
 
