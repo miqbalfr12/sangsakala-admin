@@ -16,13 +16,19 @@ export default function RootLayout({
 }>) {
   return (
     <html lang="id">
-      <body className="bg-slate-950 text-slate-100 min-h-screen flex">
-        <Sidebar />
-        <div className="flex-1 flex flex-col min-w-0">
-          <Navbar />
-          <main className="flex-1 p-6 overflow-y-auto">{children}</main>
+      <body className="bg-slate-950 text-slate-100 min-h-screen flex print:block print:bg-white print:text-black">
+        <div className="print:hidden">
+          <Sidebar />
         </div>
-        <Toaster richColors position="top-right" theme="dark" />
+        <div className="flex-1 flex flex-col min-w-0 print:block">
+          <div className="print:hidden">
+            <Navbar />
+          </div>
+          <main className="flex-1 p-6 overflow-y-auto print:p-0 print:m-0 print:overflow-visible">{children}</main>
+        </div>
+        <div className="print:hidden">
+          <Toaster richColors position="top-right" theme="dark" />
+        </div>
       </body>
     </html>
   );

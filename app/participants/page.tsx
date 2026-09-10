@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, useMemo } from "react";
 import { fetchApi } from "@/lib/api";
 import {
   Search,
@@ -12,8 +12,18 @@ import {
   RefreshCw,
   X,
   Save,
+  ArrowUpDown,
+  ArrowUp,
+  ArrowDown,
+  Plus,
+  Trash2,
+  Tag,
+  UserCheck,
 } from "lucide-react";
 import { toast } from "sonner";
+
+type SortField = "uniqueId" | "name" | "kontingen" | "category" | "gbt" | "status" | "absen";
+type SortDirection = "asc" | "desc";
 
 export default function ParticipantsPage() {
   const [participants, setParticipants] = useState<any[]>([]);
@@ -23,15 +33,27 @@ export default function ParticipantsPage() {
   const [selectedStatus, setSelectedStatus] = useState("");
   const [loading, setLoading] = useState(true);
 
+  // Sorting State
+  const [sortField, setSortField] = useState<SortField>("name");
+  const [sortDirection, setSortDirection] = useState<SortDirection>("asc");
+
   // Edit Modal State
   const [editingPart, setEditingPart] = useState<any | null>(null);
   const [editForm, setEditForm] = useState({
     name: "",
+    gender: "L",
+    birthDate: "",
     kontingen: "",
     whatsapp: "",
+    email: "",
     asalSekolah: "",
+    status: "LUNAS",
+    hadir: false,
   });
+  const [selectedNewCat, setSelectedNewCat] = useState("");
   const [saving, setSaving] = useState(false);
+  const [addingCat, setAddingCat] = useState(false);
+  const [removingCatId, setRemovingCatId] = useState<string | null>(null);
 
   const loadData = async () => {
     setLoading(true);
@@ -68,14 +90,72 @@ export default function ParticipantsPage() {
     loadData();
   };
 
+  const handleSort = (field: SortField) => {
+    if (sortField === field) {
+      setSortDirection((prev) => (prev === "asc" ? "desc" : "asc"));
+    } else {
+      setSortField(field);
+      setSortDirection("asc");
+    }
+  };
+
+  // Sorted data using useMemo
+  const sortedParticipants = useMemo(() => {
+    const list = [...participants];
+    list.sort((a, b) => {
+      let comparison = 0;
+      switch (sortField) {
+        case "uniqueId":
+          comparison = (a.uniqueId || "").localeCompare(b.uniqueId || "");
+          break;
+        case "name":
+          comparison = (a.name || "").localeCompare(b.name || "");
+          break;
+        case "kontingen":
+          comparison = (a.kontingen || "").localeCompare(b.kontingen || "");
+          break;
+        case "category": {
+          const catA = a.categories?.[0]?.categoryName || "";
+          const catB = b.categories?.[0]?.categoryName || "";
+          comparison = catA.localeCompare(catB);
+          break;
+        }
+        case "gbt": {
+          const gbtA = a.primaryGbt || "";
+          const gbtB = b.primaryGbt || "";
+          if (gbtA === "-" && gbtB !== "-") comparison = 1;
+          else if (gbtA !== "-" && gbtB === "-") comparison = -1;
+          else comparison = gbtA.localeCompare(gbtB, undefined, { numeric: true });
+          break;
+        }
+        case "status":
+          comparison = (a.primaryStatus || "").localeCompare(b.primaryStatus || "");
+          break;
+        case "absen":
+          comparison = (a.primaryHadir ? 1 : 0) - (b.primaryHadir ? 1 : 0);
+          break;
+        default:
+          comparison = 0;
+      }
+      return sortDirection === "asc" ? comparison : -comparison;
+    });
+    return list;
+  }, [participants, sortField, sortDirection]);
+
   const openEditModal = (p: any) => {
     setEditingPart(p);
     setEditForm({
-      name: p.name,
+      name: p.name || "",
+      gender: p.gender || "L",
+      birthDate: p.birthDate ? p.birthDate.split("T")[0] : "",
       kontingen: p.kontingen !== "-" ? p.kontingen : "",
       whatsapp: p.whatsapp !== "-" ? p.whatsapp : "",
+      email: p.email !== "-" ? p.email : "",
       asalSekolah: p.sekolah !== "-" ? p.sekolah : "",
+      status: p.primaryStatus || "LUNAS",
+      hadir: p.primaryHadir || false,
     });
+    setSelectedNewCat("");
   };
 
   const handleSaveEdit = async (e: React.FormEvent) => {
@@ -100,6 +180,78 @@ export default function ParticipantsPage() {
       toast.error("Terjadi kesalahan jaringan");
     } finally {
       setSaving(false);
+    }
+  };
+
+  const handleAddCategory = async () => {
+    if (!editingPart || !selectedNewCat) return;
+    setAddingCat(true);
+    try {
+      const res = await fetchApi(`/admin/participants/${editingPart.id}/categories`, {
+        method: "POST",
+        body: JSON.stringify({
+          categoryId: selectedNewCat,
+          paymentStatus: editForm.status,
+        }),
+      });
+
+      if (res.success) {
+        toast.success(res.message);
+        // Refresh local categories inside modal
+        const targetCat = categories.find((c) => c.id === selectedNewCat);
+        if (targetCat) {
+          setEditingPart({
+            ...editingPart,
+            categories: [
+              ...(editingPart.categories || []),
+              {
+                pCatId: `new-${Date.now()}`,
+                categoryId: targetCat.id,
+                categoryName: targetCat.name,
+                categorySlug: targetCat.slug,
+                paymentStatus: editForm.status,
+                hadir: editForm.hadir,
+                gbtLabel: "-",
+              },
+            ],
+          });
+        }
+        setSelectedNewCat("");
+        loadData();
+      } else {
+        toast.error(res.message || "Gagal menambahkan kategori");
+      }
+    } catch (err: any) {
+      toast.error("Terjadi kesalahan");
+    } finally {
+      setAddingCat(false);
+    }
+  };
+
+  const handleRemoveCategory = async (catId: string, catName: string) => {
+    if (!editingPart) return;
+    if (!confirm(`Hapus kategori "${catName}" dari peserta ${editingPart.name}?`)) return;
+
+    setRemovingCatId(catId);
+    try {
+      const res = await fetchApi(`/admin/participants/${editingPart.id}/categories/${catId}`, {
+        method: "DELETE",
+      });
+
+      if (res.success) {
+        toast.success(res.message);
+        setEditingPart({
+          ...editingPart,
+          categories: (editingPart.categories || []).filter((c: any) => c.categoryId !== catId),
+        });
+        loadData();
+      } else {
+        toast.error(res.message || "Gagal menghapus kategori");
+      }
+    } catch (err: any) {
+      toast.error("Terjadi kesalahan");
+    } finally {
+      setRemovingCatId(null);
     }
   };
 
@@ -171,13 +323,76 @@ export default function ParticipantsPage() {
           <table className="w-full text-left text-sm">
             <thead className="bg-slate-950/80 border-b border-slate-800 text-xs text-slate-400 uppercase tracking-wider font-semibold">
               <tr>
-                <th className="px-5 py-4">ID Peserta</th>
-                <th className="px-5 py-4">Nama Atlet</th>
-                <th className="px-5 py-4">Klub / Kontingen</th>
-                <th className="px-5 py-4">Kategori</th>
-                <th className="px-5 py-4">G-BT</th>
-                <th className="px-5 py-4">Status</th>
-                <th className="px-5 py-4">Absen</th>
+                <th className="px-5 py-4 cursor-pointer hover:text-white transition-colors" onClick={() => handleSort("uniqueId")}>
+                  <div className="flex items-center gap-1.5">
+                    <span>ID Peserta</span>
+                    {sortField === "uniqueId" ? (
+                      sortDirection === "asc" ? <ArrowUp className="w-3.5 h-3.5 text-red-400" /> : <ArrowDown className="w-3.5 h-3.5 text-red-400" />
+                    ) : (
+                      <ArrowUpDown className="w-3 h-3 text-slate-600" />
+                    )}
+                  </div>
+                </th>
+                <th className="px-5 py-4 cursor-pointer hover:text-white transition-colors" onClick={() => handleSort("name")}>
+                  <div className="flex items-center gap-1.5">
+                    <span>Nama Atlet</span>
+                    {sortField === "name" ? (
+                      sortDirection === "asc" ? <ArrowUp className="w-3.5 h-3.5 text-red-400" /> : <ArrowDown className="w-3.5 h-3.5 text-red-400" />
+                    ) : (
+                      <ArrowUpDown className="w-3 h-3 text-slate-600" />
+                    )}
+                  </div>
+                </th>
+                <th className="px-5 py-4 cursor-pointer hover:text-white transition-colors" onClick={() => handleSort("kontingen")}>
+                  <div className="flex items-center gap-1.5">
+                    <span>Klub / Kontingen</span>
+                    {sortField === "kontingen" ? (
+                      sortDirection === "asc" ? <ArrowUp className="w-3.5 h-3.5 text-red-400" /> : <ArrowDown className="w-3.5 h-3.5 text-red-400" />
+                    ) : (
+                      <ArrowUpDown className="w-3 h-3 text-slate-600" />
+                    )}
+                  </div>
+                </th>
+                <th className="px-5 py-4 cursor-pointer hover:text-white transition-colors" onClick={() => handleSort("category")}>
+                  <div className="flex items-center gap-1.5">
+                    <span>Kategori</span>
+                    {sortField === "category" ? (
+                      sortDirection === "asc" ? <ArrowUp className="w-3.5 h-3.5 text-red-400" /> : <ArrowDown className="w-3.5 h-3.5 text-red-400" />
+                    ) : (
+                      <ArrowUpDown className="w-3 h-3 text-slate-600" />
+                    )}
+                  </div>
+                </th>
+                <th className="px-5 py-4 cursor-pointer hover:text-white transition-colors" onClick={() => handleSort("gbt")}>
+                  <div className="flex items-center gap-1.5">
+                    <span>G-BT</span>
+                    {sortField === "gbt" ? (
+                      sortDirection === "asc" ? <ArrowUp className="w-3.5 h-3.5 text-red-400" /> : <ArrowDown className="w-3.5 h-3.5 text-red-400" />
+                    ) : (
+                      <ArrowUpDown className="w-3 h-3 text-slate-600" />
+                    )}
+                  </div>
+                </th>
+                <th className="px-5 py-4 cursor-pointer hover:text-white transition-colors" onClick={() => handleSort("status")}>
+                  <div className="flex items-center gap-1.5">
+                    <span>Status</span>
+                    {sortField === "status" ? (
+                      sortDirection === "asc" ? <ArrowUp className="w-3.5 h-3.5 text-red-400" /> : <ArrowDown className="w-3.5 h-3.5 text-red-400" />
+                    ) : (
+                      <ArrowUpDown className="w-3 h-3 text-slate-600" />
+                    )}
+                  </div>
+                </th>
+                <th className="px-5 py-4 cursor-pointer hover:text-white transition-colors" onClick={() => handleSort("absen")}>
+                  <div className="flex items-center gap-1.5">
+                    <span>Absen</span>
+                    {sortField === "absen" ? (
+                      sortDirection === "asc" ? <ArrowUp className="w-3.5 h-3.5 text-red-400" /> : <ArrowDown className="w-3.5 h-3.5 text-red-400" />
+                    ) : (
+                      <ArrowUpDown className="w-3 h-3 text-slate-600" />
+                    )}
+                  </div>
+                </th>
                 <th className="px-5 py-4 text-center">Aksi</th>
               </tr>
             </thead>
@@ -188,14 +403,14 @@ export default function ParticipantsPage() {
                     Memuat data atlet...
                   </td>
                 </tr>
-              ) : participants.length === 0 ? (
+              ) : sortedParticipants.length === 0 ? (
                 <tr>
                   <td colSpan={8} className="px-5 py-10 text-center text-slate-500">
                     Tidak ada data atlet yang sesuai.
                   </td>
                 </tr>
               ) : (
-                participants.map((p) => (
+                sortedParticipants.map((p) => (
                   <tr key={p.id} className="hover:bg-slate-800/30 transition-colors">
                     <td className="px-5 py-4 font-mono font-bold text-red-400">{p.uniqueId}</td>
                     <td className="px-5 py-4 font-semibold text-white">{p.name}</td>
@@ -247,7 +462,7 @@ export default function ParticipantsPage() {
                       <button
                         onClick={() => openEditModal(p)}
                         className="p-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white transition-all border border-slate-700"
-                        title="Edit Profil Atlet"
+                        title="Full Edit Atlet & Kategori"
                       >
                         <Edit2 className="w-3.5 h-3.5" />
                       </button>
@@ -260,10 +475,10 @@ export default function ParticipantsPage() {
         </div>
       </div>
 
-      {/* Edit Modal */}
+      {/* Full Edit Modal */}
       {editingPart && (
-        <div className="fixed inset-0 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4 z-50">
-          <div className="bg-slate-900 border border-slate-800 rounded-2xl w-full max-w-lg p-6 shadow-2xl relative">
+        <div className="fixed inset-0 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4 z-50 overflow-y-auto">
+          <div className="bg-slate-900 border border-slate-800 rounded-2xl w-full max-w-2xl p-6 shadow-2xl relative my-8 space-y-5">
             <button
               onClick={() => setEditingPart(null)}
               className="absolute top-4 right-4 text-slate-400 hover:text-white p-1 rounded-lg hover:bg-slate-800 transition-colors"
@@ -271,60 +486,204 @@ export default function ParticipantsPage() {
               <X className="w-5 h-5" />
             </button>
 
-            <h2 className="text-lg font-bold text-white mb-1">Edit Biodata Atlet</h2>
-            <p className="text-xs text-slate-400 mb-6 font-mono">
-              {editingPart.uniqueId} — {editingPart.name}
-            </p>
+            <div>
+              <h2 className="text-lg font-bold text-white flex items-center gap-2">
+                <Edit2 className="w-4 h-4 text-red-400" />
+                <span>Full Edit Peserta & Kategori</span>
+              </h2>
+              <p className="text-xs text-slate-400 mt-0.5 font-mono">
+                {editingPart.uniqueId} — <strong className="text-slate-200">{editingPart.name}</strong>
+              </p>
+            </div>
 
-            <form onSubmit={handleSaveEdit} className="space-y-4">
-              <div>
-                <label className="block text-xs font-medium text-slate-300 mb-1">Nama Lengkap</label>
-                <input
-                  type="text"
-                  required
-                  value={editForm.name}
-                  onChange={(e) => setEditForm({ ...editForm, name: e.target.value })}
-                  className="w-full bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-sm text-white focus:outline-none focus:border-red-500"
-                />
+            <form onSubmit={handleSaveEdit} className="space-y-4 text-xs">
+              {/* SECTION 1: BIODATA ATLET */}
+              <div className="bg-slate-950/60 border border-slate-800 rounded-xl p-4 space-y-3">
+                <h3 className="text-xs font-bold text-slate-300 uppercase tracking-wider">1. Biodata Atlet</h3>
+                
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-slate-400 mb-1">Nama Lengkap</label>
+                    <input
+                      type="text"
+                      required
+                      value={editForm.name}
+                      onChange={(e) => setEditForm({ ...editForm, name: e.target.value })}
+                      className="w-full bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-sm text-white focus:outline-none focus:border-red-500"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-slate-400 mb-1">Jenis Kelamin</label>
+                    <select
+                      value={editForm.gender}
+                      onChange={(e) => setEditForm({ ...editForm, gender: e.target.value })}
+                      className="w-full bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-sm text-white focus:outline-none focus:border-red-500"
+                    >
+                      <option value="L">Laki-laki (L)</option>
+                      <option value="P">Perempuan (P)</option>
+                    </select>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-slate-400 mb-1">Nomor WhatsApp</label>
+                    <input
+                      type="text"
+                      value={editForm.whatsapp}
+                      onChange={(e) => setEditForm({ ...editForm, whatsapp: e.target.value })}
+                      className="w-full bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-sm text-white focus:outline-none focus:border-red-500"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-slate-400 mb-1">Email</label>
+                    <input
+                      type="email"
+                      value={editForm.email}
+                      onChange={(e) => setEditForm({ ...editForm, email: e.target.value })}
+                      className="w-full bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-sm text-white focus:outline-none focus:border-red-500"
+                    />
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-slate-400 mb-1">Klub / Kontingen</label>
+                    <input
+                      type="text"
+                      value={editForm.kontingen}
+                      onChange={(e) => setEditForm({ ...editForm, kontingen: e.target.value })}
+                      className="w-full bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-sm text-white focus:outline-none focus:border-red-500"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-slate-400 mb-1">Asal Sekolah</label>
+                    <input
+                      type="text"
+                      value={editForm.asalSekolah}
+                      onChange={(e) => setEditForm({ ...editForm, asalSekolah: e.target.value })}
+                      className="w-full bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-sm text-white focus:outline-none focus:border-red-500"
+                    />
+                  </div>
+                </div>
               </div>
 
-              <div>
-                <label className="block text-xs font-medium text-slate-300 mb-1">Klub / Kontingen</label>
-                <input
-                  type="text"
-                  value={editForm.kontingen}
-                  onChange={(e) => setEditForm({ ...editForm, kontingen: e.target.value })}
-                  className="w-full bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-sm text-white focus:outline-none focus:border-red-500"
-                />
+              {/* SECTION 2: MANAJEMEN KATEGORI YANG DIIKUTI */}
+              <div className="bg-slate-950/60 border border-slate-800 rounded-xl p-4 space-y-3">
+                <div className="flex items-center justify-between">
+                  <h3 className="text-xs font-bold text-slate-300 uppercase tracking-wider">
+                    2. Kategori Perlombaan yang Diikuti
+                  </h3>
+                  <span className="text-[10px] text-slate-500">
+                    {editingPart.categories?.length || 0} Kategori Aktif
+                  </span>
+                </div>
+
+                {/* List Badges Kategori Saat Ini */}
+                <div className="flex flex-wrap gap-2">
+                  {editingPart.categories && editingPart.categories.length > 0 ? (
+                    editingPart.categories.map((c: any) => (
+                      <div
+                        key={c.categoryId || c.pCatId}
+                        className="flex items-center gap-2 bg-slate-900 border border-slate-700 text-slate-200 px-3 py-1.5 rounded-lg text-xs"
+                      >
+                        <Tag className="w-3 h-3 text-red-400" />
+                        <span className="font-semibold text-white">{c.categoryName}</span>
+                        <span className="text-[10px] text-slate-400 font-mono">({c.paymentStatus})</span>
+                        <button
+                          type="button"
+                          disabled={removingCatId === c.categoryId}
+                          onClick={() => handleRemoveCategory(c.categoryId, c.categoryName)}
+                          className="text-slate-400 hover:text-red-400 hover:bg-red-500/10 p-1 rounded transition-colors ml-1"
+                          title={`Hapus dari ${c.categoryName}`}
+                        >
+                          <Trash2 className="w-3 h-3" />
+                        </button>
+                      </div>
+                    ))
+                  ) : (
+                    <span className="text-slate-500 italic">Belum terdaftar di kategori apapun.</span>
+                  )}
+                </div>
+
+                {/* Form Tambah Kategori Baru */}
+                <div className="pt-2 border-t border-slate-800/80 flex items-center gap-2">
+                  <select
+                    value={selectedNewCat}
+                    onChange={(e) => setSelectedNewCat(e.target.value)}
+                    className="flex-1 bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-xs text-white focus:outline-none focus:border-blue-500"
+                  >
+                    <option value="">-- Tambah ke Kategori Lain --</option>
+                    {categories
+                      .filter((c) => !editingPart.categories?.some((ec: any) => ec.categoryId === c.id))
+                      .map((c) => (
+                        <option key={c.id} value={c.id}>
+                          {c.name} {c.isOfficial ? "(Official)" : ""}
+                        </option>
+                      ))}
+                  </select>
+
+                  <button
+                    type="button"
+                    disabled={!selectedNewCat || addingCat}
+                    onClick={handleAddCategory}
+                    className="flex items-center gap-1.5 bg-blue-600 hover:bg-blue-500 text-white px-3 py-2 rounded-lg text-xs font-semibold shadow-sm transition-all disabled:opacity-50"
+                  >
+                    <Plus className="w-3.5 h-3.5" />
+                    <span>{addingCat ? "Menambah..." : "Tambah Kategori"}</span>
+                  </button>
+                </div>
               </div>
 
-              <div>
-                <label className="block text-xs font-medium text-slate-300 mb-1">Nomor WhatsApp</label>
-                <input
-                  type="text"
-                  value={editForm.whatsapp}
-                  onChange={(e) => setEditForm({ ...editForm, whatsapp: e.target.value })}
-                  className="w-full bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-sm text-white focus:outline-none focus:border-red-500"
-                />
+              {/* SECTION 3: STATUS PEMBAYARAN & ABSEN */}
+              <div className="bg-slate-950/60 border border-slate-800 rounded-xl p-4 space-y-3">
+                <h3 className="text-xs font-bold text-slate-300 uppercase tracking-wider">
+                  3. Status Pembayaran & Kehadiran
+                </h3>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-slate-400 mb-1">Status Pembayaran</label>
+                    <select
+                      value={editForm.status}
+                      onChange={(e) => setEditForm({ ...editForm, status: e.target.value })}
+                      className="w-full bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-sm text-white focus:outline-none focus:border-red-500"
+                    >
+                      <option value="LUNAS">LUNAS</option>
+                      <option value="PENDING">PENDING</option>
+                      <option value="MENUNGGU_VALIDASI">MENUNGGU VALIDASI</option>
+                      <option value="DITOLAK">DITOLAK</option>
+                    </select>
+                  </div>
+
+                  <div>
+                    <label className="block text-slate-400 mb-1">Status Absensi Lapangan</label>
+                    <div className="flex items-center gap-3 pt-2">
+                      <label className="flex items-center gap-2 cursor-pointer">
+                        <input
+                          type="checkbox"
+                          checked={editForm.hadir}
+                          onChange={(e) => setEditForm({ ...editForm, hadir: e.target.checked })}
+                          className="rounded border-slate-700 text-red-600 focus:ring-red-500 w-4 h-4"
+                        />
+                        <span className="text-slate-200 font-semibold">Tandai Sudah Hadir (Absen)</span>
+                      </label>
+                    </div>
+                  </div>
+                </div>
               </div>
 
-              <div>
-                <label className="block text-xs font-medium text-slate-300 mb-1">Asal Sekolah</label>
-                <input
-                  type="text"
-                  value={editForm.asalSekolah}
-                  onChange={(e) => setEditForm({ ...editForm, asalSekolah: e.target.value })}
-                  className="w-full bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-sm text-white focus:outline-none focus:border-red-500"
-                />
-              </div>
-
-              <div className="pt-4 flex items-center justify-end gap-3 border-t border-slate-800">
+              {/* ACTION BUTTONS */}
+              <div className="pt-3 flex items-center justify-end gap-3 border-t border-slate-800">
                 <button
                   type="button"
                   onClick={() => setEditingPart(null)}
                   className="px-4 py-2 rounded-lg text-xs font-semibold text-slate-400 hover:text-white bg-slate-800 hover:bg-slate-700 transition-colors"
                 >
-                  Batal
+                  Tutup
                 </button>
                 <button
                   type="submit"
@@ -332,7 +691,7 @@ export default function ParticipantsPage() {
                   className="flex items-center gap-2 px-5 py-2 rounded-lg text-xs font-semibold text-white bg-red-600 hover:bg-red-500 shadow-md shadow-red-600/30 transition-all disabled:opacity-50"
                 >
                   <Save className="w-3.5 h-3.5" />
-                  <span>{saving ? "Menyimpan..." : "Simpan Perubahan"}</span>
+                  <span>{saving ? "Menyimpan..." : "Simpan Seluruh Perubahan"}</span>
                 </button>
               </div>
             </form>

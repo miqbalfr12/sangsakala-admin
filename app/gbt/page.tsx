@@ -23,27 +23,72 @@ export default function GbtManagerPage() {
   const [loading, setLoading] = useState(true);
   const [packing, setPacking] = useState(false);
 
-  // G-BT Configuration Modal State
+  // 3-Stage Format Configuration Modal State
   const [configModalOpen, setConfigModalOpen] = useState(false);
   const [configForm, setConfigForm] = useState({
-    startGelombang: 1,
-    startBantalan: 1,
-    maxBantalan: 10,
+    // Kualifikasi
+    rambahanKualifikasi: 5,
+    arrowKualifikasi: 9,
+    maxBantalan: 50,
     targetPerBantalan: 3,
+    startBantalan: 1,
+    startGelombang: 1,
+
+    // Eliminasi
+    quotaEliminasi: 32,
+    rambahanEliminasi: 2,
+    arrowEliminasi: 6,
+    maxBantalanEliminasi: 50,
+    targetPerBantalanEliminasi: 2,
+    startBantalanEliminasi: 1,
+
+    // Aduan
+    quotaAduan: 8,
+    penilaianAduan: "Total Poin",
+    rambahanAduan: 2,
+    arrowAduan: 6,
+    targetPerBantalanAduan: 2,
+    maxBantalanAduan: 50,
+    startBantalanAduan: 1,
+
     autoRepack: true,
   });
   const [savingConfig, setSavingConfig] = useState(false);
 
-  const openConfigModal = () => {
-    if (!categoryData) return;
-    setConfigForm({
-      startGelombang: categoryData.startGelombang ?? 1,
-      startBantalan: categoryData.startBantalan ?? 1,
-      maxBantalan: categoryData.maxBantalan ?? 10,
-      targetPerBantalan: categoryData.targetPerBantalan ?? 3,
-      autoRepack: true,
-    });
-    setConfigModalOpen(true);
+  const openConfigModal = async () => {
+    if (!selectedCatId) return;
+    try {
+      const res = await fetchApi(`/admin/categories/${selectedCatId}/settings`);
+      const cat = res.success && res.category ? res.category : categoryData;
+      setConfigForm({
+        rambahanKualifikasi: cat?.rambahanKualifikasi ?? 5,
+        arrowKualifikasi: cat?.arrowKualifikasi ?? 9,
+        maxBantalan: cat?.maxBantalan ?? 50,
+        targetPerBantalan: cat?.targetPerBantalan ?? 3,
+        startBantalan: cat?.startBantalan ?? 1,
+        startGelombang: cat?.startGelombang ?? 1,
+
+        quotaEliminasi: cat?.quotaEliminasi ?? 32,
+        rambahanEliminasi: cat?.rambahanEliminasi ?? 2,
+        arrowEliminasi: cat?.arrowEliminasi ?? 6,
+        maxBantalanEliminasi: cat?.maxBantalanEliminasi ?? 50,
+        targetPerBantalanEliminasi: cat?.targetPerBantalanEliminasi ?? 2,
+        startBantalanEliminasi: cat?.startBantalanEliminasi ?? 1,
+
+        quotaAduan: cat?.quotaAduan ?? 8,
+        penilaianAduan: cat?.penilaianAduan ?? "Total Poin",
+        rambahanAduan: cat?.rambahanAduan ?? 2,
+        arrowAduan: cat?.arrowAduan ?? 6,
+        targetPerBantalanAduan: cat?.targetPerBantalanAduan ?? 2,
+        maxBantalanAduan: cat?.maxBantalanAduan ?? 50,
+        startBantalanAduan: cat?.startBantalanAduan ?? 1,
+
+        autoRepack: true,
+      });
+      setConfigModalOpen(true);
+    } catch {
+      setConfigModalOpen(true);
+    }
   };
 
   const handleSaveConfig = async (e: React.FormEvent) => {
@@ -52,7 +97,7 @@ export default function GbtManagerPage() {
 
     setSavingConfig(true);
     try {
-      const res = await fetchApi(`/admin/gbt/config/${selectedCatId}`, {
+      const res = await fetchApi(`/admin/categories/${selectedCatId}/settings`, {
         method: "PATCH",
         body: JSON.stringify(configForm),
       });
@@ -84,13 +129,15 @@ export default function GbtManagerPage() {
     try {
       const res = await fetchApi("/admin/stats");
       if (res.success && res.categories) {
-        setCategories(res.categories);
-        if (!selectedCatId && res.categories.length > 0) {
-          setSelectedCatId(res.categories[0].id);
+        // Filter out official categories from G-BT Manager
+        const compCats = res.categories.filter((c: any) => !c.isOfficial);
+        setCategories(compCats);
+        if (!selectedCatId && compCats.length > 0) {
+          setSelectedCatId(compCats[0].id);
         }
       }
     } catch (err: any) {
-      toast.error("Gagal memuat kategori turnamen");
+      toast.error("Gagal memuat kategori");
     }
   };
 
@@ -458,89 +505,305 @@ export default function GbtManagerPage() {
         </div>
       )}
 
-      {/* G-BT Configuration Modal */}
+      {/* 3-Stage Format Configuration Modal */}
       {configModalOpen && categoryData && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-sm p-4">
-          <div className="bg-slate-900 border border-slate-800 rounded-2xl w-full max-w-md p-6 shadow-2xl space-y-4">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 backdrop-blur-sm p-4 overflow-y-auto">
+          <div className="bg-slate-900 border border-slate-800 rounded-2xl w-full max-w-4xl p-6 shadow-2xl space-y-5 my-8">
             <div className="flex items-center justify-between border-b border-slate-800 pb-3">
-              <div className="flex items-center gap-2 text-white font-bold text-sm">
-                <Settings className="w-4 h-4 text-blue-400" />
-                <span>Konfigurasi Lapangan: {categoryData.name}</span>
+              <div className="flex items-center gap-2 text-white font-bold text-base">
+                <Settings className="w-5 h-5 text-blue-400" />
+                <span>PENGATURAN FORMAT PERTANDINGAN: {categoryData.name}</span>
               </div>
               <button
                 onClick={() => setConfigModalOpen(false)}
-                className="text-slate-500 hover:text-white"
+                className="text-slate-500 hover:text-white p-1 rounded-lg hover:bg-slate-800"
               >
-                <X className="w-4 h-4" />
+                <X className="w-5 h-5" />
               </button>
             </div>
 
-            <form onSubmit={handleSaveConfig} className="space-y-4 text-xs">
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-xs font-medium text-slate-300 mb-1">Gelombang Awal</label>
-                  <input
-                    type="number"
-                    min="1"
-                    max="10"
-                    required
-                    value={configForm.startGelombang}
-                    onChange={(e) =>
-                      setConfigForm({ ...configForm, startGelombang: parseInt(e.target.value) || 1 })
-                    }
-                    className="w-full bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-sm text-white focus:outline-none focus:border-blue-500"
-                  />
-                  <span className="text-[10px] text-slate-500 mt-0.5 block">Sesi gelombang mulai</span>
+            <form onSubmit={handleSaveConfig} className="space-y-5 text-xs">
+              {/* 3-COLUMN GRID: KUALIFIKASI | ELIMINASI | ADUAN */}
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                {/* KOLOM 1: KUALIFIKASI */}
+                <div className="bg-slate-950/70 border border-emerald-500/20 rounded-xl p-4 space-y-3">
+                  <div className="flex items-center justify-between border-b border-emerald-500/20 pb-2">
+                    <span className="font-black text-emerald-400 text-xs uppercase tracking-wider">Kualifikasi</span>
+                    <span className="text-[10px] bg-emerald-500/10 text-emerald-300 px-2 py-0.5 rounded font-semibold">Tahap 1</span>
+                  </div>
+
+                  <div>
+                    <label className="block text-slate-400 mb-1">Rambahan</label>
+                    <input
+                      type="number"
+                      min="1"
+                      max="20"
+                      required
+                      value={configForm.rambahanKualifikasi}
+                      onChange={(e) => setConfigForm({ ...configForm, rambahanKualifikasi: parseInt(e.target.value) || 5 })}
+                      className="w-full bg-slate-900 border border-slate-800 rounded-lg px-3 py-1.5 text-sm text-white focus:outline-none focus:border-emerald-500"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-slate-400 mb-1">Arrow</label>
+                    <input
+                      type="number"
+                      min="1"
+                      max="20"
+                      required
+                      value={configForm.arrowKualifikasi}
+                      onChange={(e) => setConfigForm({ ...configForm, arrowKualifikasi: parseInt(e.target.value) || 9 })}
+                      className="w-full bg-slate-900 border border-slate-800 rounded-lg px-3 py-1.5 text-sm text-white focus:outline-none focus:border-emerald-500"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-slate-400 mb-1">Bantalan (Kapasitas)</label>
+                    <input
+                      type="number"
+                      min="1"
+                      max="100"
+                      required
+                      value={configForm.maxBantalan}
+                      onChange={(e) => setConfigForm({ ...configForm, maxBantalan: parseInt(e.target.value) || 50 })}
+                      className="w-full bg-slate-900 border border-slate-800 rounded-lg px-3 py-1.5 text-sm text-white focus:outline-none focus:border-emerald-500"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-slate-400 mb-1">Face Target</label>
+                    <select
+                      value={configForm.targetPerBantalan}
+                      onChange={(e) => setConfigForm({ ...configForm, targetPerBantalan: parseInt(e.target.value) || 3 })}
+                      className="w-full bg-slate-900 border border-slate-800 rounded-lg px-3 py-1.5 text-sm text-white focus:outline-none focus:border-emerald-500"
+                    >
+                      <option value={2}>2 Target (A, B)</option>
+                      <option value={3}>3 Target (A, B, C)</option>
+                      <option value={4}>4 Target (A, B, C, D)</option>
+                    </select>
+                  </div>
+
+                  <div className="bg-slate-900 border border-slate-800 rounded-lg p-2.5 flex items-center justify-between">
+                    <span className="text-[11px] text-slate-400">Kapasitas Gelon:</span>
+                    <strong className="text-sm font-mono font-bold text-emerald-400">
+                      {configForm.maxBantalan * configForm.targetPerBantalan} Atlet
+                    </strong>
+                  </div>
+
+                  <div>
+                    <label className="block text-slate-400 mb-1">Start Bantalan</label>
+                    <input
+                      type="number"
+                      min="1"
+                      max="100"
+                      required
+                      value={configForm.startBantalan}
+                      onChange={(e) => setConfigForm({ ...configForm, startBantalan: parseInt(e.target.value) || 1 })}
+                      className="w-full bg-slate-900 border border-slate-800 rounded-lg px-3 py-1.5 text-sm text-white focus:outline-none focus:border-emerald-500"
+                    />
+                  </div>
                 </div>
 
-                <div>
-                  <label className="block text-xs font-medium text-slate-300 mb-1">Bantalan Awal</label>
-                  <input
-                    type="number"
-                    min="1"
-                    max="50"
-                    required
-                    value={configForm.startBantalan}
-                    onChange={(e) =>
-                      setConfigForm({ ...configForm, startBantalan: parseInt(e.target.value) || 1 })
-                    }
-                    className="w-full bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-sm text-white focus:outline-none focus:border-blue-500"
-                  />
-                  <span className="text-[10px] text-slate-500 mt-0.5 block">Nomor bantalan start</span>
-                </div>
-              </div>
+                {/* KOLOM 2: ELIMINASI */}
+                <div className="bg-slate-950/70 border border-amber-500/20 rounded-xl p-4 space-y-3">
+                  <div className="flex items-center justify-between border-b border-amber-500/20 pb-2">
+                    <span className="font-black text-amber-400 text-xs uppercase tracking-wider">Eliminasi</span>
+                    <span className="text-[10px] bg-amber-500/10 text-amber-300 px-2 py-0.5 rounded font-semibold">Tahap 2</span>
+                  </div>
 
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-xs font-medium text-slate-300 mb-1">Bantalan Max</label>
-                  <input
-                    type="number"
-                    min="1"
-                    max="50"
-                    required
-                    value={configForm.maxBantalan}
-                    onChange={(e) =>
-                      setConfigForm({ ...configForm, maxBantalan: parseInt(e.target.value) || 10 })
-                    }
-                    className="w-full bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-sm text-white focus:outline-none focus:border-blue-500"
-                  />
-                  <span className="text-[10px] text-slate-500 mt-0.5 block">Kapasitas max bantalan</span>
+                  <div>
+                    <label className="block text-slate-400 mb-1">Rank Terbesar (Kuota)</label>
+                    <input
+                      type="number"
+                      min="1"
+                      max="256"
+                      required
+                      value={configForm.quotaEliminasi}
+                      onChange={(e) => setConfigForm({ ...configForm, quotaEliminasi: parseInt(e.target.value) || 32 })}
+                      className="w-full bg-slate-900 border border-slate-800 rounded-lg px-3 py-1.5 text-sm text-white focus:outline-none focus:border-amber-500"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-slate-400 mb-1">Rambahan</label>
+                    <input
+                      type="number"
+                      min="1"
+                      max="20"
+                      required
+                      value={configForm.rambahanEliminasi}
+                      onChange={(e) => setConfigForm({ ...configForm, rambahanEliminasi: parseInt(e.target.value) || 2 })}
+                      className="w-full bg-slate-900 border border-slate-800 rounded-lg px-3 py-1.5 text-sm text-white focus:outline-none focus:border-amber-500"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-slate-400 mb-1">Arrow</label>
+                    <input
+                      type="number"
+                      min="1"
+                      max="20"
+                      required
+                      value={configForm.arrowEliminasi}
+                      onChange={(e) => setConfigForm({ ...configForm, arrowEliminasi: parseInt(e.target.value) || 6 })}
+                      className="w-full bg-slate-900 border border-slate-800 rounded-lg px-3 py-1.5 text-sm text-white focus:outline-none focus:border-amber-500"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-slate-400 mb-1">Bantalan (Kapasitas)</label>
+                    <input
+                      type="number"
+                      min="1"
+                      max="100"
+                      required
+                      value={configForm.maxBantalanEliminasi}
+                      onChange={(e) => setConfigForm({ ...configForm, maxBantalanEliminasi: parseInt(e.target.value) || 50 })}
+                      className="w-full bg-slate-900 border border-slate-800 rounded-lg px-3 py-1.5 text-sm text-white focus:outline-none focus:border-amber-500"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-slate-400 mb-1">Face Target</label>
+                    <select
+                      value={configForm.targetPerBantalanEliminasi}
+                      onChange={(e) => setConfigForm({ ...configForm, targetPerBantalanEliminasi: parseInt(e.target.value) || 2 })}
+                      className="w-full bg-slate-900 border border-slate-800 rounded-lg px-3 py-1.5 text-sm text-white focus:outline-none focus:border-amber-500"
+                    >
+                      <option value={2}>2 Target (A, B)</option>
+                      <option value={3}>3 Target (A, B, C)</option>
+                      <option value={4}>4 Target (A, B, C, D)</option>
+                    </select>
+                  </div>
+
+                  <div className="bg-slate-900 border border-slate-800 rounded-lg p-2.5 flex items-center justify-between">
+                    <span className="text-[11px] text-slate-400">Kapasitas Gelon:</span>
+                    <strong className="text-sm font-mono font-bold text-amber-400">
+                      {configForm.maxBantalanEliminasi * configForm.targetPerBantalanEliminasi} Atlet
+                    </strong>
+                  </div>
+
+                  <div>
+                    <label className="block text-slate-400 mb-1">Start Bantalan</label>
+                    <input
+                      type="number"
+                      min="1"
+                      max="100"
+                      required
+                      value={configForm.startBantalanEliminasi}
+                      onChange={(e) => setConfigForm({ ...configForm, startBantalanEliminasi: parseInt(e.target.value) || 1 })}
+                      className="w-full bg-slate-900 border border-slate-800 rounded-lg px-3 py-1.5 text-sm text-white focus:outline-none focus:border-amber-500"
+                    />
+                  </div>
                 </div>
 
-                <div>
-                  <label className="block text-xs font-medium text-slate-300 mb-1">Target / Bantalan</label>
-                  <select
-                    value={configForm.targetPerBantalan}
-                    onChange={(e) =>
-                      setConfigForm({ ...configForm, targetPerBantalan: parseInt(e.target.value) || 3 })
-                    }
-                    className="w-full bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-sm text-white focus:outline-none focus:border-blue-500"
-                  >
-                    <option value={2}>2 Atlet (A, B)</option>
-                    <option value={3}>3 Atlet (A, B, C)</option>
-                    <option value={4}>4 Atlet (A, B, C, D)</option>
-                  </select>
-                  <span className="text-[10px] text-slate-500 mt-0.5 block">Atlet per bantalan</span>
+                {/* KOLOM 3: ADUAN */}
+                <div className="bg-slate-950/70 border border-blue-500/20 rounded-xl p-4 space-y-3">
+                  <div className="flex items-center justify-between border-b border-blue-500/20 pb-2">
+                    <span className="font-black text-blue-400 text-xs uppercase tracking-wider">Aduan</span>
+                    <span className="text-[10px] bg-blue-500/10 text-blue-300 px-2 py-0.5 rounded font-semibold">Tahap 3</span>
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-2">
+                    <div>
+                      <label className="block text-slate-400 mb-1">Bagan</label>
+                      <select
+                        value={configForm.quotaAduan}
+                        onChange={(e) => setConfigForm({ ...configForm, quotaAduan: parseInt(e.target.value) || 8 })}
+                        className="w-full bg-slate-900 border border-slate-800 rounded-lg px-2 py-1.5 text-sm text-white focus:outline-none focus:border-blue-500"
+                      >
+                        <option value={4}>4 (SF)</option>
+                        <option value={8}>8 (QF)</option>
+                        <option value={16}>16 (1/8)</option>
+                        <option value={32}>32 (1/16)</option>
+                      </select>
+                    </div>
+
+                    <div>
+                      <label className="block text-slate-400 mb-1">Penilaian</label>
+                      <select
+                        value={configForm.penilaianAduan}
+                        onChange={(e) => setConfigForm({ ...configForm, penilaianAduan: e.target.value })}
+                        className="w-full bg-slate-900 border border-slate-800 rounded-lg px-2 py-1.5 text-sm text-white focus:outline-none focus:border-blue-500"
+                      >
+                        <option value="Total Poin">Total Poin</option>
+                        <option value="Set System">Set System</option>
+                      </select>
+                    </div>
+                  </div>
+
+                  <div>
+                    <label className="block text-slate-400 mb-1">Rambahan</label>
+                    <input
+                      type="number"
+                      min="1"
+                      max="20"
+                      required
+                      value={configForm.rambahanAduan}
+                      onChange={(e) => setConfigForm({ ...configForm, rambahanAduan: parseInt(e.target.value) || 2 })}
+                      className="w-full bg-slate-900 border border-slate-800 rounded-lg px-3 py-1.5 text-sm text-white focus:outline-none focus:border-blue-500"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-slate-400 mb-1">Arrow</label>
+                    <input
+                      type="number"
+                      min="1"
+                      max="20"
+                      required
+                      value={configForm.arrowAduan}
+                      onChange={(e) => setConfigForm({ ...configForm, arrowAduan: parseInt(e.target.value) || 6 })}
+                      className="w-full bg-slate-900 border border-slate-800 rounded-lg px-3 py-1.5 text-sm text-white focus:outline-none focus:border-blue-500"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-slate-400 mb-1">Face Target</label>
+                    <select
+                      value={configForm.targetPerBantalanAduan}
+                      onChange={(e) => setConfigForm({ ...configForm, targetPerBantalanAduan: parseInt(e.target.value) || 2 })}
+                      className="w-full bg-slate-900 border border-slate-800 rounded-lg px-3 py-1.5 text-sm text-white focus:outline-none focus:border-blue-500"
+                    >
+                      <option value={2}>2 Target (A, B)</option>
+                      <option value={3}>3 Target (A, B, C)</option>
+                      <option value={4}>4 Target (A, B, C, D)</option>
+                    </select>
+                  </div>
+
+                  <div>
+                    <label className="block text-slate-400 mb-1">Bantalan (Kapasitas)</label>
+                    <input
+                      type="number"
+                      min="1"
+                      max="100"
+                      required
+                      value={configForm.maxBantalanAduan}
+                      onChange={(e) => setConfigForm({ ...configForm, maxBantalanAduan: parseInt(e.target.value) || 50 })}
+                      className="w-full bg-slate-900 border border-slate-800 rounded-lg px-3 py-1.5 text-sm text-white focus:outline-none focus:border-blue-500"
+                    />
+                  </div>
+
+                  <div className="bg-slate-900 border border-slate-800 rounded-lg p-2.5 flex items-center justify-between">
+                    <span className="text-[11px] text-slate-400">Kapasitas Gelon:</span>
+                    <strong className="text-sm font-mono font-bold text-blue-400">
+                      {configForm.maxBantalanAduan * configForm.targetPerBantalanAduan} Atlet
+                    </strong>
+                  </div>
+
+                  <div>
+                    <label className="block text-slate-400 mb-1">Start Bantalan</label>
+                    <input
+                      type="number"
+                      min="1"
+                      max="100"
+                      required
+                      value={configForm.startBantalanAduan}
+                      onChange={(e) => setConfigForm({ ...configForm, startBantalanAduan: parseInt(e.target.value) || 1 })}
+                      className="w-full bg-slate-900 border border-slate-800 rounded-lg px-3 py-1.5 text-sm text-white focus:outline-none focus:border-blue-500"
+                    />
+                  </div>
                 </div>
               </div>
 
@@ -554,8 +817,8 @@ export default function GbtManagerPage() {
                   className="mt-0.5 rounded border-slate-700 text-blue-600 focus:ring-blue-500"
                 />
                 <label htmlFor="autoRepack" className="text-xs text-slate-300 cursor-pointer">
-                  <span className="font-semibold text-white block">Langsung Auto-Pack Susun Ulang</span>
-                  Susun padat ulang atlet lunas tanpa celah sesuai konfigurasi baru di atas.
+                  <span className="font-semibold text-white block">Auto-Pack Susun Ulang Slot Kualifikasi</span>
+                  Susun padat ulang atlet lunas tanpa celah sesuai konfigurasi lapangan baru di atas.
                 </label>
               </div>
 
@@ -570,9 +833,9 @@ export default function GbtManagerPage() {
                 <button
                   type="submit"
                   disabled={savingConfig}
-                  className="px-5 py-2 rounded-lg text-xs font-semibold text-white bg-blue-600 hover:bg-blue-500 shadow-md shadow-blue-600/30 transition-all disabled:opacity-50"
+                  className="px-6 py-2.5 rounded-lg text-xs font-semibold text-white bg-blue-600 hover:bg-blue-500 shadow-md shadow-blue-600/30 transition-all disabled:opacity-50"
                 >
-                  {savingConfig ? "Menyimpan..." : "Simpan Konfigurasi"}
+                  {savingConfig ? "Menyimpan..." : "Simpan Seluruh Format Pertandingan"}
                 </button>
               </div>
             </form>

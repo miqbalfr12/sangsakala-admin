@@ -9,14 +9,37 @@ import {
   CreditCard,
   Target,
   RefreshCw,
+  Swords,
 } from "lucide-react";
 import { toast } from "sonner";
+
+// Enkripsi Sandi Geser Caesar Cipher (+3) Salt SS26 persis GenerateScoringSheet.js
+const SECRET_KEY = "SS26";
+function encryptQRText(text: string): string {
+  const salted = SECRET_KEY + "*" + text;
+  let encrypted = "";
+  for (let i = 0; i < salted.length; i++) {
+    const charCode = salted.charCodeAt(i);
+    if (charCode >= 65 && charCode <= 90) {
+      // A-Z
+      encrypted += String.fromCharCode(((charCode - 65 + 3) % 26) + 65);
+    } else if (charCode >= 97 && charCode <= 122) {
+      // a-z
+      encrypted += String.fromCharCode(((charCode - 97 + 3) % 26) + 97);
+    } else {
+      encrypted += salted.charAt(i);
+    }
+  }
+  return encrypted;
+}
 
 export default function PrintCenterPage() {
   const [categories, setCategories] = useState<any[]>([]);
   const [selectedCatId, setSelectedCatId] = useState("");
   const [docType, setDocType] = useState<"scoring" | "certificate" | "etiket">("scoring");
+  const [selectedTahap, setSelectedTahap] = useState<"kualifikasi" | "eliminasi" | "aduan">("kualifikasi");
   const [selectedGelombang, setSelectedGelombang] = useState("all");
+  const [namaWasit, setNamaWasit] = useState("");
   const [slots, setSlots] = useState<any[]>([]);
   const [loading, setLoading] = useState(false);
 
@@ -66,15 +89,32 @@ export default function PrintCenterPage() {
 
   const currentCategory = categories.find((c) => c.id === selectedCatId);
 
+  // Parameter dinamis sesuai tahapan pertandingan
+  const rambahanCount =
+    selectedTahap === "kualifikasi"
+      ? currentCategory?.rambahanKualifikasi || 6
+      : selectedTahap === "eliminasi"
+      ? currentCategory?.rambahanEliminasi || 2
+      : currentCategory?.rambahanAduan || 2;
+
+  const arrowCount =
+    selectedTahap === "kualifikasi"
+      ? currentCategory?.arrowKualifikasi || 6
+      : selectedTahap === "eliminasi"
+      ? currentCategory?.arrowEliminasi || 6
+      : currentCategory?.arrowAduan || 3;
+
   return (
     <div className="space-y-6">
-      {/* Non-Printable Configuration Header */}
+      {/* ========================================== */}
+      {/* HEADER & CONFIGURATION BAR (PRINT:HIDDEN) */}
+      {/* ========================================== */}
       <div className="print:hidden space-y-6">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div>
             <h1 className="text-2xl font-bold text-white tracking-tight">Pusat Cetak Dokumen</h1>
             <p className="text-sm text-slate-400">
-              Generate Scoring Sheet resmi, Sertifikat turnamen, dan E-Tiket siap cetak A4
+              Generate Scoring Sheet resmi dual-QR, Sertifikat turnamen, dan Pass Official siap cetak A4
             </p>
           </div>
 
@@ -88,71 +128,140 @@ export default function PrintCenterPage() {
         </div>
 
         {/* Configuration Bar */}
-        <div className="bg-slate-900 border border-slate-800 rounded-xl p-5 grid grid-cols-1 sm:grid-cols-3 gap-4">
-          <div>
-            <label className="block text-xs font-medium text-slate-400 mb-1.5">Jenis Dokumen</label>
-            <div className="grid grid-cols-3 gap-1 bg-slate-950 p-1 rounded-lg border border-slate-800">
-              <button
-                type="button"
-                onClick={() => setDocType("scoring")}
-                className={`py-1.5 px-2 rounded-md text-xs font-semibold flex items-center justify-center gap-1 transition-all ${
-                  docType === "scoring" ? "bg-red-600 text-white" : "text-slate-400 hover:text-white"
-                }`}
+        <div className="bg-slate-900 border border-slate-800 rounded-xl p-5 space-y-4">
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+            {/* Jenis Dokumen */}
+            <div>
+              <label className="block text-xs font-medium text-slate-400 mb-1.5">Jenis Dokumen</label>
+              <div className="grid grid-cols-3 gap-1 bg-slate-950 p-1 rounded-lg border border-slate-800">
+                <button
+                  type="button"
+                  onClick={() => setDocType("scoring")}
+                  className={`py-1.5 px-2 rounded-md text-xs font-semibold flex items-center justify-center gap-1 transition-all ${
+                    docType === "scoring" ? "bg-red-600 text-white" : "text-slate-400 hover:text-white"
+                  }`}
+                >
+                  <FileText className="w-3.5 h-3.5" />
+                  <span>Scoring</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setDocType("certificate")}
+                  className={`py-1.5 px-2 rounded-md text-xs font-semibold flex items-center justify-center gap-1 transition-all ${
+                    docType === "certificate" ? "bg-red-600 text-white" : "text-slate-400 hover:text-white"
+                  }`}
+                >
+                  <Award className="w-3.5 h-3.5" />
+                  <span>Sertifikat</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setDocType("etiket")}
+                  className={`py-1.5 px-2 rounded-md text-xs font-semibold flex items-center justify-center gap-1 transition-all ${
+                    docType === "etiket" ? "bg-red-600 text-white" : "text-slate-400 hover:text-white"
+                  }`}
+                >
+                  <CreditCard className="w-3.5 h-3.5" />
+                  <span>E-Tiket</span>
+                </button>
+              </div>
+            </div>
+
+            {/* Kategori Turnamen */}
+            <div>
+              <label className="block text-xs font-medium text-slate-400 mb-1.5">Kategori Turnamen</label>
+              <select
+                value={selectedCatId}
+                onChange={(e) => setSelectedCatId(e.target.value)}
+                className="w-full bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-sm text-white focus:outline-none focus:border-red-500"
               >
-                <FileText className="w-3.5 h-3.5" />
-                <span>Scoring</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => setDocType("certificate")}
-                className={`py-1.5 px-2 rounded-md text-xs font-semibold flex items-center justify-center gap-1 transition-all ${
-                  docType === "certificate" ? "bg-red-600 text-white" : "text-slate-400 hover:text-white"
-                }`}
+                {categories.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.name} {c.isOfficial ? "(Official)" : ""}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            {/* Pilihan Gelombang */}
+            <div>
+              <label className="block text-xs font-medium text-slate-400 mb-1.5">Pilihan Gelombang</label>
+              <select
+                value={selectedGelombang}
+                onChange={(e) => setSelectedGelombang(e.target.value)}
+                className="w-full bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-sm text-white focus:outline-none focus:border-red-500"
               >
-                <Award className="w-3.5 h-3.5" />
-                <span>Sertifikat</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => setDocType("etiket")}
-                className={`py-1.5 px-2 rounded-md text-xs font-semibold flex items-center justify-center gap-1 transition-all ${
-                  docType === "etiket" ? "bg-red-600 text-white" : "text-slate-400 hover:text-white"
-                }`}
-              >
-                <CreditCard className="w-3.5 h-3.5" />
-                <span>E-Tiket</span>
-              </button>
+                <option value="all">Semua Gelombang ({slots.length} Atlet)</option>
+                <option value="1">Gelombang 1</option>
+                <option value="2">Gelombang 2</option>
+                <option value="3">Gelombang 3</option>
+              </select>
             </div>
           </div>
 
-          <div>
-            <label className="block text-xs font-medium text-slate-400 mb-1.5">Kategori Turnamen</label>
-            <select
-              value={selectedCatId}
-              onChange={(e) => setSelectedCatId(e.target.value)}
-              className="w-full bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-sm text-white focus:outline-none focus:border-red-500"
-            >
-              {categories.map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.name}
-                </option>
-              ))}
-            </select>
-          </div>
+          {/* Opsi Tambahan untuk Lembar Skor */}
+          {docType === "scoring" && (
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-3 border-t border-slate-800/80">
+              {/* Tahap Pertandingan */}
+              <div>
+                <label className="block text-xs font-medium text-slate-400 mb-1.5">
+                  Tahap Pertandingan yang Dicetak
+                </label>
+                <div className="grid grid-cols-3 gap-1 bg-slate-950 p-1 rounded-lg border border-slate-800">
+                  <button
+                    type="button"
+                    onClick={() => setSelectedTahap("kualifikasi")}
+                    className={`py-1.5 px-2 rounded-md text-xs font-semibold flex items-center justify-center gap-1 transition-all ${
+                      selectedTahap === "kualifikasi"
+                        ? "bg-emerald-600 text-white"
+                        : "text-slate-400 hover:text-white"
+                    }`}
+                  >
+                    <Target className="w-3 h-3" />
+                    <span>Kualifikasi</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setSelectedTahap("eliminasi")}
+                    className={`py-1.5 px-2 rounded-md text-xs font-semibold flex items-center justify-center gap-1 transition-all ${
+                      selectedTahap === "eliminasi"
+                        ? "bg-amber-600 text-white"
+                        : "text-slate-400 hover:text-white"
+                    }`}
+                  >
+                    <Swords className="w-3 h-3" />
+                    <span>Eliminasi</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setSelectedTahap("aduan")}
+                    className={`py-1.5 px-2 rounded-md text-xs font-semibold flex items-center justify-center gap-1 transition-all ${
+                      selectedTahap === "aduan"
+                        ? "bg-blue-600 text-white"
+                        : "text-slate-400 hover:text-white"
+                    }`}
+                  >
+                    <Award className="w-3 h-3" />
+                    <span>Aduan (Bagan)</span>
+                  </button>
+                </div>
+              </div>
 
-          <div>
-            <label className="block text-xs font-medium text-slate-400 mb-1.5">Pilihan Gelombang</label>
-            <select
-              value={selectedGelombang}
-              onChange={(e) => setSelectedGelombang(e.target.value)}
-              className="w-full bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-sm text-white focus:outline-none focus:border-red-500"
-            >
-              <option value="all">Semua Gelombang ({slots.length} Atlet)</option>
-              <option value="1">Gelombang 1</option>
-              <option value="2">Gelombang 2</option>
-              <option value="3">Gelombang 3</option>
-            </select>
-          </div>
+              {/* Nama Wasit / Pencatat */}
+              <div>
+                <label className="block text-xs font-medium text-slate-400 mb-1.5">
+                  Nama Wasit / Pencatat (Opsional)
+                </label>
+                <input
+                  type="text"
+                  value={namaWasit}
+                  onChange={(e) => setNamaWasit(e.target.value)}
+                  placeholder="Kosongkan untuk ditulis manual oleh wasit di lapangan"
+                  className="w-full bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-sm text-white placeholder-slate-600 focus:outline-none focus:border-red-500"
+                />
+              </div>
+            </div>
+          )}
         </div>
       </div>
 
@@ -166,90 +275,186 @@ export default function PrintCenterPage() {
           <div className="bg-slate-900 border border-slate-800 rounded-xl p-16 text-center text-slate-500">
             Tidak ada data atlet untuk pilihan filter ini.
           </div>
-        ) : docType === "scoring" ? (
+        ) : docType === "scoring" && !currentCategory?.isOfficial ? (
           // ==========================================
-          // TEMPLATE 1: SCORING SHEET RESMI FESPATI
+          // TEMPLATE 1: SCORING SHEET DUAL-QR FESPATI
           // ==========================================
-          filteredSlots.map((slot, idx) => (
-            <div
-              key={slot.pCatId || idx}
-              className="bg-white text-black p-8 rounded-xl print:rounded-none shadow-xl print:shadow-none print:m-0 print:p-6 print:break-after-page max-w-3xl mx-auto font-sans border border-slate-300 print:border-none"
-            >
-              {/* Header Scoring Sheet */}
-              <div className="border-b-2 border-black pb-3 mb-4 flex items-center justify-between">
-                <div>
-                  <h2 className="text-xl font-black tracking-tight uppercase">INDONESIA HORSEBOW COMPETITION 2026</h2>
-                  <p className="text-xs text-gray-600 font-semibold tracking-wide">FESPATI — LEMBAR SKOR RESMI KUALIFIKASI</p>
-                </div>
-                <div className="text-right">
-                  <span className="text-xs font-mono font-bold bg-black text-white px-2 py-1 rounded">
-                    SLOT: {slot.label}
-                  </span>
-                </div>
-              </div>
+          filteredSlots.map((slot, idx) => {
+            const qrPayload = `${slot.uniqueId}*${slot.name}*${currentCategory?.slug || "kat"}*${selectedTahap}*${arrowCount}`;
+            const qrEncrypted = encryptQRText(qrPayload);
+            const qrIdUrl = `https://quickchart.io/qr?text=${encodeURIComponent(slot.uniqueId)}&size=160`;
+            const qrRunnerUrl = `https://quickchart.io/qr?text=${encodeURIComponent(qrEncrypted)}&size=160&margin=1`;
 
-              {/* Biodata Atlet */}
-              <div className="grid grid-cols-2 gap-2 text-xs mb-4 bg-gray-50 p-3 rounded border border-gray-300">
-                <div>
-                  <p><span className="font-bold text-gray-600">ID Peserta:</span> <strong className="font-mono text-sm">{slot.uniqueId}</strong></p>
-                  <p><span className="font-bold text-gray-600">Nama Atlet:</span> <strong className="text-sm">{slot.name}</strong></p>
-                </div>
-                <div>
-                  <p><span className="font-bold text-gray-600">Kategori:</span> <strong>{currentCategory?.name || "-"}</strong></p>
-                  <p><span className="font-bold text-gray-600">Klub/Kontingen:</span> <strong>{slot.kontingen}</strong></p>
-                </div>
-              </div>
+            return (
+              <div
+                key={slot.pCatId || idx}
+                className="bg-white text-black p-8 rounded-xl print:rounded-none shadow-xl print:shadow-none print:m-0 print:p-6 print-page max-w-3xl mx-auto font-sans border border-slate-300 print:border-none"
+              >
+                {/* Header Scoring Sheet dengan Dual QR */}
+                <div className="border-b-2 border-black pb-3 mb-4 flex items-center justify-between gap-4">
+                  {/* QR Kiri: ID Peserta */}
+                  <div className="flex flex-col items-center">
+                    <img
+                      src={qrIdUrl}
+                      alt={`ID ${slot.uniqueId}`}
+                      className="w-20 h-20 object-contain"
+                    />
+                    <span className="text-[10px] font-mono font-bold text-gray-700 mt-0.5">
+                      {slot.uniqueId}
+                    </span>
+                  </div>
 
-              {/* Tabel 6 Rambahan @ 6 Arrow */}
-              <table className="w-full text-center border-collapse border border-black text-xs mb-4">
-                <thead>
-                  <tr className="bg-gray-200">
-                    <th className="border border-black p-2 w-12">Ramb.</th>
-                    <th className="border border-black p-2" colSpan={6}>Anak Panah (Arrow 1 - 6)</th>
-                    <th className="border border-black p-2 w-16">Total</th>
-                    <th className="border border-black p-2 w-16">Kumulatif</th>
-                    <th className="border border-black p-2 w-10 text-red-600 font-bold">+</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {[1, 2, 3, 4, 5, 6].map((rambahan) => (
-                    <tr key={rambahan} className="h-10">
-                      <td className="border border-black font-bold font-mono">{rambahan}</td>
-                      <td className="border border-black w-10"></td>
-                      <td className="border border-black w-10"></td>
-                      <td className="border border-black w-10"></td>
-                      <td className="border border-black w-10"></td>
-                      <td className="border border-black w-10"></td>
-                      <td className="border border-black w-10"></td>
-                      <td className="border border-black font-mono font-bold bg-gray-50"></td>
-                      <td className="border border-black font-mono font-bold bg-gray-100"></td>
-                      <td className="border border-black bg-red-50"></td>
+                  {/* Judul Tengah */}
+                  <div className="text-center flex-1">
+                    <h3 className="text-xs font-bold text-gray-600 uppercase tracking-widest">
+                      INDONESIA HORSEBOW COMPETITION 2026
+                    </h3>
+                    <h2 className="text-xl font-black tracking-tight uppercase mt-0.5">
+                      SCORING SHEET {selectedTahap.toUpperCase()}
+                    </h2>
+                    <p className="text-xs font-semibold text-gray-800 uppercase tracking-wide">
+                      Kategori: {currentCategory?.name || "-"}
+                    </p>
+                  </div>
+
+                  {/* QR Kanan: Enkripsi Sandi Caesar SS26 Runner */}
+                  <div className="flex flex-col items-center">
+                    <img
+                      src={qrRunnerUrl}
+                      alt="Runner Score QR"
+                      className="w-20 h-20 object-contain"
+                    />
+                    <span className="text-[9px] font-mono font-bold text-gray-500 uppercase tracking-wider mt-0.5">
+                      RUNNER QR
+                    </span>
+                  </div>
+                </div>
+
+                {/* Kotak Biodata Atlet + Nomor Bantalan Slot */}
+                <div className="grid grid-cols-3 gap-3 text-xs mb-4 bg-gray-50 p-3 rounded-lg border border-gray-300">
+                  <div>
+                    <p className="text-gray-500 text-[10px]">ID PESERTA</p>
+                    <p className="font-mono font-bold text-sm text-gray-900">{slot.uniqueId}</p>
+                    <p className="text-gray-500 text-[10px] mt-1">NAMA LENGKAP</p>
+                    <p className="font-bold text-sm text-gray-900">{slot.name}</p>
+                  </div>
+
+                  <div>
+                    <p className="text-gray-500 text-[10px]">KATEGORI LOMBA</p>
+                    <p className="font-semibold text-gray-900">{currentCategory?.name || "-"}</p>
+                    <p className="text-gray-500 text-[10px] mt-1">KLUB / KONTINGEN</p>
+                    <p className="font-semibold text-gray-900">{slot.kontingen || "-"}</p>
+                  </div>
+
+                  <div className="text-right flex flex-col justify-between">
+                    <div>
+                      <span className="text-gray-500 text-[10px] block">GELOMBANG</span>
+                      <strong className="text-sm text-gray-900">Gelombang {slot.gelombang}</strong>
+                    </div>
+                    <div>
+                      <span className="text-gray-500 text-[10px] block">NOMOR BANTALAN (SLOT)</span>
+                      <strong className="font-mono font-black text-base text-red-700 bg-red-100 border border-red-300 px-2.5 py-0.5 rounded inline-block mt-0.5">
+                        {slot.label}
+                      </strong>
+                    </div>
+                  </div>
+                </div>
+
+                {/* Tabel Skor Resmi FESPATI Dinamis */}
+                <table className="w-full text-center border-collapse border border-black text-xs mb-4">
+                  <thead>
+                    <tr className="bg-gray-200">
+                      <th className="border border-black p-2 w-12" rowSpan={2}>
+                        Ramb.
+                      </th>
+                      <th className="border border-black p-2" colSpan={arrowCount}>
+                        Anak Panah (Arrow 1 s/d {arrowCount})
+                      </th>
+                      <th className="border border-black p-2 w-10" rowSpan={2}>
+                        Jml 5
+                      </th>
+                      <th className="border border-black p-2 w-10" rowSpan={2}>
+                        Jml 6
+                      </th>
+                      <th className="border border-black p-2 w-10 text-red-600 font-bold" rowSpan={2}>
+                        +
+                      </th>
+                      <th className="border border-black p-2 w-14" rowSpan={2}>
+                        Total
+                      </th>
+                      <th className="border border-black p-2 w-16" rowSpan={2}>
+                        Kumulatif
+                      </th>
                     </tr>
-                  ))}
-                  <tr className="h-10 bg-gray-200 font-bold">
-                    <td className="border border-black" colSpan={7}>TOTAL SKOR AKHIR</td>
-                    <td className="border border-black font-mono text-sm"></td>
-                    <td className="border border-black font-mono text-sm bg-gray-300"></td>
-                    <td className="border border-black text-red-600 font-mono"></td>
-                  </tr>
-                </tbody>
-              </table>
+                    <tr className="bg-gray-100">
+                      {Array.from({ length: arrowCount }, (_, i) => (
+                        <th key={i + 1} className="border border-black py-1 font-mono text-[11px]">
+                          {i + 1}
+                        </th>
+                      ))}
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {Array.from({ length: rambahanCount }, (_, r) => (
+                      <tr key={r + 1} className="h-9">
+                        <td className="border border-black font-bold font-mono bg-gray-50">
+                          {r + 1}
+                        </td>
+                        {Array.from({ length: arrowCount }, (_, a) => (
+                          <td key={a + 1} className="border border-black"></td>
+                        ))}
+                        <td className="border border-black"></td>
+                        <td className="border border-black"></td>
+                        <td className="border border-black bg-red-50/40"></td>
+                        <td className="border border-black font-mono font-bold bg-gray-50"></td>
+                        <td className="border border-black font-mono font-bold bg-gray-100"></td>
+                      </tr>
+                    ))}
+                    <tr className="h-10 bg-gray-200 font-bold">
+                      <td className="border border-black" colSpan={arrowCount + 1}>
+                        TOTAL SKOR AKHIR
+                      </td>
+                      <td className="border border-black"></td>
+                      <td className="border border-black"></td>
+                      <td className="border border-black text-red-600"></td>
+                      <td className="border border-black font-mono text-sm"></td>
+                      <td className="border border-black font-mono text-sm bg-gray-300"></td>
+                    </tr>
+                  </tbody>
+                </table>
 
-              {/* Tanda Tangan */}
-              <div className="grid grid-cols-2 gap-8 text-center text-xs mt-6 pt-4 border-t border-gray-300">
-                <div>
-                  <p className="font-semibold text-gray-700">Tanda Tangan Scorer / Wasit</p>
-                  <div className="h-14 border-b border-gray-400 mt-2"></div>
-                  <p className="text-gray-500 text-[10px] mt-1">( Nama Terang & Paraf )</p>
-                </div>
-                <div>
-                  <p className="font-semibold text-gray-700">Tanda Tangan Atlet / Utusan</p>
-                  <div className="h-14 border-b border-gray-400 mt-2"></div>
-                  <p className="text-gray-500 text-[10px] mt-1">( {slot.name} )</p>
+                {/* Tanda Tangan */}
+                <div className="grid grid-cols-2 gap-8 text-center text-xs mt-6 pt-4 border-t border-gray-300">
+                  <div>
+                    <p className="font-semibold text-gray-700">Pemanah</p>
+                    <div className="h-14 mt-2"></div>
+                    <p className="text-gray-900 font-bold">( {slot.name} )</p>
+                  </div>
+                  <div>
+                    <p className="font-semibold text-gray-700">Wasit / Pencatat</p>
+                    <div className="h-14 mt-2"></div>
+                    <p className="text-gray-900 font-bold">
+                      ( {namaWasit.trim() || "...................................."} )
+                    </p>
+                  </div>
                 </div>
               </div>
+            );
+          })
+        ) : docType === "scoring" && currentCategory?.isOfficial ? (
+          // ==========================================
+          // OFFICIAL NON-TANDING SCORING NOTICE
+          // ==========================================
+          <div className="bg-slate-900 border border-slate-800 rounded-xl p-12 text-center max-w-xl mx-auto space-y-3">
+            <div className="w-12 h-12 rounded-full bg-blue-500/10 text-blue-400 flex items-center justify-center mx-auto text-xl">
+              🎫
             </div>
-          ))
+            <h3 className="text-lg font-bold text-white">Kategori Official / Pendamping</h3>
+            <p className="text-xs text-slate-400 leading-relaxed">
+              Official/Pendamping tidak bertanding dan tidak memiliki jadwal G-BT ataupun Scoring Sheet.
+              Silakan ganti jenis dokumen ke <strong className="text-white">E-Tiket</strong> untuk mencetak ID Card/Official Pass.
+            </p>
+          </div>
         ) : docType === "certificate" ? (
           // ==========================================
           // TEMPLATE 2: SERTIFIKAT TURNAMEN
@@ -257,7 +462,7 @@ export default function PrintCenterPage() {
           filteredSlots.map((slot, idx) => (
             <div
               key={slot.pCatId || idx}
-              className="bg-amber-50 text-slate-900 p-12 rounded-xl print:rounded-none shadow-xl print:shadow-none print:m-0 print:p-8 print:break-after-page max-w-4xl mx-auto font-serif border-8 border-double border-amber-700 text-center relative"
+              className="bg-amber-50 text-slate-900 p-12 rounded-xl print:rounded-none shadow-xl print:shadow-none print:m-0 print:p-8 print-page max-w-4xl mx-auto font-serif border-8 border-double border-amber-700 text-center relative"
             >
               <div className="mb-6">
                 <span className="text-xs tracking-widest font-sans uppercase font-bold text-amber-900">
@@ -301,54 +506,84 @@ export default function PrintCenterPage() {
           ))
         ) : (
           // ==========================================
-          // TEMPLATE 3: E-TIKET & ID CARD
+          // TEMPLATE 3: E-TIKET & OFFICIAL PASS
           // ==========================================
-          filteredSlots.map((slot, idx) => (
-            <div
-              key={slot.pCatId || idx}
-              className="bg-white text-slate-900 p-6 rounded-xl print:rounded-none shadow-xl print:shadow-none print:m-0 print:p-6 print:break-after-page max-w-md mx-auto border-2 border-red-600"
-            >
-              <div className="text-center border-b border-red-600 pb-3 mb-4">
-                <span className="text-[10px] font-bold tracking-widest uppercase text-red-600">
-                  OFFICIAL ATHLETE PASS
-                </span>
-                <h3 className="text-lg font-black tracking-tight text-slate-900">
-                  INDONESIA HORSEBOW COMPETITION 2026
-                </h3>
-              </div>
+          filteredSlots.map((slot, idx) => {
+            const qrIdUrl = `https://quickchart.io/qr?text=${encodeURIComponent(slot.uniqueId)}&size=200`;
+            const isOfficial = currentCategory?.isOfficial;
 
-              <div className="flex flex-col items-center text-center space-y-2 mb-4">
-                <div className="w-24 h-24 bg-gray-100 border border-gray-300 rounded-lg flex items-center justify-center font-mono text-xs font-bold text-gray-500">
-                  [QR CODE]
+            return (
+              <div
+                key={slot.pCatId || idx}
+                className={`bg-white text-slate-900 p-6 rounded-xl print:rounded-none shadow-xl print:shadow-none print:m-0 print:p-6 print-page max-w-md mx-auto border-2 ${
+                  isOfficial ? "border-blue-600" : "border-red-600"
+                }`}
+              >
+                <div className="text-center border-b pb-3 mb-4 border-gray-200">
+                  <span
+                    className={`text-[10px] font-bold tracking-widest uppercase ${
+                      isOfficial ? "text-blue-600" : "text-red-600"
+                    }`}
+                  >
+                    {isOfficial ? "OFFICIAL / PENDAMPING PASS" : "OFFICIAL ATHLETE PASS"}
+                  </span>
+                  <h3 className="text-base font-black tracking-tight text-slate-900">
+                    INDONESIA HORSEBOW COMPETITION 2026
+                  </h3>
                 </div>
-                <span className="font-mono text-xs font-bold text-red-600">{slot.uniqueId}</span>
-                <h4 className="text-xl font-bold text-slate-900">{slot.name}</h4>
-                <p className="text-sm font-semibold text-slate-700">{slot.kontingen}</p>
-                <span className="bg-red-600 text-white font-bold text-xs px-3 py-1 rounded-full uppercase">
-                  {currentCategory?.name}
-                </span>
-              </div>
 
-              <div className="bg-gray-100 rounded-lg p-3 text-xs flex justify-between text-center font-mono">
-                <div>
-                  <span className="text-gray-500 block text-[10px]">GELOMBANG</span>
-                  <strong className="text-base text-slate-900">{slot.gelombang}</strong>
+                <div className="flex flex-col items-center text-center space-y-2 mb-4">
+                  <div className="w-24 h-24 bg-gray-50 border border-gray-200 rounded-xl p-1 flex items-center justify-center">
+                    <img
+                      src={qrIdUrl}
+                      alt={slot.uniqueId}
+                      className="w-full h-full object-contain"
+                    />
+                  </div>
+                  <span className="font-mono text-xs font-bold text-red-600">{slot.uniqueId}</span>
+                  <h4 className="text-xl font-bold text-slate-900">{slot.name}</h4>
+                  <p className="text-sm font-semibold text-slate-700">{slot.kontingen}</p>
+                  <span
+                    className={`text-white font-bold text-xs px-3 py-1 rounded-full uppercase ${
+                      isOfficial ? "bg-blue-600" : "bg-red-600"
+                    }`}
+                  >
+                    {currentCategory?.name}
+                  </span>
                 </div>
-                <div>
-                  <span className="text-gray-500 block text-[10px]">BANTALAN</span>
-                  <strong className="text-base text-slate-900">{slot.bantalan}</strong>
-                </div>
-                <div>
-                  <span className="text-gray-500 block text-[10px]">TARGET</span>
-                  <strong className="text-base text-red-600">{slot.target}</strong>
-                </div>
-                <div>
-                  <span className="text-gray-500 block text-[10px]">SLOT</span>
-                  <strong className="text-base text-slate-900">{slot.label}</strong>
-                </div>
+
+                {isOfficial ? (
+                  <div className="bg-blue-50 border border-blue-200 rounded-lg p-3 text-center">
+                    <span className="text-[11px] font-bold text-blue-800 uppercase tracking-wide block">
+                      STATUS: NON-TANDING (OFFICIAL)
+                    </span>
+                    <p className="text-[10px] text-blue-600 mt-0.5">
+                      QR Code di atas dapat digunakan untuk absensi scanner panitia di lokasi.
+                    </p>
+                  </div>
+                ) : (
+                  <div className="bg-gray-100 rounded-lg p-3 text-xs flex justify-between text-center font-mono">
+                    <div>
+                      <span className="text-gray-500 block text-[10px]">GELOMBANG</span>
+                      <strong className="text-base text-slate-900">{slot.gelombang}</strong>
+                    </div>
+                    <div>
+                      <span className="text-gray-500 block text-[10px]">BANTALAN</span>
+                      <strong className="text-base text-slate-900">{slot.bantalan}</strong>
+                    </div>
+                    <div>
+                      <span className="text-gray-500 block text-[10px]">TARGET</span>
+                      <strong className="text-base text-red-600">{slot.target}</strong>
+                    </div>
+                    <div>
+                      <span className="text-gray-500 block text-[10px]">SLOT</span>
+                      <strong className="text-base text-slate-900">{slot.label}</strong>
+                    </div>
+                  </div>
+                )}
               </div>
-            </div>
-          ))
+            );
+          })
         )}
       </div>
     </div>
