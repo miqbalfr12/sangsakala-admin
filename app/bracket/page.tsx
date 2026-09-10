@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { fetchApi } from "@/lib/api";
-import { GitBranch, Trophy, RefreshCw, Wand2, Swords } from "lucide-react";
+import { GitBranch, Trophy, RefreshCw, Wand2, Swords, Lock, Unlock } from "lucide-react";
 import { toast } from "sonner";
 
 export default function BracketPage() {
@@ -11,10 +11,11 @@ export default function BracketPage() {
   const [rankings, setRankings] = useState<any[]>([]);
   const [quota, setQuota] = useState(16);
   const [loading, setLoading] = useState(false);
+  const [togglingStage, setTogglingStage] = useState<string | null>(null);
 
   const loadCategories = async () => {
     try {
-      const res = await fetchApi("/admin/stats");
+      const res = await fetchApi("/admin/stages");
       if (res.success && res.categories) {
         setCategories(res.categories);
         if (!selectedCatId && res.categories.length > 0) {
@@ -23,6 +24,46 @@ export default function BracketPage() {
       }
     } catch (err: any) {
       toast.error("Gagal memuat kategori");
+    }
+  };
+
+  const activeCat = categories.find((c) => c.id === selectedCatId);
+
+  const handleToggleStage = async (field: "showEliminasi" | "showAduan") => {
+    if (!activeCat) return;
+    const currentVal = Boolean(activeCat[field]);
+    const newVal = !currentVal;
+    const key = `${activeCat.id}-${field}`;
+    setTogglingStage(key);
+
+    // Optimistic UI
+    setCategories((prev) =>
+      prev.map((c) => (c.id === activeCat.id ? { ...c, [field]: newVal } : c))
+    );
+
+    try {
+      const res = await fetchApi(`/admin/stages/${activeCat.id}`, {
+        method: "PATCH",
+        body: JSON.stringify({ [field]: newVal }),
+      });
+
+      if (res.success) {
+        const fieldName = field === "showEliminasi" ? "Eliminasi" : "Aduan (Bagan)";
+        toast.success(`${fieldName} ${newVal ? "DIBUKA 🔓" : "DIKUNCI 🔒"} untuk ${activeCat.name}`);
+      } else {
+        // Rollback
+        setCategories((prev) =>
+          prev.map((c) => (c.id === activeCat.id ? { ...c, [field]: currentVal } : c))
+        );
+        toast.error(res.message || "Gagal mengubah status stage");
+      }
+    } catch (err) {
+      setCategories((prev) =>
+        prev.map((c) => (c.id === activeCat.id ? { ...c, [field]: currentVal } : c))
+      );
+      toast.error("Terjadi kesalahan jaringan");
+    } finally {
+      setTogglingStage(null);
     }
   };
 
@@ -127,17 +168,64 @@ export default function BracketPage() {
         </div>
       </div>
 
-      {/* Overview Status Banner */}
+      {/* Overview Status Banner & Live Stage Controls */}
       <div className="bg-slate-900 border border-slate-800 rounded-xl p-4 flex flex-wrap items-center justify-between gap-4 text-xs">
-        <div className="flex items-center gap-3">
-          <Trophy className="w-4 h-4 text-amber-500" />
-          <span className="text-slate-400">
-            Atlet Lolos Kualifikasi:{" "}
-            <strong className="text-white font-mono">{qualifiedAthletes.length} / {quota} Atlet</strong>
-          </span>
+        <div className="flex items-center gap-6">
+          <div className="flex items-center gap-2">
+            <Trophy className="w-4 h-4 text-amber-500" />
+            <span className="text-slate-400">
+              Atlet Lolos:{" "}
+              <strong className="text-white font-mono">{qualifiedAthletes.length} / {quota} Atlet</strong>
+            </span>
+          </div>
+          <div className="text-slate-400 hidden sm:block">
+            Format: <strong className="text-slate-200">5 Rambahan @ 3 Arrow</strong>
+          </div>
         </div>
-        <div className="text-slate-400">
-          Format Aduan: <strong className="text-slate-200">5 Rambahan @ 3 Arrow (Head-to-Head)</strong>
+
+        {/* Quick Stage Controls for This Category */}
+        <div className="flex items-center gap-2">
+          <span className="text-slate-500 font-semibold mr-1">Status Live Score:</span>
+          
+          {/* Toggle Eliminasi */}
+          <button
+            onClick={() => handleToggleStage("showEliminasi")}
+            disabled={togglingStage === `${activeCat?.id}-showEliminasi`}
+            className={`px-3 py-1.5 rounded-lg font-bold border transition-all flex items-center gap-1.5 text-xs shadow-sm ${
+              activeCat?.showEliminasi
+                ? "bg-amber-600/20 border-amber-500/60 text-amber-300 hover:bg-amber-600/30"
+                : "bg-slate-950 border-slate-700 text-slate-400 hover:text-slate-200 hover:border-slate-600"
+            }`}
+            title="Klik untuk membuka/mengunci tab Eliminasi kategori ini di Score Viewer"
+          >
+            <Swords className="w-3.5 h-3.5 text-amber-400" />
+            <span>Eliminasi:</span>
+            {activeCat?.showEliminasi ? (
+              <span className="text-emerald-400 flex items-center gap-0.5"><Unlock className="w-3 h-3" /> Buka</span>
+            ) : (
+              <span className="text-slate-500 flex items-center gap-0.5"><Lock className="w-3 h-3" /> Gembok</span>
+            )}
+          </button>
+
+          {/* Toggle Aduan */}
+          <button
+            onClick={() => handleToggleStage("showAduan")}
+            disabled={togglingStage === `${activeCat?.id}-showAduan`}
+            className={`px-3 py-1.5 rounded-lg font-bold border transition-all flex items-center gap-1.5 text-xs shadow-sm ${
+              activeCat?.showAduan
+                ? "bg-blue-600/20 border-blue-500/60 text-blue-300 hover:bg-blue-600/30"
+                : "bg-slate-950 border-slate-700 text-slate-400 hover:text-slate-200 hover:border-slate-600"
+            }`}
+            title="Klik untuk membuka/mengunci tab Aduan (Bagan) kategori ini di Score Viewer"
+          >
+            <Trophy className="w-3.5 h-3.5 text-blue-400" />
+            <span>Aduan:</span>
+            {activeCat?.showAduan ? (
+              <span className="text-emerald-400 flex items-center gap-0.5"><Unlock className="w-3 h-3" /> Buka</span>
+            ) : (
+              <span className="text-slate-500 flex items-center gap-0.5"><Lock className="w-3 h-3" /> Gembok</span>
+            )}
+          </button>
         </div>
       </div>
 
