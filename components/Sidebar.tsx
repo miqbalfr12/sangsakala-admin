@@ -12,6 +12,7 @@ import {
   Settings,
   LogOut,
   Shield,
+  Printer,
 } from "lucide-react";
 import { clearStoredToken, getStoredUser } from "@/lib/api";
 import { useEffect, useState } from "react";
@@ -22,6 +23,7 @@ const NAV_ITEMS = [
   { label: "G-BT Manager", href: "/gbt", icon: Target },
   { label: "Antrean & Skor", href: "/queue", icon: Clock },
   { label: "Bagan Aduan", href: "/bracket", icon: GitBranch },
+  { label: "Cetak Dokumen", href: "/print", icon: Printer },
   { label: "Monitoring Sync", href: "/sync-log", icon: RefreshCw },
   { label: "Pengaturan", href: "/settings", icon: Settings },
 ];
