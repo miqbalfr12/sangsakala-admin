@@ -145,7 +145,7 @@ export default function CategorySheetPage() {
     return list;
   }, [sheetData, search, filterStatus, sortBy]);
 
-  // Download as CSV (Include all rambahan scores + registration order)
+  // Download as CSV (Include all rambahan scores + 5 aduan rounds + global registration order)
   const handleExportCSV = () => {
     if (!sheetData || !filteredRows.length) {
       toast.error("Tidak ada data untuk diekspor");
@@ -187,11 +187,15 @@ export default function CategorySheetPage() {
     }
     headers.push("Total Eliminasi", "Rank Eliminasi", "Lolos Aduan");
 
-    // Aduan & Status
+    // Tambah Babak Aduan Lengkap (5 Babak + Seed + Medali)
     headers.push(
       "Seed Aduan",
-      "Babak Aduan",
-      "Hasil Aduan",
+      "Babak 1/16",
+      "Babak 1/8",
+      "Quarter Final (1/4)",
+      "Semi Final (1/2)",
+      "Final / Juara 3",
+      "Hasil Medali Aduan",
       "Status Tagihan",
       "Kehadiran",
       "WhatsApp",
@@ -239,10 +243,14 @@ export default function CategorySheetPage() {
         r.eliminasi?.isPass ? "YA" : "TIDAK"
       );
 
-      // Aduan & Status
+      // Aduan 5 Babak + Status
       row.push(
         r.aduan?.seed ?? "",
-        `"${r.aduan?.highestRound || ""}"`,
+        `"${r.aduan?.r16 || ""}"`,
+        `"${r.aduan?.r8 || ""}"`,
+        `"${r.aduan?.r4 || ""}"`,
+        `"${r.aduan?.r2 || ""}"`,
+        `"${r.aduan?.finalJ3 || ""}"`,
         `"${r.aduan?.result || ""}"`,
         r.status,
         r.hadir ? "Hadir" : "Belum",
@@ -280,7 +288,7 @@ export default function CategorySheetPage() {
     (showGBT ? 4 : 0) + // G-BT (Gel, Btl, Tgt, Slot)
     (showKual ? numRambahanKual + 5 : 0) + // Kual (R1..RN, Total, Jml 5, 6, +, Rank)
     (showElim ? numRambahanElim + 3 : 0) + // Elim (R1..RN, Total, Rank, Lolos)
-    (showAduan ? 3 : 0) + // Aduan (Seed, Babak, Medali)
+    (showAduan ? 7 : 0) + // Aduan (Seed, 1/16, 1/8, 1/4, 1/2, Final/J3, Medali)
     3; // Status & Kontak (Tagihan, Absen, WA)
 
   return (
@@ -300,7 +308,7 @@ export default function CategorySheetPage() {
                 </span>
               </h1>
               <p className="text-xs text-slate-400">
-                Tampilan tabular menyeluruh data atlet, nomor bantalan G-BT, serta skor Kualifikasi, Eliminasi, dan Aduan
+                Tampilan tabular menyeluruh data atlet, nomor bantalan G-BT, serta skor Kualifikasi, Eliminasi, dan 5 Babak Aduan
               </p>
             </div>
           </div>
@@ -376,7 +384,7 @@ export default function CategorySheetPage() {
           <span className="text-emerald-400 font-bold select-none">fx</span>
           <span className="text-slate-500">|</span>
           <span className="text-slate-300 truncate">
-            =SHEET(&quot;{activeCategory?.name}&quot;; Total: {filteredRows.length} Atlet; Kual: {numRambahanKual} Rambahan; Elim: {numRambahanElim} Rambahan)
+            =SHEET(&quot;{activeCategory?.name}&quot;; Total: {filteredRows.length} Atlet; Kual: {numRambahanKual} Rambahan; Elim: {numRambahanElim} Rambahan; Aduan: 5 Babak)
           </span>
         </div>
 
@@ -417,7 +425,7 @@ export default function CategorySheetPage() {
               }`}
             >
               <Swords className="w-3 h-3" />
-              <span>Aduan</span>
+              <span>Aduan (5 Babak)</span>
             </button>
           </div>
 
@@ -536,8 +544,8 @@ export default function CategorySheetPage() {
                 )}
 
                 {showAduan && (
-                  <th className="bg-blue-950/80 border-r border-slate-800 py-2.5 px-2 text-center text-blue-300" colSpan={3}>
-                    3. TAHAP ADUAN (BAGAN)
+                  <th className="bg-blue-950/80 border-r border-slate-800 py-2.5 px-2 text-center text-blue-300" colSpan={7}>
+                    3. TAHAP ADUAN (BAGAN 5 BABAK)
                   </th>
                 )}
 
@@ -549,7 +557,7 @@ export default function CategorySheetPage() {
               {/* Row 2: Detailed Column Titles */}
               <tr className="bg-slate-950 text-slate-400 text-[10px] uppercase font-semibold border-b border-slate-800">
                 <th className="py-2 px-2 text-center border-r border-slate-800">Row</th>
-                <th className="py-2 px-2 text-center border-r border-slate-800 text-slate-300" title="Nomor Urut Pendaftaran Asli">
+                <th className="py-2 px-2 text-center border-r border-slate-800 text-slate-300" title="Nomor Urut Pendaftaran Global Master Spreadsheet">
                   No. Urut
                 </th>
                 <th className="py-2 px-2.5 border-r border-slate-800 text-slate-200">ID Peserta</th>
@@ -616,12 +624,28 @@ export default function CategorySheetPage() {
                   </>
                 )}
 
-                {/* Aduan Columns */}
+                {/* Aduan Columns: 5 Babak + Seed + Medali */}
                 {showAduan && (
                   <>
-                    <th className="py-2 px-2 text-center border-r border-slate-800 text-blue-300">Seed</th>
-                    <th className="py-2 px-2 text-center border-r border-slate-800 text-blue-300">Babak</th>
-                    <th className="py-2 px-2 text-center border-r border-slate-800 text-blue-300 font-bold">Hasil / Medali</th>
+                    <th className="py-2 px-1 text-center border-r border-slate-800 text-blue-300">Seed</th>
+                    <th className="py-2 px-2 text-center border-r border-slate-800 text-blue-300 font-mono" title="Babak 1/16 (32 Besar)">
+                      1/16
+                    </th>
+                    <th className="py-2 px-2 text-center border-r border-slate-800 text-blue-300 font-mono" title="Babak 1/8 (16 Besar)">
+                      1/8
+                    </th>
+                    <th className="py-2 px-2 text-center border-r border-slate-800 text-blue-300 font-mono" title="Quarter Final (Perempat Final)">
+                      1/4 (QF)
+                    </th>
+                    <th className="py-2 px-2 text-center border-r border-slate-800 text-blue-300 font-mono" title="Semi Final">
+                      1/2 (SF)
+                    </th>
+                    <th className="py-2 px-2 text-center border-r border-slate-800 text-blue-300 font-mono" title="Final & Perebutan Juara 3">
+                      Final / J3
+                    </th>
+                    <th className="py-2 px-3 text-center border-r border-slate-800 text-blue-300 font-bold bg-blue-950/40">
+                      Hasil / Medali
+                    </th>
                   </>
                 )}
 
@@ -662,8 +686,8 @@ export default function CategorySheetPage() {
                         {idx + 1}
                       </td>
 
-                      {/* No. Urut Pendaftaran Asli */}
-                      <td className="py-1.5 px-2 text-center text-slate-300 border-r border-slate-800/80 font-bold">
+                      {/* No. Urut Pendaftaran Global Master Spreadsheet */}
+                      <td className="py-1.5 px-2 text-center text-slate-300 border-r border-slate-800/80 font-bold" title="Nomor Urut Pendaftaran Global Master">
                         {r.regOrder ?? r.no}
                       </td>
 
@@ -790,17 +814,58 @@ export default function CategorySheetPage() {
                         </>
                       )}
 
-                      {/* Aduan (Bagan) Scores */}
+                      {/* Aduan (Bagan) 5 Babak + Seed + Medali */}
                       {showAduan && (
                         <>
-                          <td className="py-1.5 px-2 text-center border-r border-slate-800/80 text-blue-300 font-mono">
+                          {/* Seed */}
+                          <td className="py-1.5 px-1 text-center border-r border-slate-800/80 text-blue-300 font-mono">
                             {r.aduan?.seed ? `#${r.aduan.seed}` : "-"}
                           </td>
-                          <td className="py-1.5 px-2 text-center border-r border-slate-800/80 text-slate-300 font-sans text-[10px]">
-                            {r.aduan?.highestRound || "-"}
+
+                          {/* Babak 1/16 */}
+                          <td className="py-1.5 px-2 text-center border-r border-slate-800/80 text-slate-300 font-mono text-[10px]">
+                            {r.aduan?.r16 || "-"}
                           </td>
-                          <td className="py-1.5 px-2 text-center border-r border-slate-800/80 font-bold text-blue-300 font-sans">
-                            {r.aduan?.result || "-"}
+
+                          {/* Babak 1/8 */}
+                          <td className="py-1.5 px-2 text-center border-r border-slate-800/80 text-slate-300 font-mono text-[10px]">
+                            {r.aduan?.r8 || "-"}
+                          </td>
+
+                          {/* Quarter Final 1/4 */}
+                          <td className="py-1.5 px-2 text-center border-r border-slate-800/80 text-slate-300 font-mono text-[10px]">
+                            {r.aduan?.r4 || "-"}
+                          </td>
+
+                          {/* Semi Final 1/2 */}
+                          <td className="py-1.5 px-2 text-center border-r border-slate-800/80 text-slate-300 font-mono text-[10px]">
+                            {r.aduan?.r2 || "-"}
+                          </td>
+
+                          {/* Final / Juara 3 */}
+                          <td className="py-1.5 px-2 text-center border-r border-slate-800/80 font-semibold text-blue-200 font-mono text-[10px]">
+                            {r.aduan?.finalJ3 || "-"}
+                          </td>
+
+                          {/* Hasil / Medali */}
+                          <td className="py-1.5 px-2 text-center border-r border-slate-800/80 font-bold font-sans">
+                            {r.aduan?.result && r.aduan.result !== "-" ? (
+                              <span
+                                className={`px-2 py-0.5 rounded text-[10px] ${
+                                  r.aduan.result.includes("Juara 1") || r.aduan.result.includes("🥇")
+                                    ? "bg-amber-500/20 text-amber-300 border border-amber-500/40"
+                                    : r.aduan.result.includes("Juara 2") || r.aduan.result.includes("🥈")
+                                    ? "bg-slate-300/20 text-slate-200 border border-slate-300/40"
+                                    : r.aduan.result.includes("Juara 3") || r.aduan.result.includes("🥉")
+                                    ? "bg-amber-700/20 text-amber-400 border border-amber-700/40"
+                                    : "text-blue-300"
+                                }`}
+                              >
+                                {r.aduan.result}
+                              </span>
+                            ) : (
+                              <span className="text-slate-600">-</span>
+                            )}
                           </td>
                         </>
                       )}
