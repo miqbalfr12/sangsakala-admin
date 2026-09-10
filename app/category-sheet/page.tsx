@@ -12,8 +12,21 @@ import {
   Target,
   Swords,
   CheckCircle2,
+  ArrowUpDown,
 } from "lucide-react";
 import { toast } from "sonner";
+
+// Helper konversi index angka ke huruf kolom Excel (0 -> A, 25 -> Z, 26 -> AA, dst)
+function getColumnLetter(colIndex: number): string {
+  let letter = "";
+  colIndex++; // 1-indexed
+  while (colIndex > 0) {
+    const rem = (colIndex - 1) % 26;
+    letter = String.fromCharCode(65 + rem) + letter;
+    colIndex = Math.floor((colIndex - 1) / 26);
+  }
+  return letter;
+}
 
 export default function CategorySheetPage() {
   const [categories, setCategories] = useState<any[]>([]);
@@ -23,6 +36,7 @@ export default function CategorySheetPage() {
   const [search, setSearch] = useState("");
   const [filterStatus, setFilterStatus] = useState("all");
   const [viewStage, setViewStage] = useState<"all" | "kualifikasi" | "eliminasi" | "aduan">("all");
+  const [sortBy, setSortBy] = useState<"gbt" | "reg_asc" | "rank_kual" | "name">("gbt");
 
   // Load Categories list
   const loadCategories = async () => {
@@ -67,7 +81,11 @@ export default function CategorySheetPage() {
     }
   }, [selectedCatId]);
 
-  // Filtered rows based on search & status
+  const activeCategory = sheetData?.category || categories.find((c) => c.id === selectedCatId);
+  const numRambahanKual = activeCategory?.rambahanKualifikasi || 6;
+  const numRambahanElim = activeCategory?.rambahanEliminasi || 6;
+
+  // Filtered & Sorted rows based on search, status & sort option
   const filteredRows = useMemo(() => {
     if (!sheetData?.rows) return [];
     let list = [...sheetData.rows];
@@ -92,10 +110,42 @@ export default function CategorySheetPage() {
       list = list.filter((r) => r.hadir);
     }
 
-    return list;
-  }, [sheetData, search, filterStatus]);
+    // Sorting
+    list.sort((a, b) => {
+      if (sortBy === "reg_asc") {
+        return (a.regOrder ?? 0) - (b.regOrder ?? 0);
+      }
+      if (sortBy === "rank_kual") {
+        const rA = a.kualifikasi?.rank ?? 9999;
+        const rB = b.kualifikasi?.rank ?? 9999;
+        if (rA !== rB) return rA - rB;
+        const tA = a.kualifikasi?.total ?? -1;
+        const tB = b.kualifikasi?.total ?? -1;
+        return tB - tA;
+      }
+      if (sortBy === "name") {
+        return a.name.localeCompare(b.name);
+      }
+      // Default: "gbt"
+      const gA = typeof a.gelombang === "number" ? a.gelombang : 999;
+      const gB = typeof b.gelombang === "number" ? b.gelombang : 999;
+      if (gA !== gB) return gA - gB;
 
-  // Download as CSV
+      const bA = typeof a.bantalan === "number" ? a.bantalan : 999;
+      const bB = typeof b.bantalan === "number" ? b.bantalan : 999;
+      if (bA !== bB) return bA - bB;
+
+      const tA = a.target && a.target !== "-" ? a.target : "Z";
+      const tB = b.target && b.target !== "-" ? b.target : "Z";
+      if (tA !== tB) return tA.localeCompare(tB);
+
+      return (a.regOrder ?? 0) - (b.regOrder ?? 0);
+    });
+
+    return list;
+  }, [sheetData, search, filterStatus, sortBy]);
+
+  // Download as CSV (Include all rambahan scores + registration order)
   const handleExportCSV = () => {
     if (!sheetData || !filteredRows.length) {
       toast.error("Tidak ada data untuk diekspor");
@@ -105,6 +155,7 @@ export default function CategorySheetPage() {
     const cat = sheetData.category;
     const headers = [
       "No",
+      "No Urut Daftar",
       "ID Peserta",
       "Nama Atlet",
       "Jenis Kelamin",
@@ -116,14 +167,28 @@ export default function CategorySheetPage() {
       "No Bantalan",
       "Face Target",
       "Slot G-BT",
+    ];
+
+    // Tambah Rambahan Kualifikasi
+    for (let i = 1; i <= numRambahanKual; i++) {
+      headers.push(`R${i} (Kual)`);
+    }
+    headers.push(
       "Total Kualifikasi",
       "Jml 5 (Kual)",
       "Jml 6 (Kual)",
       "Jml + (Kual)",
-      "Rank Kualifikasi",
-      "Total Eliminasi",
-      "Rank Eliminasi",
-      "Lolos Aduan",
+      "Rank Kualifikasi"
+    );
+
+    // Tambah Rambahan Eliminasi
+    for (let i = 1; i <= numRambahanElim; i++) {
+      headers.push(`R${i} (Elim)`);
+    }
+    headers.push("Total Eliminasi", "Rank Eliminasi", "Lolos Aduan");
+
+    // Aduan & Status
+    headers.push(
       "Seed Aduan",
       "Babak Aduan",
       "Hasil Aduan",
@@ -132,40 +197,63 @@ export default function CategorySheetPage() {
       "WhatsApp",
       "Email",
       "Provinsi",
-      "Kabupaten/Kota",
-    ];
+      "Kabupaten/Kota"
+    );
 
-    const csvRows = filteredRows.map((r, i) => [
-      i + 1,
-      `"${r.uniqueId}"`,
-      `"${r.name}"`,
-      r.gender,
-      `"${r.birthDate}"`,
-      r.age,
-      `"${r.kontingen}"`,
-      `"${r.sekolah}"`,
-      r.gelombang,
-      r.bantalan,
-      r.target,
-      `"${r.gbt}"`,
-      r.kualifikasi?.total ?? "",
-      r.kualifikasi?.jml5 ?? "",
-      r.kualifikasi?.jml6 ?? "",
-      r.kualifikasi?.jmlPlus ?? "",
-      r.kualifikasi?.rank ?? "",
-      r.eliminasi?.total ?? "",
-      r.eliminasi?.rank ?? "",
-      r.eliminasi?.isPass ? "YA" : "TIDAK",
-      r.aduan?.seed ?? "",
-      `"${r.aduan?.highestRound || ""}"`,
-      `"${r.aduan?.result || ""}"`,
-      r.status,
-      r.hadir ? "Hadir" : "Belum",
-      `'${r.whatsapp}`,
-      `"${r.email}"`,
-      `"${r.provinsi}"`,
-      `"${r.kabupatenKota}"`,
-    ]);
+    const csvRows = filteredRows.map((r, i) => {
+      const row: (string | number)[] = [
+        i + 1,
+        r.regOrder ?? (i + 1),
+        `"${r.uniqueId}"`,
+        `"${r.name}"`,
+        r.gender,
+        `"${r.birthDate}"`,
+        r.age,
+        `"${r.kontingen}"`,
+        `"${r.sekolah}"`,
+        r.gelombang,
+        r.bantalan,
+        r.target,
+        `"${r.gbt}"`,
+      ];
+
+      // Kualifikasi rambahan
+      for (let k = 0; k < numRambahanKual; k++) {
+        row.push(r.kualifikasi?.rambahanTotals?.[k] ?? "");
+      }
+      row.push(
+        r.kualifikasi?.total ?? "",
+        r.kualifikasi?.jml5 ?? "",
+        r.kualifikasi?.jml6 ?? "",
+        r.kualifikasi?.jmlPlus ?? "",
+        r.kualifikasi?.rank ?? ""
+      );
+
+      // Eliminasi rambahan
+      for (let e = 0; e < numRambahanElim; e++) {
+        row.push(r.eliminasi?.rambahanTotals?.[e] ?? "");
+      }
+      row.push(
+        r.eliminasi?.total ?? "",
+        r.eliminasi?.rank ?? "",
+        r.eliminasi?.isPass ? "YA" : "TIDAK"
+      );
+
+      // Aduan & Status
+      row.push(
+        r.aduan?.seed ?? "",
+        `"${r.aduan?.highestRound || ""}"`,
+        `"${r.aduan?.result || ""}"`,
+        r.status,
+        r.hadir ? "Hadir" : "Belum",
+        `'${r.whatsapp}`,
+        `"${r.email}"`,
+        `"${r.provinsi}"`,
+        `"${r.kabupatenKota}"`
+      );
+
+      return row;
+    });
 
     const csvContent =
       "data:text/csv;charset=utf-8," +
@@ -180,7 +268,20 @@ export default function CategorySheetPage() {
     toast.success(`Berhasil mengunduh CSV ${cat.name}`);
   };
 
-  const activeCategory = sheetData?.category || categories.find((c) => c.id === selectedCatId);
+  // Visibility Flags
+  const showGBT = viewStage === "all" || viewStage === "kualifikasi";
+  const showKual = viewStage === "all" || viewStage === "kualifikasi";
+  const showElim = viewStage === "all" || viewStage === "eliminasi";
+  const showAduan = viewStage === "all" || viewStage === "aduan";
+
+  // Hitung total kolom untuk membuat Header Huruf Excel (A, B, C...)
+  const totalColsCount =
+    7 + // Identitas (Row, No. Urut, ID, Nama, Gender, Klub, Sekolah)
+    (showGBT ? 4 : 0) + // G-BT (Gel, Btl, Tgt, Slot)
+    (showKual ? numRambahanKual + 5 : 0) + // Kual (R1..RN, Total, Jml 5, 6, +, Rank)
+    (showElim ? numRambahanElim + 3 : 0) + // Elim (R1..RN, Total, Rank, Lolos)
+    (showAduan ? 3 : 0) + // Aduan (Seed, Babak, Medali)
+    3; // Status & Kontak (Tagihan, Absen, WA)
 
   return (
     <div className="space-y-4">
@@ -275,11 +376,11 @@ export default function CategorySheetPage() {
           <span className="text-emerald-400 font-bold select-none">fx</span>
           <span className="text-slate-500">|</span>
           <span className="text-slate-300 truncate">
-            =SHEET(&quot;{activeCategory?.name}&quot;; Total: {filteredRows.length} Atlet; Lunas: {sheetData?.stats?.lunas || 0})
+            =SHEET(&quot;{activeCategory?.name}&quot;; Total: {filteredRows.length} Atlet; Kual: {numRambahanKual} Rambahan; Elim: {numRambahanElim} Rambahan)
           </span>
         </div>
 
-        {/* View Mode & Search */}
+        {/* View Mode, Sort & Search */}
         <div className="flex flex-wrap items-center gap-2">
           {/* Stage View Selector */}
           <div className="flex items-center bg-slate-950 p-1 rounded-lg border border-slate-800 text-xs">
@@ -306,7 +407,7 @@ export default function CategorySheetPage() {
                 viewStage === "eliminasi" ? "bg-amber-600 text-white font-semibold" : "text-slate-400 hover:text-slate-200"
               }`}
             >
-              <Swords className="w-3 h-3" />
+              <Trophy className="w-3 h-3" />
               <span>Eliminasi</span>
             </button>
             <button
@@ -315,38 +416,54 @@ export default function CategorySheetPage() {
                 viewStage === "aduan" ? "bg-blue-600 text-white font-semibold" : "text-slate-400 hover:text-slate-200"
               }`}
             >
-              <Trophy className="w-3 h-3" />
-              <span>Aduan (Bagan)</span>
+              <Swords className="w-3 h-3" />
+              <span>Aduan</span>
             </button>
           </div>
 
-          {/* Search Box */}
-          <div className="relative min-w-[200px]">
-            <Search className="w-3.5 h-3.5 text-slate-500 absolute left-2.5 top-1/2 -translate-y-1/2" />
-            <input
-              type="text"
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              placeholder="Cari atlet, klub, ID..."
-              className="w-full bg-slate-950 border border-slate-800 rounded-lg pl-8 pr-3 py-1.5 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-emerald-500"
-            />
+          {/* Sort Selector */}
+          <div className="flex items-center gap-1.5 bg-slate-950 border border-slate-800 rounded-lg px-2.5 py-1">
+            <ArrowUpDown className="w-3.5 h-3.5 text-slate-400" />
+            <select
+              value={sortBy}
+              onChange={(e) => setSortBy(e.target.value as any)}
+              className="bg-transparent text-slate-200 text-xs focus:outline-none cursor-pointer"
+              title="Pilih Urutan Tampilan"
+            >
+              <option value="gbt" className="bg-slate-900 text-white">Urutkan: Posisi Bantalan (G-BT)</option>
+              <option value="reg_asc" className="bg-slate-900 text-white">Urutkan: No. Urut Pendaftaran Asli</option>
+              <option value="rank_kual" className="bg-slate-900 text-white">Urutkan: Ranking Kualifikasi</option>
+              <option value="name" className="bg-slate-900 text-white">Urutkan: Nama Atlet (A-Z)</option>
+            </select>
           </div>
 
           {/* Status Filter */}
           <select
             value={filterStatus}
             onChange={(e) => setFilterStatus(e.target.value)}
-            className="bg-slate-950 border border-slate-800 rounded-lg px-2.5 py-1.5 text-xs text-slate-300 focus:outline-none focus:border-emerald-500"
+            className="bg-slate-950 border border-slate-800 text-slate-200 rounded-lg px-2.5 py-1.5 text-xs focus:ring-1 focus:ring-emerald-500 outline-none cursor-pointer"
           >
             <option value="all">Semua Status</option>
             <option value="LUNAS">Hanya Lunas</option>
             <option value="PENDING">Belum Lunas</option>
-            <option value="HADIR">Hadir (Absen)</option>
+            <option value="HADIR">Telah Hadir (Absen)</option>
           </select>
+
+          {/* Search Box */}
+          <div className="relative">
+            <Search className="w-3.5 h-3.5 absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400" />
+            <input
+              type="text"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder="Cari atlet / ID / klub / bantalan..."
+              className="bg-slate-950 border border-slate-800 rounded-lg pl-8 pr-3 py-1.5 text-xs text-white placeholder:text-slate-500 focus:outline-none focus:border-emerald-500 w-52"
+            />
+          </div>
         </div>
       </div>
 
-      {/* Summary Mini Bar */}
+      {/* Summary KPI Cards */}
       {sheetData && (
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs print:hidden">
           <div className="bg-slate-900 border border-slate-800 rounded-lg p-2.5 flex items-center justify-between">
@@ -372,60 +489,18 @@ export default function CategorySheetPage() {
       <div className="bg-slate-900 border border-slate-800 rounded-xl overflow-hidden shadow-2xl print:border-none print:shadow-none">
         <div className="overflow-x-auto max-h-[72vh] scrollbar-thin">
           <table className="w-full text-left text-xs border-collapse font-sans">
-            {/* Row 0: Column Letters (Google Sheets Style: A, B, C, D...) */}
+            {/* Row 0: Column Letters (Google Sheets Style: A, B, C, D... AA, AB...) */}
             <thead className="bg-slate-950 text-slate-500 font-mono text-[10px] select-none border-b border-slate-800 sticky top-0 z-30">
               <tr>
                 <th className="w-10 text-center border-r border-slate-800 py-1 bg-slate-950">#</th>
-                <th className="w-12 text-center border-r border-slate-800 py-1 bg-slate-950">A</th>
-                <th className="w-24 text-center border-r border-slate-800 py-1 bg-slate-950">B</th>
-                <th className="w-48 text-center border-r border-slate-800 py-1 bg-slate-950">C</th>
-                <th className="w-10 text-center border-r border-slate-800 py-1 bg-slate-950">D</th>
-                <th className="w-40 text-center border-r border-slate-800 py-1 bg-slate-950">E</th>
-                <th className="w-36 text-center border-r border-slate-800 py-1 bg-slate-950">F</th>
-
-                {/* Bantalan G-BT Columns */}
-                {(viewStage === "all" || viewStage === "kualifikasi") && (
-                  <>
-                    <th className="w-14 text-center border-r border-slate-800 py-1 bg-slate-950">G</th>
-                    <th className="w-14 text-center border-r border-slate-800 py-1 bg-slate-950">H</th>
-                    <th className="w-12 text-center border-r border-slate-800 py-1 bg-slate-950">I</th>
-                    <th className="w-20 text-center border-r border-slate-800 py-1 bg-slate-950">J</th>
-                  </>
-                )}
-
-                {/* Kualifikasi Columns */}
-                {(viewStage === "all" || viewStage === "kualifikasi") && (
-                  <>
-                    <th className="w-20 text-center border-r border-slate-800 py-1 bg-emerald-950/40 text-emerald-400">K</th>
-                    <th className="w-12 text-center border-r border-slate-800 py-1 bg-emerald-950/40 text-emerald-400">L</th>
-                    <th className="w-12 text-center border-r border-slate-800 py-1 bg-emerald-950/40 text-emerald-400">M</th>
-                    <th className="w-12 text-center border-r border-slate-800 py-1 bg-emerald-950/40 text-emerald-400">N</th>
-                    <th className="w-16 text-center border-r border-slate-800 py-1 bg-emerald-950/40 text-emerald-400">O</th>
-                  </>
-                )}
-
-                {/* Eliminasi Columns */}
-                {(viewStage === "all" || viewStage === "eliminasi") && (
-                  <>
-                    <th className="w-20 text-center border-r border-slate-800 py-1 bg-amber-950/40 text-amber-400">P</th>
-                    <th className="w-16 text-center border-r border-slate-800 py-1 bg-amber-950/40 text-amber-400">Q</th>
-                    <th className="w-20 text-center border-r border-slate-800 py-1 bg-amber-950/40 text-amber-400">R</th>
-                  </>
-                )}
-
-                {/* Aduan Columns */}
-                {(viewStage === "all" || viewStage === "aduan") && (
-                  <>
-                    <th className="w-16 text-center border-r border-slate-800 py-1 bg-blue-950/40 text-blue-400">S</th>
-                    <th className="w-24 text-center border-r border-slate-800 py-1 bg-blue-950/40 text-blue-400">T</th>
-                    <th className="w-24 text-center border-r border-slate-800 py-1 bg-blue-950/40 text-blue-400">U</th>
-                  </>
-                )}
-
-                {/* Status Columns */}
-                <th className="w-24 text-center border-r border-slate-800 py-1 bg-slate-950">V</th>
-                <th className="w-20 text-center border-r border-slate-800 py-1 bg-slate-950">W</th>
-                <th className="w-28 text-center border-r border-slate-800 py-1 bg-slate-950">X</th>
+                {[...Array(totalColsCount - 1)].map((_, colIdx) => (
+                  <th
+                    key={colIdx}
+                    className="text-center border-r border-slate-800 py-1 bg-slate-950 font-semibold"
+                  >
+                    {getColumnLetter(colIdx)}
+                  </th>
+                ))}
               </tr>
             </thead>
 
@@ -436,25 +511,31 @@ export default function CategorySheetPage() {
                   IDENTITAS ATLET & SEKOLAH
                 </th>
 
-                {(viewStage === "all" || viewStage === "kualifikasi") && (
+                {showGBT && (
                   <th className="bg-slate-900 border-r border-slate-800 py-2.5 px-2 text-center text-slate-300" colSpan={4}>
                     NOMOR BANTALAN (G-BT)
                   </th>
                 )}
 
-                {(viewStage === "all" || viewStage === "kualifikasi") && (
-                  <th className="bg-emerald-950/80 border-r border-slate-800 py-2.5 px-2 text-center text-emerald-300" colSpan={5}>
-                    1. TAHAP KUALIFIKASI
+                {showKual && (
+                  <th
+                    className="bg-emerald-950/80 border-r border-slate-800 py-2.5 px-2 text-center text-emerald-300"
+                    colSpan={numRambahanKual + 5}
+                  >
+                    1. TAHAP KUALIFIKASI ({numRambahanKual} RAMBAHAN)
                   </th>
                 )}
 
-                {(viewStage === "all" || viewStage === "eliminasi") && (
-                  <th className="bg-amber-950/80 border-r border-slate-800 py-2.5 px-2 text-center text-amber-300" colSpan={3}>
-                    2. TAHAP ELIMINASI
+                {showElim && (
+                  <th
+                    className="bg-amber-950/80 border-r border-slate-800 py-2.5 px-2 text-center text-amber-300"
+                    colSpan={numRambahanElim + 3}
+                  >
+                    2. TAHAP ELIMINASI ({numRambahanElim} RAMBAHAN)
                   </th>
                 )}
 
-                {(viewStage === "all" || viewStage === "aduan") && (
+                {showAduan && (
                   <th className="bg-blue-950/80 border-r border-slate-800 py-2.5 px-2 text-center text-blue-300" colSpan={3}>
                     3. TAHAP ADUAN (BAGAN)
                   </th>
@@ -468,14 +549,17 @@ export default function CategorySheetPage() {
               {/* Row 2: Detailed Column Titles */}
               <tr className="bg-slate-950 text-slate-400 text-[10px] uppercase font-semibold border-b border-slate-800">
                 <th className="py-2 px-2 text-center border-r border-slate-800">Row</th>
-                <th className="py-2 px-2 text-center border-r border-slate-800">No. Urut</th>
-                <th className="py-2 px-2.5 border-r border-slate-800">ID Peserta</th>
-                <th className="py-2 px-3 border-r border-slate-800">Nama Atlet</th>
+                <th className="py-2 px-2 text-center border-r border-slate-800 text-slate-300" title="Nomor Urut Pendaftaran Asli">
+                  No. Urut
+                </th>
+                <th className="py-2 px-2.5 border-r border-slate-800 text-slate-200">ID Peserta</th>
+                <th className="py-2 px-3 border-r border-slate-800 text-slate-100">Nama Atlet</th>
                 <th className="py-2 px-2 text-center border-r border-slate-800">L/P</th>
                 <th className="py-2 px-3 border-r border-slate-800">Klub / Kontingen</th>
                 <th className="py-2 px-3 border-r border-slate-800">Asal Sekolah</th>
 
-                {(viewStage === "all" || viewStage === "kualifikasi") && (
+                {/* G-BT Columns */}
+                {showGBT && (
                   <>
                     <th className="py-2 px-2 text-center border-r border-slate-800">Gel.</th>
                     <th className="py-2 px-2 text-center border-r border-slate-800">Btl.</th>
@@ -484,25 +568,56 @@ export default function CategorySheetPage() {
                   </>
                 )}
 
-                {(viewStage === "all" || viewStage === "kualifikasi") && (
+                {/* Kualifikasi Columns with Dynamic Rambahan */}
+                {showKual && (
                   <>
-                    <th className="py-2 px-2 text-center border-r border-slate-800 text-emerald-300 font-bold">Skor Total</th>
+                    {[...Array(numRambahanKual)].map((_, idx) => (
+                      <th
+                        key={idx}
+                        className="py-2 px-1 text-center border-r border-slate-800 text-emerald-400/90 font-mono"
+                        title={`Skor Rambahan ${idx + 1}`}
+                      >
+                        R{idx + 1}
+                      </th>
+                    ))}
+                    <th className="py-2 px-2 text-center border-r border-slate-800 text-emerald-300 font-bold bg-emerald-950/40">
+                      Total Skor
+                    </th>
                     <th className="py-2 px-1 text-center border-r border-slate-800 text-emerald-400">Jml 5</th>
                     <th className="py-2 px-1 text-center border-r border-slate-800 text-emerald-400">Jml 6</th>
                     <th className="py-2 px-1 text-center border-r border-slate-800 text-emerald-400">Jml +</th>
-                    <th className="py-2 px-2 text-center border-r border-slate-800 text-emerald-300 font-bold">Rank</th>
+                    <th className="py-2 px-2 text-center border-r border-slate-800 text-emerald-300 font-bold bg-emerald-950/40">
+                      Rank
+                    </th>
                   </>
                 )}
 
-                {(viewStage === "all" || viewStage === "eliminasi") && (
+                {/* Eliminasi Columns with Dynamic Rambahan */}
+                {showElim && (
                   <>
-                    <th className="py-2 px-2 text-center border-r border-slate-800 text-amber-300 font-bold">Skor Elim.</th>
-                    <th className="py-2 px-2 text-center border-r border-slate-800 text-amber-300">Rank Elim.</th>
-                    <th className="py-2 px-2 text-center border-r border-slate-800 text-amber-300">Lolos Aduan</th>
+                    {[...Array(numRambahanElim)].map((_, idx) => (
+                      <th
+                        key={idx}
+                        className="py-2 px-1 text-center border-r border-slate-800 text-amber-400/90 font-mono"
+                        title={`Skor Rambahan ${idx + 1}`}
+                      >
+                        R{idx + 1}
+                      </th>
+                    ))}
+                    <th className="py-2 px-2 text-center border-r border-slate-800 text-amber-300 font-bold bg-amber-950/40">
+                      Total Elim.
+                    </th>
+                    <th className="py-2 px-2 text-center border-r border-slate-800 text-amber-300 font-bold">
+                      Rank Elim.
+                    </th>
+                    <th className="py-2 px-2 text-center border-r border-slate-800 text-amber-300">
+                      Lolos Aduan
+                    </th>
                   </>
                 )}
 
-                {(viewStage === "all" || viewStage === "aduan") && (
+                {/* Aduan Columns */}
+                {showAduan && (
                   <>
                     <th className="py-2 px-2 text-center border-r border-slate-800 text-blue-300">Seed</th>
                     <th className="py-2 px-2 text-center border-r border-slate-800 text-blue-300">Babak</th>
@@ -510,6 +625,7 @@ export default function CategorySheetPage() {
                   </>
                 )}
 
+                {/* Status Columns */}
                 <th className="py-2 px-2 text-center border-r border-slate-800">Tagihan</th>
                 <th className="py-2 px-2 text-center border-r border-slate-800">Absen</th>
                 <th className="py-2 px-2 border-r border-slate-800">WhatsApp</th>
@@ -520,14 +636,14 @@ export default function CategorySheetPage() {
             <tbody className="divide-y divide-slate-800/60 font-mono text-[11px]">
               {loading ? (
                 <tr>
-                  <td colSpan={28} className="py-16 text-center text-slate-500 font-sans">
+                  <td colSpan={totalColsCount} className="py-16 text-center text-slate-500 font-sans">
                     <RefreshCw className="w-5 h-5 animate-spin mx-auto mb-2 text-emerald-500" />
                     <span>Memuat lembar spreadsheet kategori...</span>
                   </td>
                 </tr>
               ) : filteredRows.length === 0 ? (
                 <tr>
-                  <td colSpan={28} className="py-16 text-center text-slate-500 font-sans">
+                  <td colSpan={totalColsCount} className="py-16 text-center text-slate-500 font-sans">
                     Tidak ada data peserta ditemukan untuk filter ini.
                   </td>
                 </tr>
@@ -546,9 +662,9 @@ export default function CategorySheetPage() {
                         {idx + 1}
                       </td>
 
-                      {/* No. Urut */}
-                      <td className="py-1.5 px-2 text-center text-slate-400 border-r border-slate-800/80">
-                        {r.no}
+                      {/* No. Urut Pendaftaran Asli */}
+                      <td className="py-1.5 px-2 text-center text-slate-300 border-r border-slate-800/80 font-bold">
+                        {r.regOrder ?? r.no}
                       </td>
 
                       {/* ID Peserta */}
@@ -585,7 +701,7 @@ export default function CategorySheetPage() {
                       </td>
 
                       {/* G-BT Columns */}
-                      {(viewStage === "all" || viewStage === "kualifikasi") && (
+                      {showGBT && (
                         <>
                           <td className="py-1.5 px-2 text-center text-slate-400 border-r border-slate-800/80">
                             {r.gelombang}
@@ -608,11 +724,24 @@ export default function CategorySheetPage() {
                         </>
                       )}
 
-                      {/* Kualifikasi Scores */}
-                      {(viewStage === "all" || viewStage === "kualifikasi") && (
+                      {/* Kualifikasi: Rambahan 1..N + Total + Detail */}
+                      {showKual && (
                         <>
-                          <td className="py-1.5 px-2 text-center border-r border-slate-800/80 font-bold text-emerald-400 bg-emerald-950/10">
-                            {r.kualifikasi?.total !== null ? r.kualifikasi.total : "-"}
+                          {[...Array(numRambahanKual)].map((_, kIdx) => {
+                            const val = r.kualifikasi?.rambahanTotals?.[kIdx];
+                            return (
+                              <td
+                                key={kIdx}
+                                className="py-1.5 px-1 text-center border-r border-slate-800/80 text-emerald-400/90"
+                              >
+                                {val !== undefined && val !== null ? val : "-"}
+                              </td>
+                            );
+                          })}
+                          <td className="py-1.5 px-2 text-center border-r border-slate-800/80 font-bold text-emerald-300 bg-emerald-950/20">
+                            {r.kualifikasi?.total !== null && r.kualifikasi?.total !== undefined
+                              ? r.kualifikasi.total
+                              : "-"}
                           </td>
                           <td className="py-1.5 px-1 text-center border-r border-slate-800/80 text-slate-400">
                             {r.kualifikasi?.jml5 ?? "-"}
@@ -623,17 +752,30 @@ export default function CategorySheetPage() {
                           <td className="py-1.5 px-1 text-center border-r border-slate-800/80 text-emerald-400">
                             {r.kualifikasi?.jmlPlus ?? "-"}
                           </td>
-                          <td className="py-1.5 px-2 text-center border-r border-slate-800/80 font-bold text-emerald-300">
+                          <td className="py-1.5 px-2 text-center border-r border-slate-800/80 font-bold text-emerald-300 bg-emerald-950/20">
                             {r.kualifikasi?.rank ? `#${r.kualifikasi.rank}` : "-"}
                           </td>
                         </>
                       )}
 
-                      {/* Eliminasi Scores */}
-                      {(viewStage === "all" || viewStage === "eliminasi") && (
+                      {/* Eliminasi: Rambahan 1..N + Total + Detail */}
+                      {showElim && (
                         <>
-                          <td className="py-1.5 px-2 text-center border-r border-slate-800/80 font-bold text-amber-400 bg-amber-950/10">
-                            {r.eliminasi?.total !== null ? r.eliminasi.total : "-"}
+                          {[...Array(numRambahanElim)].map((_, eIdx) => {
+                            const val = r.eliminasi?.rambahanTotals?.[eIdx];
+                            return (
+                              <td
+                                key={eIdx}
+                                className="py-1.5 px-1 text-center border-r border-slate-800/80 text-amber-400/90"
+                              >
+                                {val !== undefined && val !== null ? val : "-"}
+                              </td>
+                            );
+                          })}
+                          <td className="py-1.5 px-2 text-center border-r border-slate-800/80 font-bold text-amber-300 bg-amber-950/20">
+                            {r.eliminasi?.total !== null && r.eliminasi?.total !== undefined
+                              ? r.eliminasi.total
+                              : "-"}
                           </td>
                           <td className="py-1.5 px-2 text-center border-r border-slate-800/80 text-amber-300 font-bold">
                             {r.eliminasi?.rank ? `#${r.eliminasi.rank}` : "-"}
@@ -649,7 +791,7 @@ export default function CategorySheetPage() {
                       )}
 
                       {/* Aduan (Bagan) Scores */}
-                      {(viewStage === "all" || viewStage === "aduan") && (
+                      {showAduan && (
                         <>
                           <td className="py-1.5 px-2 text-center border-r border-slate-800/80 text-blue-300 font-mono">
                             {r.aduan?.seed ? `#${r.aduan.seed}` : "-"}
