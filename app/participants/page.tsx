@@ -49,6 +49,8 @@ export default function ParticipantsPage() {
     whatsapp: "",
     email: "",
     asalSekolah: "",
+    provinsi: "",
+    kabupatenKota: "",
     status: "LUNAS",
     hadir: false,
   });
@@ -155,6 +157,8 @@ export default function ParticipantsPage() {
       whatsapp: p.whatsapp !== "-" ? p.whatsapp : "",
       email: p.email !== "-" ? p.email : "",
       asalSekolah: p.sekolah !== "-" ? p.sekolah : "",
+      provinsi: p.provinsi !== "-" ? p.provinsi : "",
+      kabupatenKota: p.kabupatenKota !== "-" ? p.kabupatenKota : "",
       status: p.primaryStatus || "LUNAS",
       hadir: p.primaryHadir || false,
     });
@@ -467,7 +471,14 @@ export default function ParticipantsPage() {
                   <tr key={p.id} className="hover:bg-slate-800/30 transition-colors">
                     <td className="px-5 py-4 font-mono font-bold text-red-400">{p.uniqueId}</td>
                     <td className="px-5 py-4 font-semibold text-white">{p.name}</td>
-                    <td className="px-5 py-4 text-slate-300">{p.kontingen}</td>
+                    <td className="px-5 py-4 text-slate-300">
+                      <div>{p.kontingen}</div>
+                      {p.kabupatenKota && p.kabupatenKota !== "-" && (
+                        <div className="text-xs text-slate-500 font-sans">
+                          {p.kabupatenKota}{p.provinsi && p.provinsi !== "-" ? `, ${p.provinsi}` : ""}
+                        </div>
+                      )}
+                    </td>
                     <td className="px-5 py-4">
                       <div className="flex flex-wrap gap-1">
                         {p.categories.map((c: any) => (
@@ -619,6 +630,30 @@ export default function ParticipantsPage() {
                       value={editForm.asalSekolah}
                       onChange={(e) => setEditForm({ ...editForm, asalSekolah: e.target.value })}
                       className="w-full bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-sm text-white focus:outline-none focus:border-red-500"
+                    />
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-slate-400 mb-1">Kabupaten / Kota</label>
+                    <input
+                      type="text"
+                      value={editForm.kabupatenKota}
+                      onChange={(e) => setEditForm({ ...editForm, kabupatenKota: e.target.value })}
+                      className="w-full bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-sm text-white focus:outline-none focus:border-red-500"
+                      placeholder="Contoh: Purwakarta / Kab. Bandung"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-slate-400 mb-1">Provinsi</label>
+                    <input
+                      type="text"
+                      value={editForm.provinsi}
+                      onChange={(e) => setEditForm({ ...editForm, provinsi: e.target.value })}
+                      className="w-full bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-sm text-white focus:outline-none focus:border-red-500"
+                      placeholder="Contoh: Jawa Barat"
                     />
                   </div>
                 </div>

@@ -98,7 +98,9 @@ export default function CategorySheetPage() {
           r.uniqueId.toLowerCase().includes(q) ||
           r.kontingen.toLowerCase().includes(q) ||
           r.gbt.toLowerCase().includes(q) ||
-          r.sekolah.toLowerCase().includes(q)
+          r.sekolah.toLowerCase().includes(q) ||
+          (r.provinsi && r.provinsi.toLowerCase().includes(q)) ||
+          (r.kabupatenKota && r.kabupatenKota.toLowerCase().includes(q))
       );
     }
 
@@ -289,7 +291,7 @@ export default function CategorySheetPage() {
     (showKual ? numRambahanKual + 5 : 0) + // Kual (R1..RN, Total, Jml 5, 6, +, Rank)
     (showElim ? numRambahanElim + 3 : 0) + // Elim (R1..RN, Total, Rank, Lolos)
     (showAduan ? 7 : 0) + // Aduan (Seed, 1/16, 1/8, 1/4, 1/2, Final/J3, Medali)
-    3; // Status & Kontak (Tagihan, Absen, WA)
+    5; // Status, Kontak & Wilayah (Tagihan, Absen, WA, Kab/Kota, Provinsi)
 
   return (
     <div className="space-y-4">
@@ -549,8 +551,8 @@ export default function CategorySheetPage() {
                   </th>
                 )}
 
-                <th className="bg-slate-950 py-2.5 px-2 text-center text-slate-400" colSpan={3}>
-                  STATUS & KONTAK
+                <th className="bg-slate-950 py-2.5 px-2 text-center text-slate-400" colSpan={5}>
+                  STATUS, KONTAK & WILAYAH
                 </th>
               </tr>
 
@@ -649,10 +651,12 @@ export default function CategorySheetPage() {
                   </>
                 )}
 
-                {/* Status Columns */}
+                {/* Status & Wilayah Columns */}
                 <th className="py-2 px-2 text-center border-r border-slate-800">Tagihan</th>
                 <th className="py-2 px-2 text-center border-r border-slate-800">Absen</th>
                 <th className="py-2 px-2 border-r border-slate-800">WhatsApp</th>
+                <th className="py-2 px-3 border-r border-slate-800 text-slate-300 font-medium whitespace-nowrap">Kabupaten / Kota</th>
+                <th className="py-2 px-3 border-r border-slate-800 text-slate-300 font-medium whitespace-nowrap">Provinsi</th>
               </tr>
             </thead>
 
@@ -896,8 +900,26 @@ export default function CategorySheetPage() {
                       </td>
 
                       {/* WhatsApp */}
-                      <td className="py-1.5 px-2 text-slate-400 border-r border-slate-800/80 whitespace-nowrap">
+                      <td className="py-1.5 px-2 text-slate-400 border-r border-slate-800/80 whitespace-nowrap font-mono text-[10px]">
                         {r.whatsapp}
+                      </td>
+
+                      {/* Kabupaten / Kota */}
+                      <td className="py-1.5 px-3 font-sans text-slate-300 border-r border-slate-800/80 whitespace-nowrap text-[11px]">
+                        {r.kabupatenKota && r.kabupatenKota !== "-" ? (
+                          r.kabupatenKota
+                        ) : (
+                          <span className="text-slate-600">-</span>
+                        )}
+                      </td>
+
+                      {/* Provinsi */}
+                      <td className="py-1.5 px-3 font-sans text-slate-300 border-r border-slate-800/80 whitespace-nowrap text-[11px]">
+                        {r.provinsi && r.provinsi !== "-" ? (
+                          r.provinsi
+                        ) : (
+                          <span className="text-slate-600">-</span>
+                        )}
                       </td>
                     </tr>
                   );
