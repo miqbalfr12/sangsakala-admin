@@ -19,6 +19,14 @@ import {
   Zap,
   RotateCcw,
   FileSpreadsheet,
+  Wrench,
+  AlertTriangle,
+  Copy,
+  Check,
+  ExternalLink,
+  ShieldCheck,
+  Clock,
+  KeyRound,
 } from "lucide-react";
 import { toast } from "sonner";
 
@@ -34,6 +42,14 @@ interface StageCategory {
   quotaAduan: number | null;
 }
 
+interface MaintenanceConfig {
+  enabled: boolean;
+  message: string;
+  estimatedEndTime: string;
+  bypassKey: string;
+  updatedAt?: string;
+}
+
 export default function SettingsPage() {
   const [syncingPanitia, setSyncingPanitia] = useState(false);
   const [syncingParticipants, setSyncingParticipants] = useState(false);
@@ -44,6 +60,31 @@ export default function SettingsPage() {
   const [loadingStages, setLoadingStages] = useState(true);
   const [togglingKey, setTogglingKey] = useState<string | null>(null);
   const [batchingAction, setBatchingAction] = useState<string | null>(null);
+
+  // Maintenance State
+  const [maintenance, setMaintenance] = useState<MaintenanceConfig>({
+    enabled: false,
+    message: "Kami sedang melakukan optimalisasi sistem dan persiapan data untuk Indonesia Horsebow Competition 2026 agar performa maksimal.",
+    estimatedEndTime: "03:00 WIB",
+    bypassKey: "ihc2026-vip",
+  });
+  const [loadingMaintenance, setLoadingMaintenance] = useState(true);
+  const [savingMaintenance, setSavingMaintenance] = useState(false);
+  const [copiedBypass, setCopiedBypass] = useState(false);
+
+  const loadMaintenance = async () => {
+    setLoadingMaintenance(true);
+    try {
+      const res = await fetchApi("/admin/maintenance");
+      if (res.success && res.maintenance) {
+        setMaintenance(res.maintenance);
+      }
+    } catch (err: any) {
+      console.error("Gagal memuat status maintenance", err);
+    } finally {
+      setLoadingMaintenance(false);
+    }
+  };
 
   const loadStages = async () => {
     setLoadingStages(true);
@@ -61,6 +102,7 @@ export default function SettingsPage() {
 
   useEffect(() => {
     loadStages();
+    loadMaintenance();
   }, []);
 
   const handleToggleStage = async (
@@ -200,6 +242,66 @@ export default function SettingsPage() {
     }
   };
 
+  const handleToggleMaintenance = async () => {
+    const nextState = !maintenance.enabled;
+    const confirmMsg = nextState
+      ? "PERINGATAN: Mengaktifkan Mode Maintenance akan mengunci akses publik di website sangsakala.com!\n\nHanya Admin yang login dan pemegang link bypass yang bisa mengakses. Aktifkan sekarang?"
+      : "Nonaktifkan Mode Maintenance dan buka kembali akses publik ke website sangsakala.com?";
+
+    if (!confirm(confirmMsg)) return;
+
+    setSavingMaintenance(true);
+    try {
+      const res = await fetchApi("/admin/maintenance", {
+        method: "PATCH",
+        body: JSON.stringify({ ...maintenance, enabled: nextState }),
+      });
+      if (res.success) {
+        setMaintenance(res.maintenance);
+        toast.success(res.message);
+      } else {
+        toast.error(res.message || "Gagal mengubah mode maintenance");
+      }
+    } catch (err: any) {
+      toast.error("Terjadi kesalahan jaringan");
+    } finally {
+      setSavingMaintenance(false);
+    }
+  };
+
+  const handleSaveMaintenanceForm = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setSavingMaintenance(true);
+    try {
+      const res = await fetchApi("/admin/maintenance", {
+        method: "PATCH",
+        body: JSON.stringify(maintenance),
+      });
+      if (res.success) {
+        setMaintenance(res.maintenance);
+        toast.success("Pengaturan Mode Maintenance berhasil disimpan!");
+      } else {
+        toast.error(res.message || "Gagal menyimpan pengaturan");
+      }
+    } catch (err: any) {
+      toast.error("Terjadi kesalahan jaringan");
+    } finally {
+      setSavingMaintenance(false);
+    }
+  };
+
+  const handleCopyBypassLink = () => {
+    const origin =
+      typeof window !== "undefined" && window.location.hostname.includes("sangsakala.com")
+        ? "https://sangsakala.com"
+        : "http://localhost:3000";
+    const url = `${origin}?bypass=${maintenance.bypassKey}`;
+    navigator.clipboard.writeText(url);
+    setCopiedBypass(true);
+    toast.success("Link Bypass VIP berhasil disalin!");
+    setTimeout(() => setCopiedBypass(false), 2500);
+  };
+
   return (
     <div className="space-y-8 max-w-5xl">
       {/* Header */}
@@ -208,8 +310,183 @@ export default function SettingsPage() {
           Pengaturan Sistem IT
         </h1>
         <p className="text-sm text-slate-400">
-          Kontrol visibilitas tab turnamen, sinkronisasi master data, dan kontrol sesi panitia
+          Kontrol visibilitas tab turnamen, sinkronisasi master data, mode maintenance, dan kontrol sesi panitia
         </p>
+      </div>
+
+      {/* ========================================== */}
+      {/* MAINTENANCE MODE CONTROLLER */}
+      {/* ========================================== */}
+      <div
+        className={`border rounded-2xl p-6 space-y-6 shadow-xl transition-all duration-300 ${
+          maintenance.enabled
+            ? "bg-gradient-to-b from-amber-950/30 via-slate-900 to-slate-900 border-amber-500/50 shadow-amber-500/10"
+            : "bg-slate-900 border-slate-800"
+        }`}
+      >
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-slate-800 pb-5">
+          <div className="flex items-center gap-3">
+            <div
+              className={`w-12 h-12 rounded-2xl flex items-center justify-center transition-all ${
+                maintenance.enabled
+                  ? "bg-amber-500/20 text-amber-400 ring-2 ring-amber-500/30 animate-pulse"
+                  : "bg-slate-800 text-slate-400"
+              }`}
+            >
+              <Wrench className="w-6 h-6" />
+            </div>
+            <div>
+              <div className="flex items-center gap-2.5">
+                <h2 className="font-bold text-white text-base">
+                  Mode Maintenance (Under Construction)
+                </h2>
+                {loadingMaintenance ? (
+                  <span className="text-xs text-slate-500">Memuat...</span>
+                ) : maintenance.enabled ? (
+                  <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-bold bg-amber-500/20 text-amber-300 border border-amber-500/40">
+                    <span className="w-2 h-2 rounded-full bg-amber-400 animate-ping" />
+                    AKTIF (DIKUNCI)
+                  </span>
+                ) : (
+                  <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-medium bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">
+                    <CheckCircle className="w-3 h-3" />
+                    NORMAL (PUBLIK)
+                  </span>
+                )}
+              </div>
+              <p className="text-xs text-slate-400 mt-1">
+                Kunci tampilan utama sangsakala.com dengan modal pengerjaan sistem. Admin login dan link rahasia otomatis tembus.
+              </p>
+            </div>
+          </div>
+
+          {/* Quick Toggle Button */}
+          <div className="flex items-center gap-2">
+            <button
+              onClick={handleToggleMaintenance}
+              disabled={loadingMaintenance || savingMaintenance}
+              className={`flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-bold tracking-wide transition-all shadow-md active:scale-98 ${
+                maintenance.enabled
+                  ? "bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white shadow-emerald-900/30"
+                  : "bg-gradient-to-r from-amber-600 to-orange-600 hover:from-amber-500 hover:to-orange-500 text-white shadow-amber-900/30"
+              }`}
+            >
+              {savingMaintenance ? (
+                <RefreshCw className="w-4 h-4 animate-spin" />
+              ) : maintenance.enabled ? (
+                <Unlock className="w-4 h-4" />
+              ) : (
+                <Lock className="w-4 h-4" />
+              )}
+              <span>
+                {maintenance.enabled
+                  ? "Buka Akses Publik (Matikan Maintenance)"
+                  : "Kunci Website (Nyalakan Maintenance)"}
+              </span>
+            </button>
+          </div>
+        </div>
+
+        {/* Form Detail & Bypass Settings */}
+        <form onSubmit={handleSaveMaintenanceForm} className="space-y-4 pt-1">
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            {/* Perkiraan Waktu Selesai */}
+            <div>
+              <label className="block text-xs font-semibold text-slate-300 mb-1.5 flex items-center gap-1.5">
+                <Clock className="w-3.5 h-3.5 text-amber-400" />
+                Perkiraan Selesai (Tampil di Modal Pengunjung)
+              </label>
+              <input
+                type="text"
+                value={maintenance.estimatedEndTime}
+                onChange={(e) =>
+                  setMaintenance({ ...maintenance, estimatedEndTime: e.target.value })
+                }
+                placeholder="Contoh: 03:00 WIB atau Pukul 06:00 WIB"
+                className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3.5 py-2 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-amber-500 focus:ring-1 focus:ring-amber-500 transition-colors"
+              />
+            </div>
+
+            {/* Secret Bypass Key */}
+            <div>
+              <label className="block text-xs font-semibold text-slate-300 mb-1.5 flex items-center gap-1.5">
+                <KeyRound className="w-3.5 h-3.5 text-indigo-400" />
+                Kunci Rahasia VIP Bypass (URL Param)
+              </label>
+              <input
+                type="text"
+                value={maintenance.bypassKey}
+                onChange={(e) =>
+                  setMaintenance({ ...maintenance, bypassKey: e.target.value })
+                }
+                placeholder="Contoh: ihc2026-vip"
+                className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3.5 py-2 text-xs text-white font-mono placeholder-slate-500 focus:outline-none focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 transition-colors"
+              />
+            </div>
+          </div>
+
+          {/* Pesan Modal */}
+          <div>
+            <label className="block text-xs font-semibold text-slate-300 mb-1.5">
+              Pesan Pemberitahuan untuk Pengunjung:
+            </label>
+            <textarea
+              rows={2}
+              value={maintenance.message}
+              onChange={(e) =>
+                setMaintenance({ ...maintenance, message: e.target.value })
+              }
+              placeholder="Pesan yang akan terbaca oleh pengunjung ketika modal muncul..."
+              className="w-full bg-slate-950 border border-slate-800 rounded-xl p-3 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-amber-500 focus:ring-1 focus:ring-amber-500 transition-colors resize-none"
+            />
+          </div>
+
+          {/* Bypass Link Box & Save Action */}
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-slate-950/70 border border-slate-800/80 rounded-xl p-3.5">
+            <div className="flex items-center gap-2 overflow-hidden text-xs">
+              <span className="text-slate-500 font-semibold shrink-0">Link Akses VIP:</span>
+              <code className="text-amber-300 font-mono truncate select-all bg-slate-900 px-2 py-1 rounded border border-slate-800">
+                {typeof window !== "undefined" && window.location.hostname.includes("sangsakala.com")
+                  ? "https://sangsakala.com"
+                  : "http://localhost:3000"}
+                ?bypass={maintenance.bypassKey}
+              </code>
+            </div>
+
+            <div className="flex items-center gap-2 shrink-0">
+              <button
+                type="button"
+                onClick={handleCopyBypassLink}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-medium rounded-lg transition-all border border-slate-700 active:scale-95"
+              >
+                {copiedBypass ? (
+                  <>
+                    <Check className="w-3.5 h-3.5 text-emerald-400" />
+                    <span className="text-emerald-400">Tersalin!</span>
+                  </>
+                ) : (
+                  <>
+                    <Copy className="w-3.5 h-3.5 text-slate-400" />
+                    <span>Salin Link</span>
+                  </>
+                )}
+              </button>
+
+              <button
+                type="submit"
+                disabled={savingMaintenance}
+                className="inline-flex items-center gap-1.5 px-4 py-1.5 bg-amber-600 hover:bg-amber-500 text-white text-xs font-semibold rounded-lg shadow-sm transition-all active:scale-95 disabled:opacity-50"
+              >
+                {savingMaintenance ? (
+                  <RefreshCw className="w-3.5 h-3.5 animate-spin" />
+                ) : (
+                  <CheckCircle className="w-3.5 h-3.5" />
+                )}
+                <span>Simpan Teks & Jadwal</span>
+              </button>
+            </div>
+          </div>
+        </form>
       </div>
 
       {/* ========================================== */}

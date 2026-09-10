@@ -5,11 +5,27 @@ export function getStoredToken(): string | null {
   return localStorage.getItem("sangsakala_admin_token");
 }
 
+export function syncAdminCookie() {
+  if (typeof window === "undefined") return;
+  const token = localStorage.getItem("sangsakala_admin_token");
+  const role = localStorage.getItem("sangsakala_admin_role") || "admin";
+  if (token) {
+    const hostname = window.location.hostname;
+    const isProd = hostname.endsWith("sangsakala.com");
+    const domainPart = isProd ? "; domain=.sangsakala.com" : "";
+    const securePart = isProd ? "; Secure" : "";
+    const maxAge = 60 * 60 * 24 * 7; // 7 days
+    document.cookie = `sangsakala_admin_token=${encodeURIComponent(token)}; path=/; max-age=${maxAge}${domainPart}${securePart}; SameSite=Lax`;
+    document.cookie = `sangsakala_admin_role=${encodeURIComponent(role)}; path=/; max-age=${maxAge}${domainPart}${securePart}; SameSite=Lax`;
+  }
+}
+
 export function setStoredToken(token: string, role: string, name: string) {
   if (typeof window === "undefined") return;
   localStorage.setItem("sangsakala_admin_token", token);
   localStorage.setItem("sangsakala_admin_role", role);
   localStorage.setItem("sangsakala_admin_name", name);
+  syncAdminCookie();
 }
 
 export function clearStoredToken() {
@@ -17,6 +33,14 @@ export function clearStoredToken() {
   localStorage.removeItem("sangsakala_admin_token");
   localStorage.removeItem("sangsakala_admin_role");
   localStorage.removeItem("sangsakala_admin_name");
+
+  const hostname = window.location.hostname;
+  const isProd = hostname.endsWith("sangsakala.com");
+  const domainPart = isProd ? "; domain=.sangsakala.com" : "";
+  document.cookie = `sangsakala_admin_token=; path=/; max-age=0${domainPart}; SameSite=Lax`;
+  document.cookie = `sangsakala_admin_role=; path=/; max-age=0${domainPart}; SameSite=Lax`;
+  document.cookie = `sangsakala_admin_token=; path=/; max-age=0; SameSite=Lax`;
+  document.cookie = `sangsakala_admin_role=; path=/; max-age=0; SameSite=Lax`;
 }
 
 export function getStoredUser() {
@@ -25,6 +49,7 @@ export function getStoredUser() {
   const role = localStorage.getItem("sangsakala_admin_role");
   const name = localStorage.getItem("sangsakala_admin_name");
   if (!token) return null;
+  syncAdminCookie();
   return { token, role: role || "admin", name: name || "Administrator" };
 }
 
