@@ -11,6 +11,7 @@ import {
   X,
   UserCheck,
   ShieldAlert,
+  Settings,
 } from "lucide-react";
 import { toast } from "sonner";
 
@@ -21,6 +22,54 @@ export default function GbtManagerPage() {
   const [slots, setSlots] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [packing, setPacking] = useState(false);
+
+  // G-BT Configuration Modal State
+  const [configModalOpen, setConfigModalOpen] = useState(false);
+  const [configForm, setConfigForm] = useState({
+    startGelombang: 1,
+    startBantalan: 1,
+    maxBantalan: 10,
+    targetPerBantalan: 3,
+    autoRepack: true,
+  });
+  const [savingConfig, setSavingConfig] = useState(false);
+
+  const openConfigModal = () => {
+    if (!categoryData) return;
+    setConfigForm({
+      startGelombang: categoryData.startGelombang ?? 1,
+      startBantalan: categoryData.startBantalan ?? 1,
+      maxBantalan: categoryData.maxBantalan ?? 10,
+      targetPerBantalan: categoryData.targetPerBantalan ?? 3,
+      autoRepack: true,
+    });
+    setConfigModalOpen(true);
+  };
+
+  const handleSaveConfig = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!selectedCatId) return;
+
+    setSavingConfig(true);
+    try {
+      const res = await fetchApi(`/admin/gbt/config/${selectedCatId}`, {
+        method: "PATCH",
+        body: JSON.stringify(configForm),
+      });
+
+      if (res.success) {
+        toast.success(res.message);
+        setConfigModalOpen(false);
+        loadGbtData();
+      } else {
+        toast.error(res.message || "Gagal menyimpan konfigurasi");
+      }
+    } catch (err: any) {
+      toast.error("Terjadi kesalahan jaringan");
+    } finally {
+      setSavingConfig(false);
+    }
+  };
 
   // Manual Override Modal
   const [overrideModal, setOverrideModal] = useState<any | null>(null);
@@ -203,12 +252,19 @@ export default function GbtManagerPage() {
             <span className="text-slate-400">Total Atlet Lunas:</span>
             <strong className="text-white text-sm font-mono">{slots.length} Atlet</strong>
           </div>
-          <div className="flex items-center gap-4 text-slate-400">
+          <div className="flex flex-wrap items-center gap-4 text-slate-400">
             <span>Gelombang Awal: <strong className="text-slate-200">{categoryData.startGelombang}</strong></span>
             <span>Bantalan Awal: <strong className="text-slate-200">{categoryData.startBantalan}</strong></span>
             <span>Bantalan Max: <strong className="text-slate-200">{categoryData.maxBantalan}</strong></span>
-            <span>Target/Bantalan: <strong className="text-slate-200">{categoryData.targetPerBantalan} (A, B, C)</strong></span>
+            <span>Target/Bantalan: <strong className="text-slate-200">{categoryData.targetPerBantalan} ({categoryData.targetPerBantalan === 2 ? "A, B" : categoryData.targetPerBantalan === 4 ? "A, B, C, D" : "A, B, C"})</strong></span>
           </div>
+          <button
+            onClick={openConfigModal}
+            className="flex items-center gap-1.5 px-3 py-1.5 bg-blue-600/20 hover:bg-blue-600 border border-blue-500/40 text-blue-300 hover:text-white rounded-lg text-xs font-semibold transition-all shadow-sm"
+          >
+            <Settings className="w-3.5 h-3.5" />
+            <span>Ubah Konfigurasi G-BT</span>
+          </button>
         </div>
       )}
 
@@ -395,6 +451,128 @@ export default function GbtManagerPage() {
                   className="px-5 py-2 rounded-lg text-xs font-semibold text-white bg-red-600 hover:bg-red-500 shadow-md shadow-red-600/30 transition-all disabled:opacity-50"
                 >
                   {savingOverride ? "Menyimpan..." : "Terapkan Posisi Baru"}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* G-BT Configuration Modal */}
+      {configModalOpen && categoryData && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-sm p-4">
+          <div className="bg-slate-900 border border-slate-800 rounded-2xl w-full max-w-md p-6 shadow-2xl space-y-4">
+            <div className="flex items-center justify-between border-b border-slate-800 pb-3">
+              <div className="flex items-center gap-2 text-white font-bold text-sm">
+                <Settings className="w-4 h-4 text-blue-400" />
+                <span>Konfigurasi Lapangan: {categoryData.name}</span>
+              </div>
+              <button
+                onClick={() => setConfigModalOpen(false)}
+                className="text-slate-500 hover:text-white"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <form onSubmit={handleSaveConfig} className="space-y-4 text-xs">
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-medium text-slate-300 mb-1">Gelombang Awal</label>
+                  <input
+                    type="number"
+                    min="1"
+                    max="10"
+                    required
+                    value={configForm.startGelombang}
+                    onChange={(e) =>
+                      setConfigForm({ ...configForm, startGelombang: parseInt(e.target.value) || 1 })
+                    }
+                    className="w-full bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-sm text-white focus:outline-none focus:border-blue-500"
+                  />
+                  <span className="text-[10px] text-slate-500 mt-0.5 block">Sesi gelombang mulai</span>
+                </div>
+
+                <div>
+                  <label className="block text-xs font-medium text-slate-300 mb-1">Bantalan Awal</label>
+                  <input
+                    type="number"
+                    min="1"
+                    max="50"
+                    required
+                    value={configForm.startBantalan}
+                    onChange={(e) =>
+                      setConfigForm({ ...configForm, startBantalan: parseInt(e.target.value) || 1 })
+                    }
+                    className="w-full bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-sm text-white focus:outline-none focus:border-blue-500"
+                  />
+                  <span className="text-[10px] text-slate-500 mt-0.5 block">Nomor bantalan start</span>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-medium text-slate-300 mb-1">Bantalan Max</label>
+                  <input
+                    type="number"
+                    min="1"
+                    max="50"
+                    required
+                    value={configForm.maxBantalan}
+                    onChange={(e) =>
+                      setConfigForm({ ...configForm, maxBantalan: parseInt(e.target.value) || 10 })
+                    }
+                    className="w-full bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-sm text-white focus:outline-none focus:border-blue-500"
+                  />
+                  <span className="text-[10px] text-slate-500 mt-0.5 block">Kapasitas max bantalan</span>
+                </div>
+
+                <div>
+                  <label className="block text-xs font-medium text-slate-300 mb-1">Target / Bantalan</label>
+                  <select
+                    value={configForm.targetPerBantalan}
+                    onChange={(e) =>
+                      setConfigForm({ ...configForm, targetPerBantalan: parseInt(e.target.value) || 3 })
+                    }
+                    className="w-full bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-sm text-white focus:outline-none focus:border-blue-500"
+                  >
+                    <option value={2}>2 Atlet (A, B)</option>
+                    <option value={3}>3 Atlet (A, B, C)</option>
+                    <option value={4}>4 Atlet (A, B, C, D)</option>
+                  </select>
+                  <span className="text-[10px] text-slate-500 mt-0.5 block">Atlet per bantalan</span>
+                </div>
+              </div>
+
+              {/* Auto-Repack Checkbox */}
+              <div className="bg-slate-950 border border-slate-800/80 rounded-xl p-3 flex items-start gap-2.5">
+                <input
+                  type="checkbox"
+                  id="autoRepack"
+                  checked={configForm.autoRepack}
+                  onChange={(e) => setConfigForm({ ...configForm, autoRepack: e.target.checked })}
+                  className="mt-0.5 rounded border-slate-700 text-blue-600 focus:ring-blue-500"
+                />
+                <label htmlFor="autoRepack" className="text-xs text-slate-300 cursor-pointer">
+                  <span className="font-semibold text-white block">Langsung Auto-Pack Susun Ulang</span>
+                  Susun padat ulang atlet lunas tanpa celah sesuai konfigurasi baru di atas.
+                </label>
+              </div>
+
+              <div className="pt-3 flex items-center justify-end gap-3 border-t border-slate-800">
+                <button
+                  type="button"
+                  onClick={() => setConfigModalOpen(false)}
+                  className="px-4 py-2 rounded-lg text-xs font-semibold text-slate-400 hover:text-white bg-slate-800 hover:bg-slate-700 transition-colors"
+                >
+                  Batal
+                </button>
+                <button
+                  type="submit"
+                  disabled={savingConfig}
+                  className="px-5 py-2 rounded-lg text-xs font-semibold text-white bg-blue-600 hover:bg-blue-500 shadow-md shadow-blue-600/30 transition-all disabled:opacity-50"
+                >
+                  {savingConfig ? "Menyimpan..." : "Simpan Konfigurasi"}
                 </button>
               </div>
             </form>
