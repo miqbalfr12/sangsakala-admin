@@ -517,7 +517,20 @@ export default function ParticipantsPage() {
                       {p.regNum}
                     </td>
                     <td className="px-5 py-4 font-mono font-bold text-red-400">{p.uniqueId}</td>
-                    <td className="px-5 py-4 font-semibold text-white">{p.name}</td>
+                    <td className="px-5 py-4">
+                      <div className="font-semibold text-white">{p.name}</div>
+                      {p.koordinatorName && p.koordinatorName !== "-" && (
+                        <div className="text-xs text-slate-400 font-sans mt-0.5 flex items-center gap-1.5">
+                          <span className="text-slate-500 font-medium">Koord:</span>
+                          <span className="text-slate-300">{p.koordinatorName}</span>
+                          {p.registrationType === "Kolektif" && (
+                            <span className="text-[10px] bg-blue-900/50 text-blue-300 px-1.5 py-0.2 rounded border border-blue-700/40 font-medium">
+                              Kolektif
+                            </span>
+                          )}
+                        </div>
+                      )}
+                    </td>
                     <td className="px-5 py-4 text-slate-300">
                       <div>{p.kontingen}</div>
                       {p.kabupatenKota && p.kabupatenKota !== "-" && (
