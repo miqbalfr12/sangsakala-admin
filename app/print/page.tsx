@@ -282,47 +282,47 @@ export default function PrintCenterPage() {
           filteredSlots.map((slot, idx) => {
             const qrPayload = `${slot.uniqueId}*${slot.name}*${currentCategory?.slug || "kat"}*${selectedTahap}*${arrowCount}`;
             const qrEncrypted = encryptQRText(qrPayload);
-            const qrIdUrl = `https://quickchart.io/qr?text=${encodeURIComponent(slot.uniqueId)}&size=160`;
+            const qrIdUrl = `https://quickchart.io/qr?text=${encodeURIComponent(slot.uniqueId)}&size=300&margin=1`;
             const qrRunnerUrl = `https://quickchart.io/qr?text=${encodeURIComponent(qrEncrypted)}&size=300&margin=1`;
 
             return (
               <div
                 key={slot.pCatId || idx}
-                className="bg-white text-black p-8 rounded-xl print:rounded-none shadow-xl print:shadow-none print:m-0 print:p-6 print-page max-w-3xl mx-auto font-sans border border-slate-300 print:border-none"
+                className="bg-white text-black p-6 sm:p-8 rounded-xl print:rounded-none shadow-xl print:shadow-none print:m-0 print:p-2 sm:print:p-3 print-page max-w-3xl mx-auto font-sans border border-slate-300 print:border-none"
               >
-                {/* Header Scoring Sheet dengan Dual QR */}
-                <div className="border-b-2 border-black pb-3 mb-4 flex items-center justify-between gap-4">
-                  {/* QR Kiri: ID Peserta */}
-                  <div className="flex flex-col items-center">
+                {/* Header Scoring Sheet dengan Dual QR (Ukuran Seimbang) */}
+                <div className="border-b-2 border-black pb-2.5 print:pb-1.5 mb-3 print:mb-2 flex items-center justify-between gap-3 sm:gap-4">
+                  {/* QR Kiri: ID Peserta (Ukuran Sama dengan Scan Runner QR) */}
+                  <div className="flex flex-col items-center bg-gray-50 p-1.5 rounded-lg border-2 border-dashed border-gray-400">
                     <img
                       src={qrIdUrl}
                       alt={`ID ${slot.uniqueId}`}
-                      className="w-20 h-20 object-contain"
+                      className="w-28 h-28 sm:w-32 sm:h-32 print:w-28 print:h-28 object-contain"
                     />
-                    <span className="text-[10px] font-mono font-bold text-gray-700 mt-0.5">
-                      {slot.uniqueId}
+                    <span className="text-[10px] font-mono font-black text-gray-800 uppercase tracking-wider mt-1 bg-gray-200 px-2 py-0.5 rounded border border-gray-300">
+                      ID: {slot.uniqueId}
                     </span>
                   </div>
 
                   {/* Judul Tengah */}
                   <div className="text-center flex-1 px-2">
-                    <h3 className="text-xs font-bold text-gray-600 uppercase tracking-widest">
+                    <h3 className="text-[11px] sm:text-xs font-bold text-gray-600 uppercase tracking-widest">
                       INDONESIA HORSEBOW COMPETITION 2026
                     </h3>
-                    <h2 className="text-xl font-black tracking-tight uppercase mt-0.5">
+                    <h2 className="text-lg sm:text-xl font-black tracking-tight uppercase mt-0.5">
                       SCORING SHEET {selectedTahap.toUpperCase()}
                     </h2>
-                    <p className="text-xs font-semibold text-gray-800 uppercase tracking-wide">
+                    <p className="text-xs font-semibold text-gray-800 uppercase tracking-wide mt-0.5">
                       Kategori: {currentCategory?.name || "-"}
                     </p>
                   </div>
 
-                  {/* QR Kanan: Enkripsi Sandi Caesar SS26 Runner (DIPERBESAR UNTUK SCAN CEPAT) */}
+                  {/* QR Kanan: Enkripsi Sandi Caesar SS26 Runner */}
                   <div className="flex flex-col items-center bg-gray-50 p-1.5 rounded-lg border-2 border-dashed border-gray-400">
                     <img
                       src={qrRunnerUrl}
                       alt="Runner Score QR"
-                      className="w-32 h-32 object-contain"
+                      className="w-28 h-28 sm:w-32 sm:h-32 print:w-28 print:h-28 object-contain"
                     />
                     <span className="text-[10px] font-mono font-black text-red-700 uppercase tracking-wider mt-1 bg-red-100 px-2 py-0.5 rounded border border-red-300">
                       SCAN RUNNER QR
@@ -331,7 +331,7 @@ export default function PrintCenterPage() {
                 </div>
 
                 {/* Kotak Biodata Atlet + Nomor Bantalan Slot */}
-                <div className="grid grid-cols-3 gap-3 text-xs mb-4 bg-gray-50 p-3 rounded-lg border border-gray-300">
+                <div className="grid grid-cols-3 gap-2 sm:gap-3 text-xs mb-3 print:mb-2 bg-gray-50 p-2.5 print:p-2 rounded-lg border border-gray-300">
                   <div>
                     <p className="text-gray-500 text-[10px]">ID PESERTA</p>
                     <p className="font-mono font-bold text-sm text-gray-900">{slot.uniqueId}</p>
@@ -361,28 +361,28 @@ export default function PrintCenterPage() {
                 </div>
 
                 {/* Tabel Skor Resmi FESPATI Dinamis */}
-                <table className="w-full text-center border-collapse border border-black text-xs mb-4">
+                <table className="w-full text-center border-collapse border border-black text-xs mb-3 print:mb-2 print:text-[11px]">
                   <thead>
                     <tr className="bg-gray-200">
-                      <th className="border border-black p-2 w-12" rowSpan={2}>
+                      <th className="border border-black p-1.5 print:p-1 w-12" rowSpan={2}>
                         Ramb.
                       </th>
-                      <th className="border border-black p-2" colSpan={arrowCount}>
+                      <th className="border border-black p-1.5 print:p-1" colSpan={arrowCount}>
                         Anak Panah (Arrow 1 s/d {arrowCount})
                       </th>
-                      <th className="border border-black p-2 w-10" rowSpan={2}>
+                      <th className="border border-black p-1.5 print:p-1 w-10" rowSpan={2}>
                         Jml 5
                       </th>
-                      <th className="border border-black p-2 w-10" rowSpan={2}>
+                      <th className="border border-black p-1.5 print:p-1 w-10" rowSpan={2}>
                         Jml 6
                       </th>
-                      <th className="border border-black p-2 w-10 text-red-600 font-bold" rowSpan={2}>
+                      <th className="border border-black p-1.5 print:p-1 w-10 text-red-600 font-bold" rowSpan={2}>
                         +
                       </th>
-                      <th className="border border-black p-2 w-14" rowSpan={2}>
+                      <th className="border border-black p-1.5 print:p-1 w-14" rowSpan={2}>
                         Total
                       </th>
-                      <th className="border border-black p-2 w-16" rowSpan={2}>
+                      <th className="border border-black p-1.5 print:p-1 w-16" rowSpan={2}>
                         Kumulatif
                       </th>
                     </tr>
@@ -396,7 +396,7 @@ export default function PrintCenterPage() {
                   </thead>
                   <tbody>
                     {Array.from({ length: rambahanCount }, (_, r) => (
-                      <tr key={r + 1} className="h-9">
+                      <tr key={r + 1} className="h-8 print:h-7.5">
                         <td className="border border-black font-bold font-mono bg-gray-50">
                           {r + 1}
                         </td>
@@ -410,7 +410,7 @@ export default function PrintCenterPage() {
                         <td className="border border-black font-mono font-bold bg-gray-100"></td>
                       </tr>
                     ))}
-                    <tr className="h-10 bg-gray-200 font-bold">
+                    <tr className="h-9 print:h-8 bg-gray-200 font-bold">
                       <td className="border border-black" colSpan={arrowCount + 1}>
                         TOTAL SKOR AKHIR
                       </td>
@@ -424,15 +424,15 @@ export default function PrintCenterPage() {
                 </table>
 
                 {/* Tanda Tangan */}
-                <div className="grid grid-cols-2 gap-8 text-center text-xs mt-6 pt-4 border-t border-gray-300">
+                <div className="grid grid-cols-2 gap-6 sm:gap-8 text-center text-xs mt-4 print:mt-2.5 pt-3 print:pt-1.5 border-t border-gray-300">
                   <div>
                     <p className="font-semibold text-gray-700">Pemanah</p>
-                    <div className="h-14 mt-2"></div>
+                    <div className="h-10 print:h-8 mt-1"></div>
                     <p className="text-gray-900 font-bold">( {slot.name} )</p>
                   </div>
                   <div>
                     <p className="font-semibold text-gray-700">Wasit / Pencatat</p>
-                    <div className="h-14 mt-2"></div>
+                    <div className="h-10 print:h-8 mt-1"></div>
                     <p className="text-gray-900 font-bold">
                       ( {namaWasit.trim() || "...................................."} )
                     </p>
@@ -462,7 +462,7 @@ export default function PrintCenterPage() {
           filteredSlots.map((slot, idx) => (
             <div
               key={slot.pCatId || idx}
-              className="bg-amber-50 text-slate-900 p-12 rounded-xl print:rounded-none shadow-xl print:shadow-none print:m-0 print:p-8 print-page max-w-4xl mx-auto font-serif border-8 border-double border-amber-700 text-center relative"
+              className="bg-amber-50 text-slate-900 p-12 rounded-xl print:rounded-none shadow-xl print:shadow-none print:m-0 print:p-4 print-page max-w-4xl mx-auto font-serif border-8 border-double border-amber-700 text-center relative"
             >
               <div className="mb-6">
                 <span className="text-xs tracking-widest font-sans uppercase font-bold text-amber-900">
@@ -515,7 +515,7 @@ export default function PrintCenterPage() {
             return (
               <div
                 key={slot.pCatId || idx}
-                className={`bg-white text-slate-900 p-6 rounded-xl print:rounded-none shadow-xl print:shadow-none print:m-0 print:p-6 print-page max-w-md mx-auto border-2 ${
+                className={`bg-white text-slate-900 p-6 rounded-xl print:rounded-none shadow-xl print:shadow-none print:m-0 print:p-3 print-page max-w-md mx-auto border-2 ${
                   isOfficial ? "border-blue-600" : "border-red-600"
                 }`}
               >
