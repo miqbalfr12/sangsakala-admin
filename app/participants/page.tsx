@@ -45,6 +45,7 @@ export default function ParticipantsPage() {
     name: "",
     gender: "L",
     birthDate: "",
+    nisn: "",
     kontingen: "",
     whatsapp: "",
     email: "",
@@ -156,10 +157,11 @@ export default function ParticipantsPage() {
       name: p.name || "",
       gender: p.gender || "L",
       birthDate: p.birthDate ? p.birthDate.split("T")[0] : "",
+      nisn: (p.nisn && p.nisn !== "-") ? p.nisn : (p.nisn === "-" ? "-" : ""),
       kontingen: p.kontingen !== "-" ? p.kontingen : "",
       whatsapp: p.whatsapp !== "-" ? p.whatsapp : "",
       email: p.email !== "-" ? p.email : "",
-      asalSekolah: p.sekolah !== "-" ? p.sekolah : "",
+      asalSekolah: (p.sekolah && p.sekolah !== "-") ? p.sekolah : (p.asalSekolah && p.asalSekolah !== "-" ? p.asalSekolah : ""),
       provinsi: p.provinsi !== "-" ? p.provinsi : "",
       kabupatenKota: p.kabupatenKota !== "-" ? p.kabupatenKota : "",
       status: p.primaryStatus || "LUNAS",
@@ -540,8 +542,18 @@ export default function ParticipantsPage() {
                     </td>
                     <td className="px-5 py-4 text-slate-300">
                       <div>{p.kontingen}</div>
+                      {p.sekolah && p.sekolah !== "-" && (
+                        <div className="text-xs text-slate-400 font-sans mt-0.5">
+                          Sekolah: {p.sekolah}
+                        </div>
+                      )}
+                      {p.nisn && p.nisn !== "-" && (
+                        <div className="text-[11px] font-mono text-blue-400 mt-0.5">
+                          NISN: {p.nisn}
+                        </div>
+                      )}
                       {p.kabupatenKota && p.kabupatenKota !== "-" && (
-                        <div className="text-xs text-slate-500 font-sans">
+                        <div className="text-xs text-slate-500 font-sans mt-0.5">
                           {p.kabupatenKota}{p.provinsi && p.provinsi !== "-" ? `, ${p.provinsi}` : ""}
                         </div>
                       )}
@@ -654,6 +666,18 @@ export default function ParticipantsPage() {
                   </div>
 
                   <div>
+                    <label className="block text-slate-400 mb-1">Email</label>
+                    <input
+                      type="email"
+                      value={editForm.email}
+                      onChange={(e) => setEditForm({ ...editForm, email: e.target.value })}
+                      className="w-full bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-sm text-white focus:outline-none focus:border-red-500"
+                    />
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
                     <label className="block text-slate-400 mb-1">Jenis Kelamin</label>
                     <select
                       value={editForm.gender}
@@ -664,26 +688,38 @@ export default function ParticipantsPage() {
                       <option value="P">Perempuan (P)</option>
                     </select>
                   </div>
+
+                  <div>
+                    <label className="block text-slate-400 mb-1">Tanggal Lahir</label>
+                    <input
+                      type="date"
+                      value={editForm.birthDate}
+                      onChange={(e) => setEditForm({ ...editForm, birthDate: e.target.value })}
+                      className="w-full bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-sm text-white focus:outline-none focus:border-red-500"
+                    />
+                  </div>
                 </div>
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div>
-                    <label className="block text-slate-400 mb-1">Nomor WhatsApp</label>
+                    <label className="block text-slate-400 mb-1">Asal Sekolah</label>
                     <input
                       type="text"
-                      value={editForm.whatsapp}
-                      onChange={(e) => setEditForm({ ...editForm, whatsapp: e.target.value })}
+                      value={editForm.asalSekolah}
+                      onChange={(e) => setEditForm({ ...editForm, asalSekolah: e.target.value })}
                       className="w-full bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-sm text-white focus:outline-none focus:border-red-500"
+                      placeholder="Contoh: SMA 1..."
                     />
                   </div>
 
                   <div>
-                    <label className="block text-slate-400 mb-1">Email</label>
+                    <label className="block text-slate-400 mb-1">NISN</label>
                     <input
-                      type="email"
-                      value={editForm.email}
-                      onChange={(e) => setEditForm({ ...editForm, email: e.target.value })}
+                      type="text"
+                      value={editForm.nisn}
+                      onChange={(e) => setEditForm({ ...editForm, nisn: e.target.value })}
                       className="w-full bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-sm text-white focus:outline-none focus:border-red-500"
+                      placeholder="10 digit NISN atau -"
                     />
                   </div>
                 </div>
@@ -700,11 +736,11 @@ export default function ParticipantsPage() {
                   </div>
 
                   <div>
-                    <label className="block text-slate-400 mb-1">Asal Sekolah</label>
+                    <label className="block text-slate-400 mb-1">Nomor WhatsApp</label>
                     <input
                       type="text"
-                      value={editForm.asalSekolah}
-                      onChange={(e) => setEditForm({ ...editForm, asalSekolah: e.target.value })}
+                      value={editForm.whatsapp}
+                      onChange={(e) => setEditForm({ ...editForm, whatsapp: e.target.value })}
                       className="w-full bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-sm text-white focus:outline-none focus:border-red-500"
                     />
                   </div>
