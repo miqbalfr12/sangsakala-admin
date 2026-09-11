@@ -1,7 +1,8 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, useRef } from "react";
 import { fetchApi } from "@/lib/api";
+import { io, Socket } from "socket.io-client";
 import {
   Clock,
   CheckCircle2,
@@ -10,6 +11,7 @@ import {
   Trophy,
   ExternalLink,
   Target,
+  Radio,
 } from "lucide-react";
 import { toast } from "sonner";
 
@@ -21,7 +23,29 @@ export default function QueuePage() {
   const [queueStatus, setQueueStatus] = useState("ALL");
   const [loadingQueue, setLoadingQueue] = useState(true);
   const [loadingRankings, setLoadingRankings] = useState(false);
-  const [autoRefresh, setAutoRefresh] = useState(true);
+  const [isSocketConnected, setIsSocketConnected] = useState(false);
+
+  const selectedCatIdRef = useRef(selectedCatId);
+  const queueStatusRef = useRef(queueStatus);
+
+  useEffect(() => {
+    selectedCatIdRef.current = selectedCatId;
+  }, [selectedCatId]);
+
+  useEffect(() => {
+    queueStatusRef.current = queueStatus;
+  }, [queueStatus]);
+
+  const getPhotoUrl = (url?: string) => {
+    if (!url) return "";
+    if (url.startsWith("http://") || url.startsWith("https://")) return url;
+    const base = process.env.NEXT_PUBLIC_API_URL || (
+      typeof window !== "undefined" && window.location.hostname.includes("sangsakala.com")
+        ? "https://api.sangsakala.com"
+        : "http://localhost:4000"
+    );
+    return `${base.replace(/\/+$/, "")}${url.startsWith("/") ? "" : "/"}${url}`;
+  };
 
   const loadCategories = async () => {
     try {
@@ -40,7 +64,7 @@ export default function QueuePage() {
   const loadQueue = async () => {
     setLoadingQueue(true);
     try {
-      const res = await fetchApi(`/queue?status=${queueStatus}`);
+      const res = await fetchApi(`/queue?status=${queueStatusRef.current}`);
       if (res.success) {
         setQueueItems(res.data || []);
       }
@@ -52,10 +76,11 @@ export default function QueuePage() {
   };
 
   const loadRankings = async () => {
-    if (!selectedCatId) return;
+    const catId = selectedCatIdRef.current;
+    if (!catId) return;
     setLoadingRankings(true);
     try {
-      const res = await fetchApi(`/scores/rankings/${selectedCatId}`);
+      const res = await fetchApi(`/scores/rankings/${catId}`);
       if (res.success) {
         setRankings(res.rankings || []);
       }
@@ -80,15 +105,68 @@ export default function QueuePage() {
     }
   }, [selectedCatId]);
 
-  // Auto-refresh interval every 6 seconds
+  // Realtime Socket.io listeners
   useEffect(() => {
-    if (!autoRefresh) return;
-    const interval = setInterval(() => {
+    const defaultSocketUrl =
+      typeof window !== "undefined" && window.location.hostname.includes("sangsakala.com")
+        ? "https://socket.sangsakala.com"
+        : "http://localhost:3002";
+    const SOCKET_URL = process.env.NEXT_PUBLIC_SOCKET_URL || defaultSocketUrl;
+
+    const socket: Socket = io(SOCKET_URL, {
+      transports: ["websocket", "polling"],
+      reconnectionAttempts: 10,
+      reconnectionDelay: 2000,
+    });
+
+    socket.on("connect", () => {
+      setIsSocketConnected(true);
+    });
+
+    socket.on("disconnect", () => {
+      setIsSocketConnected(false);
+    });
+
+    // Realtime events
+    socket.on("queue_added", () => {
       loadQueue();
-      if (selectedCatId) loadRankings();
-    }, 6000);
-    return () => clearInterval(interval);
-  }, [autoRefresh, selectedCatId, queueStatus]);
+    });
+
+    socket.on("new_queue_item", () => {
+      loadQueue();
+    });
+
+    socket.on("item_completed", () => {
+      loadQueue();
+      loadRankings();
+    });
+
+    socket.on("queue_completed", () => {
+      loadQueue();
+      loadRankings();
+    });
+
+    socket.on("livescore_updated", () => {
+      loadQueue();
+      loadRankings();
+    });
+
+    socket.on("score_updated", () => {
+      loadQueue();
+      loadRankings();
+    });
+
+    // Gentle fallback polling every 30s to keep sync resilient
+    const fallbackInterval = setInterval(() => {
+      loadQueue();
+      if (selectedCatIdRef.current) loadRankings();
+    }, 30000);
+
+    return () => {
+      clearInterval(fallbackInterval);
+      socket.disconnect();
+    };
+  }, []);
 
   return (
     <div className="space-y-8">
@@ -102,22 +180,32 @@ export default function QueuePage() {
         </div>
 
         <div className="flex items-center gap-3">
-          <label className="flex items-center gap-2 text-xs font-semibold text-slate-400 bg-slate-900 border border-slate-800 px-3 py-2 rounded-lg cursor-pointer">
-            <input
-              type="checkbox"
-              checked={autoRefresh}
-              onChange={(e) => setAutoRefresh(e.target.checked)}
-              className="rounded text-red-600 focus:ring-0"
-            />
-            <span>Auto Refresh (6s)</span>
-          </label>
+          {/* Realtime Socket Status Indicator */}
+          <div className="flex items-center gap-2 bg-slate-900 border border-slate-800 px-3 py-2 rounded-lg text-xs font-semibold shadow-inner">
+            <span className="relative flex h-2 w-2">
+              {isSocketConnected ? (
+                <>
+                  <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
+                  <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-500"></span>
+                </>
+              ) : (
+                <>
+                  <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-amber-400 opacity-75"></span>
+                  <span className="relative inline-flex rounded-full h-2 w-2 bg-amber-500"></span>
+                </>
+              )}
+            </span>
+            <span className={isSocketConnected ? "text-emerald-400 font-medium" : "text-amber-400 font-medium"}>
+              {isSocketConnected ? "Live Socket Aktif" : "Menghubungkan Socket..."}
+            </span>
+          </div>
 
           <button
             onClick={() => {
               loadQueue();
               loadRankings();
             }}
-            className="flex items-center gap-2 bg-slate-800 hover:bg-slate-700 text-slate-200 px-3 py-2 rounded-lg text-xs font-semibold border border-slate-700 transition-all"
+            className="flex items-center gap-2 bg-slate-800 hover:bg-slate-700 text-slate-200 px-3 py-2 rounded-lg text-xs font-semibold border border-slate-700 transition-all shadow-sm"
           >
             <RefreshCw className="w-3.5 h-3.5" />
             <span>Segarkan</span>
@@ -155,33 +243,35 @@ export default function QueuePage() {
                 Tidak ada antrean scorecard saat ini.
               </div>
             ) : (
-              queueItems.map((item) => (
-                <div
-                  key={item.id}
-                  className="bg-slate-900 border border-slate-800 rounded-xl p-4 flex gap-3 shadow-md hover:border-slate-700 transition-all"
-                >
-                  {/* Thumbnail Foto Scorecard */}
-                  {item.photoUrl ? (
-                    <a
-                      href={item.photoUrl}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="w-16 h-20 rounded-lg bg-slate-950 border border-slate-800 overflow-hidden flex-shrink-0 relative group"
-                    >
-                      <img
-                        src={item.photoUrl}
-                        alt="Scorecard"
-                        className="w-full h-full object-cover group-hover:scale-110 transition-transform"
-                      />
-                      <div className="absolute inset-0 bg-black/40 opacity-0 group-hover:opacity-100 flex items-center justify-center transition-opacity">
-                        <ExternalLink className="w-4 h-4 text-white" />
+              queueItems.map((item) => {
+                const photo = getPhotoUrl(item.photoUrl || item["URL Foto"]);
+                return (
+                  <div
+                    key={item.id}
+                    className="bg-slate-900 border border-slate-800 rounded-xl p-4 flex gap-3 shadow-md hover:border-slate-700 transition-all"
+                  >
+                    {/* Thumbnail Foto Scorecard */}
+                    {photo ? (
+                      <a
+                        href={photo}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="w-16 h-20 rounded-lg bg-slate-950 border border-slate-800 overflow-hidden flex-shrink-0 relative group"
+                      >
+                        <img
+                          src={photo}
+                          alt="Scorecard"
+                          className="w-full h-full object-cover group-hover:scale-110 transition-transform"
+                        />
+                        <div className="absolute inset-0 bg-black/40 opacity-0 group-hover:opacity-100 flex items-center justify-center transition-opacity">
+                          <ExternalLink className="w-4 h-4 text-white" />
+                        </div>
+                      </a>
+                    ) : (
+                      <div className="w-16 h-20 rounded-lg bg-slate-950 border border-slate-800 flex items-center justify-center text-[10px] text-slate-600 flex-shrink-0">
+                        No Photo
                       </div>
-                    </a>
-                  ) : (
-                    <div className="w-16 h-20 rounded-lg bg-slate-950 border border-slate-800 flex items-center justify-center text-[10px] text-slate-600 flex-shrink-0">
-                      No Photo
-                    </div>
-                  )}
+                    )}
 
                   <div className="flex-1 min-w-0 flex flex-col justify-between">
                     <div>
@@ -214,8 +304,9 @@ export default function QueuePage() {
                     </div>
                   </div>
                 </div>
-              ))
-            )}
+              );
+            })
+          )}
           </div>
         </div>
 
