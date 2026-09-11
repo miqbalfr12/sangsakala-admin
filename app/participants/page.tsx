@@ -516,7 +516,14 @@ export default function ParticipantsPage() {
                     <td className="px-4 py-4 text-center font-mono text-slate-400 font-semibold text-xs">
                       {p.regNum}
                     </td>
-                    <td className="px-5 py-4 font-mono font-bold text-red-400">{p.uniqueId}</td>
+                    <td className="px-5 py-4">
+                      <div className="font-mono font-bold text-red-400">{p.uniqueId}</div>
+                      {p.orderId && p.orderId !== "-" && (
+                        <div className="font-mono text-[11px] text-slate-500 mt-0.5">
+                          {p.orderId}
+                        </div>
+                      )}
+                    </td>
                     <td className="px-5 py-4">
                       <div className="font-semibold text-white">{p.name}</div>
                       {p.koordinatorName && p.koordinatorName !== "-" && (
