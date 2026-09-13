@@ -20,6 +20,9 @@ import {
   Trash2,
   Tag,
   UserCheck,
+  UserPlus,
+  Users,
+  Layers,
   FileSpreadsheet,
 } from "lucide-react";
 import { toast } from "sonner";
@@ -30,6 +33,7 @@ type SortDirection = "asc" | "desc";
 export default function ParticipantsPage() {
   const [participants, setParticipants] = useState<any[]>([]);
   const [categories, setCategories] = useState<any[]>([]);
+  const [ordersSummary, setOrdersSummary] = useState<any[]>([]);
   const [search, setSearch] = useState("");
   const [selectedCat, setSelectedCat] = useState("");
   const [selectedStatus, setSelectedStatus] = useState("");
@@ -38,6 +42,32 @@ export default function ParticipantsPage() {
   // Sorting State
   const [sortField, setSortField] = useState<SortField>("regNum");
   const [sortDirection, setSortDirection] = useState<SortDirection>("asc");
+
+  // Add Participant / Official Modal State
+  const [isAddOpen, setIsAddOpen] = useState(false);
+  const [addForm, setAddForm] = useState({
+    targetMode: "EXISTING_ORDER" as "EXISTING_ORDER" | "NEW_ORDER",
+    orderId: "",
+    name: "",
+    gender: "L",
+    birthDate: "",
+    nisn: "",
+    whatsapp: "",
+    email: "",
+    kontingen: "",
+    asalSekolah: "",
+    provinsi: "",
+    kabupatenKota: "",
+    categoryIds: [] as string[],
+    paymentStatus: "LUNAS",
+    koordinatorName: "",
+    koordinatorWhatsapp: "",
+    koordinatorEmail: "",
+    koordinatorKlub: "",
+    koordinatorProvinsi: "",
+    koordinatorKabupatenKota: "",
+  });
+  const [submittingAdd, setSubmittingAdd] = useState(false);
 
   // Edit Modal State
   const [editingPart, setEditingPart] = useState<any | null>(null);
@@ -54,12 +84,31 @@ export default function ParticipantsPage() {
     kabupatenKota: "",
     status: "LUNAS",
     hadir: false,
+    orderId: "",
+    koordinatorName: "",
+    koordinatorWhatsapp: "",
+    koordinatorEmail: "",
+    koordinatorKlub: "",
+    koordinatorProvinsi: "",
+    koordinatorKabupatenKota: "",
+    updateAllInOrder: false,
   });
   const [selectedNewCat, setSelectedNewCat] = useState("");
   const [saving, setSaving] = useState(false);
   const [addingCat, setAddingCat] = useState(false);
   const [removingCatId, setRemovingCatId] = useState<string | null>(null);
   const [syncing, setSyncing] = useState(false);
+
+  const loadOrdersSummary = async () => {
+    try {
+      const res = await fetchApi("/admin/orders-summary");
+      if (res.success) {
+        setOrdersSummary(res.orders || []);
+      }
+    } catch (err) {
+      console.error("Gagal load orders-summary:", err);
+    }
+  };
 
   const loadData = async () => {
     setLoading(true);
@@ -72,6 +121,7 @@ export default function ParticipantsPage() {
       const [pRes, sRes] = await Promise.all([
         fetchApi(`/admin/participants?${query.toString()}`),
         fetchApi("/admin/stats"),
+        loadOrdersSummary(),
       ]);
 
       if (pRes.success) {
@@ -151,6 +201,80 @@ export default function ParticipantsPage() {
     return list;
   }, [participants, sortField, sortDirection]);
 
+  const openAddModal = () => {
+    setAddForm({
+      targetMode: ordersSummary.length > 0 ? "EXISTING_ORDER" : "NEW_ORDER",
+      orderId: ordersSummary[0]?.orderId || "",
+      name: "",
+      gender: "L",
+      birthDate: "",
+      nisn: "",
+      whatsapp: "",
+      email: "",
+      kontingen: "",
+      asalSekolah: "",
+      provinsi: "",
+      kabupatenKota: "",
+      categoryIds: [],
+      paymentStatus: "LUNAS",
+      koordinatorName: "",
+      koordinatorWhatsapp: "",
+      koordinatorEmail: "",
+      koordinatorKlub: "",
+      koordinatorProvinsi: "",
+      koordinatorKabupatenKota: "",
+    });
+    setIsAddOpen(true);
+  };
+
+  const handleAddSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!addForm.name.trim()) {
+      toast.error("Nama peserta wajib diisi");
+      return;
+    }
+    if (addForm.targetMode === "EXISTING_ORDER" && !addForm.orderId) {
+      toast.error("Pilih Order ID tujuan");
+      return;
+    }
+    if (addForm.categoryIds.length === 0) {
+      toast.error("Pilih minimal satu kategori perlombaan atau official");
+      return;
+    }
+
+    setSubmittingAdd(true);
+    try {
+      const res = await fetchApi("/admin/participants", {
+        method: "POST",
+        body: JSON.stringify(addForm),
+      });
+
+      if (res.success) {
+        toast.success(res.message || "Peserta / Official berhasil ditambahkan!");
+        setIsAddOpen(false);
+        await loadData();
+      } else {
+        toast.error(res.message || "Gagal menambahkan peserta");
+      }
+    } catch (err: any) {
+      toast.error("Terjadi kesalahan jaringan");
+    } finally {
+      setSubmittingAdd(false);
+    }
+  };
+
+  const toggleCategoryInAdd = (catId: string) => {
+    setAddForm((prev) => {
+      const exists = prev.categoryIds.includes(catId);
+      return {
+        ...prev,
+        categoryIds: exists
+          ? prev.categoryIds.filter((id) => id !== catId)
+          : [...prev.categoryIds, catId],
+      };
+    });
+  };
+
   const openEditModal = (p: any) => {
     setEditingPart(p);
     setEditForm({
@@ -166,6 +290,14 @@ export default function ParticipantsPage() {
       kabupatenKota: p.kabupatenKota !== "-" ? p.kabupatenKota : "",
       status: p.primaryStatus || "LUNAS",
       hadir: p.primaryHadir || false,
+      orderId: p.orderId !== "-" ? p.orderId : "",
+      koordinatorName: p.koordinatorName !== "-" ? p.koordinatorName : "",
+      koordinatorWhatsapp: p.koordinatorWhatsapp !== "-" ? p.koordinatorWhatsapp : "",
+      koordinatorEmail: p.koordinatorEmail !== "-" ? p.koordinatorEmail : "",
+      koordinatorKlub: p.koordinatorKlub !== "-" ? p.koordinatorKlub : "",
+      koordinatorProvinsi: p.koordinatorProvinsi !== "-" ? p.koordinatorProvinsi : "",
+      koordinatorKabupatenKota: p.koordinatorKabupatenKota !== "-" ? p.koordinatorKabupatenKota : "",
+      updateAllInOrder: false,
     });
     setSelectedNewCat("");
   };
@@ -339,6 +471,15 @@ export default function ParticipantsPage() {
         </div>
 
         <div className="flex flex-wrap items-center gap-2.5 self-start">
+          <button
+            onClick={openAddModal}
+            className="flex items-center gap-2 bg-red-600 hover:bg-red-500 text-white px-3.5 py-2 rounded-lg text-xs font-semibold shadow-lg shadow-red-950/30 transition-all cursor-pointer"
+            title="Tambah Peserta atau Official Manual ke Order yang Ada atau Baru"
+          >
+            <UserPlus className="w-3.5 h-3.5" />
+            <span>+ Tambah Peserta / Official</span>
+          </button>
+
           <Link
             href="/category-sheet"
             className="flex items-center gap-2 bg-slate-800 hover:bg-slate-700 text-slate-200 px-3.5 py-2 rounded-lg text-xs font-semibold border border-slate-700 transition-all"
@@ -521,21 +662,42 @@ export default function ParticipantsPage() {
                     <td className="px-5 py-4">
                       <div className="font-mono font-bold text-red-400">{p.uniqueId}</div>
                       {p.orderId && p.orderId !== "-" && (
-                        <div className="font-mono text-[11px] text-slate-500 mt-0.5">
-                          {p.orderId}
+                        <div className="font-mono text-[11px] text-slate-400 mt-0.5 flex items-center gap-1" title="Order ID Tagihan">
+                          <span className="text-slate-600">ORD:</span>
+                          <span className="text-slate-300">{p.orderId}</span>
                         </div>
                       )}
                     </td>
                     <td className="px-5 py-4">
                       <div className="font-semibold text-white">{p.name}</div>
+                      {p.whatsapp && p.whatsapp !== "-" && (
+                        <div className="text-[11px] text-slate-400 font-mono mt-0.5 flex items-center gap-1">
+                          <span className="text-slate-500">WA Atlet:</span>
+                          <a
+                            href={`https://wa.me/${p.whatsapp.replace(/[^0-9]/g, "")}`}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="text-emerald-400 hover:underline hover:text-emerald-300"
+                          >
+                            {p.whatsapp}
+                          </a>
+                        </div>
+                      )}
                       {p.koordinatorName && p.koordinatorName !== "-" && (
-                        <div className="text-xs text-slate-400 font-sans mt-0.5 flex items-center gap-1.5">
-                          <span className="text-slate-500 font-medium">Koord:</span>
-                          <span className="text-slate-300">{p.koordinatorName}</span>
-                          {p.registrationType === "Kolektif" && (
-                            <span className="text-[10px] bg-blue-900/50 text-blue-300 px-1.5 py-0.2 rounded border border-blue-700/40 font-medium">
-                              Kolektif
-                            </span>
+                        <div className="text-xs text-slate-400 font-sans mt-1 p-1.5 rounded bg-slate-950/60 border border-slate-800/80">
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <span className="text-slate-500 text-[11px] font-medium">Koord:</span>
+                            <span className="text-slate-200 font-medium">{p.koordinatorName}</span>
+                            {p.registrationType === "Kolektif" && (
+                              <span className="text-[10px] bg-blue-900/60 text-blue-300 px-1.5 py-0.2 rounded border border-blue-700/50 font-medium">
+                                Kolektif ({p.orderMembersCount || 1})
+                              </span>
+                            )}
+                          </div>
+                          {p.koordinatorWhatsapp && p.koordinatorWhatsapp !== "-" && p.koordinatorWhatsapp !== p.whatsapp && (
+                            <div className="text-[10px] text-slate-400 font-mono mt-0.5">
+                              WA Koord: <span className="text-emerald-400/90">{p.koordinatorWhatsapp}</span>
+                            </div>
                           )}
                         </div>
                       )}
@@ -771,11 +933,145 @@ export default function ParticipantsPage() {
                 </div>
               </div>
 
-              {/* SECTION 2: MANAJEMEN KATEGORI YANG DIIKUTI */}
+              {/* SECTION 2: INFORMASI ORDER & KOORDINATOR */}
+              <div className="bg-slate-950/60 border border-slate-800 rounded-xl p-4 space-y-3">
+                <div className="flex items-center justify-between">
+                  <h3 className="text-xs font-bold text-slate-300 uppercase tracking-wider flex items-center gap-2">
+                    <Layers className="w-3.5 h-3.5 text-blue-400" />
+                    <span>2. Informasi Order & Koordinator</span>
+                  </h3>
+                  <span className="text-[10px] font-mono text-slate-400 bg-slate-900 px-2 py-0.5 rounded border border-slate-800">
+                    {editingPart.orderMembersCount || 1} Peserta di Order ini
+                  </span>
+                </div>
+
+                <div className="p-3 bg-blue-950/20 border border-blue-800/40 rounded-lg text-[11px] text-blue-300 leading-relaxed">
+                  💡 <strong>Penggabungan / Pindah Order:</strong> Anda dapat mengubah <strong>Order ID</strong> untuk memindahkan atau menggabungkan peserta ini ke grup/invoice lain. Koordinator akan otomatis menyesuaikan dengan Order tujuan, sedangkan Klub & Lokasi atlet di atas <u>tidak akan terhapus</u>.
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-slate-400 mb-1 font-medium">
+                      Order ID (Grup Tagihan)
+                    </label>
+                    <div className="flex gap-2">
+                      <input
+                        type="text"
+                        value={editForm.orderId}
+                        onChange={(e) => setEditForm({ ...editForm, orderId: e.target.value })}
+                        className="flex-1 bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-sm text-white font-mono focus:outline-none focus:border-blue-500"
+                        placeholder="Contoh: ORD-XXXXXX"
+                      />
+                      <select
+                        onChange={(e) => {
+                          if (e.target.value) {
+                            setEditForm({ ...editForm, orderId: e.target.value });
+                          }
+                        }}
+                        className="bg-slate-900 border border-slate-700 text-slate-300 text-xs rounded-lg px-2 focus:outline-none focus:border-blue-500 max-w-[130px]"
+                        title="Pilih dari Order yang ada untuk digabungkan"
+                      >
+                        <option value="">Pilih Order...</option>
+                        {ordersSummary.map((o) => (
+                          <option key={o.orderId} value={o.orderId}>
+                            {o.orderId} ({o.koordinatorName})
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                  </div>
+
+                  <div>
+                    <label className="block text-slate-400 mb-1 font-medium">Nama Koordinator</label>
+                    <input
+                      type="text"
+                      value={editForm.koordinatorName}
+                      onChange={(e) => setEditForm({ ...editForm, koordinatorName: e.target.value })}
+                      className="w-full bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-sm text-white focus:outline-none focus:border-blue-500"
+                    />
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-slate-400 mb-1">WhatsApp Koordinator</label>
+                    <input
+                      type="text"
+                      value={editForm.koordinatorWhatsapp}
+                      onChange={(e) => setEditForm({ ...editForm, koordinatorWhatsapp: e.target.value })}
+                      className="w-full bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-sm text-white focus:outline-none focus:border-blue-500"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-slate-400 mb-1">Email Koordinator</label>
+                    <input
+                      type="email"
+                      value={editForm.koordinatorEmail}
+                      onChange={(e) => setEditForm({ ...editForm, koordinatorEmail: e.target.value })}
+                      className="w-full bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-sm text-white focus:outline-none focus:border-blue-500"
+                    />
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                  <div>
+                    <label className="block text-slate-400 mb-1">Klub Koordinator</label>
+                    <input
+                      type="text"
+                      value={editForm.koordinatorKlub}
+                      onChange={(e) => setEditForm({ ...editForm, koordinatorKlub: e.target.value })}
+                      className="w-full bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-sm text-white focus:outline-none focus:border-blue-500"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-slate-400 mb-1">Kabupaten/Kota Koordinator</label>
+                    <input
+                      type="text"
+                      value={editForm.koordinatorKabupatenKota}
+                      onChange={(e) => setEditForm({ ...editForm, koordinatorKabupatenKota: e.target.value })}
+                      className="w-full bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-sm text-white focus:outline-none focus:border-blue-500"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-slate-400 mb-1">Provinsi Koordinator</label>
+                    <input
+                      type="text"
+                      value={editForm.koordinatorProvinsi}
+                      onChange={(e) => setEditForm({ ...editForm, koordinatorProvinsi: e.target.value })}
+                      className="w-full bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-sm text-white focus:outline-none focus:border-blue-500"
+                    />
+                  </div>
+                </div>
+
+                {/* Checkbox Terapkan ke semua di Order ini */}
+                <div className="pt-2 border-t border-slate-800/80">
+                  <label className="flex items-start gap-2.5 cursor-pointer select-none">
+                    <input
+                      type="checkbox"
+                      checked={editForm.updateAllInOrder}
+                      onChange={(e) => setEditForm({ ...editForm, updateAllInOrder: e.target.checked })}
+                      className="rounded border-slate-700 text-blue-600 focus:ring-blue-500 w-4 h-4 mt-0.5"
+                    />
+                    <div>
+                      <span className="text-slate-200 font-semibold text-xs">
+                        Terapkan perubahan Koordinator ke SEMUA peserta dalam Order ini ({editingPart.orderMembersCount || 1} peserta)
+                      </span>
+                      <p className="text-[11px] text-slate-400 mt-0.5">
+                        Jika dicentang, nama, WA, email, klub, dan domisili koordinator di atas akan diperbarui serentak untuk seluruh peserta di grup {editForm.orderId || editingPart.orderId}.
+                      </p>
+                    </div>
+                  </label>
+                </div>
+              </div>
+
+              {/* SECTION 3: MANAJEMEN KATEGORI YANG DIIKUTI */}
               <div className="bg-slate-950/60 border border-slate-800 rounded-xl p-4 space-y-3">
                 <div className="flex items-center justify-between">
                   <h3 className="text-xs font-bold text-slate-300 uppercase tracking-wider">
-                    2. Kategori Perlombaan yang Diikuti
+                    3. Kategori Perlombaan yang Diikuti
                   </h3>
                   <span className="text-[10px] text-slate-500">
                     {editingPart.categories?.length || 0} Kategori Aktif
@@ -838,10 +1134,10 @@ export default function ParticipantsPage() {
                 </div>
               </div>
 
-              {/* SECTION 3: STATUS PEMBAYARAN & ABSEN */}
+              {/* SECTION 4: STATUS PEMBAYARAN & ABSEN */}
               <div className="bg-slate-950/60 border border-slate-800 rounded-xl p-4 space-y-3">
                 <h3 className="text-xs font-bold text-slate-300 uppercase tracking-wider">
-                  3. Status Pembayaran & Kehadiran
+                  4. Status Pembayaran & Kehadiran
                 </h3>
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -903,6 +1199,351 @@ export default function ParticipantsPage() {
                     <span>{saving ? "Menyimpan..." : "Simpan Seluruh Perubahan"}</span>
                   </button>
                 </div>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Modal Tambah Peserta / Official Manual */}
+      {isAddOpen && (
+        <div className="fixed inset-0 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4 z-50 overflow-y-auto">
+          <div className="bg-slate-900 border border-slate-800 rounded-2xl w-full max-w-2xl p-6 shadow-2xl relative my-8 space-y-5">
+            <button
+              onClick={() => setIsAddOpen(false)}
+              className="absolute top-4 right-4 text-slate-400 hover:text-white p-1 rounded-lg hover:bg-slate-800 transition-colors"
+            >
+              <X className="w-5 h-5" />
+            </button>
+
+            <div>
+              <h2 className="text-lg font-bold text-white flex items-center gap-2">
+                <UserPlus className="w-5 h-5 text-red-500" />
+                <span>Tambah Peserta / Official Manual</span>
+              </h2>
+              <p className="text-xs text-slate-400 mt-0.5">
+                Daftarkan atlet atau official baru langsung ke dalam sistem, baik ke Order yang sudah ada ataupun Order baru.
+              </p>
+            </div>
+
+            <form onSubmit={handleAddSubmit} className="space-y-4 text-xs">
+              {/* SECTION 1: TARGET ORDER & KOORDINATOR */}
+              <div className="bg-slate-950/60 border border-slate-800 rounded-xl p-4 space-y-3">
+                <h3 className="text-xs font-bold text-slate-300 uppercase tracking-wider flex items-center gap-2">
+                  <Layers className="w-3.5 h-3.5 text-blue-400" />
+                  <span>1. Tujuan Order / Faktur</span>
+                </h3>
+
+                <div className="grid grid-cols-2 gap-3">
+                  <button
+                    type="button"
+                    onClick={() => setAddForm({ ...addForm, targetMode: "EXISTING_ORDER" })}
+                    className={`p-3 rounded-lg border text-left transition-all ${
+                      addForm.targetMode === "EXISTING_ORDER"
+                        ? "bg-blue-950/40 border-blue-500 text-white"
+                        : "bg-slate-900/40 border-slate-800 text-slate-400 hover:border-slate-700"
+                    }`}
+                  >
+                    <div className="font-bold text-xs flex items-center gap-1.5">
+                      <Users className="w-3.5 h-3.5 text-blue-400" />
+                      <span>Gabung ke Order yang Ada</span>
+                    </div>
+                    <div className="text-[10px] text-slate-400 mt-1">
+                      Satukan peserta/official ini dengan tagihan order kolektif lain.
+                    </div>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => setAddForm({ ...addForm, targetMode: "NEW_ORDER" })}
+                    className={`p-3 rounded-lg border text-left transition-all ${
+                      addForm.targetMode === "NEW_ORDER"
+                        ? "bg-red-950/40 border-red-500 text-white"
+                        : "bg-slate-900/40 border-slate-800 text-slate-400 hover:border-slate-700"
+                    }`}
+                  >
+                    <div className="font-bold text-xs flex items-center gap-1.5">
+                      <Plus className="w-3.5 h-3.5 text-red-400" />
+                      <span>Buat Order Baru</span>
+                    </div>
+                    <div className="text-[10px] text-slate-400 mt-1">
+                      Buat faktur & Order ID mandiri baru (Individu / Kolektif baru).
+                    </div>
+                  </button>
+                </div>
+
+                {addForm.targetMode === "EXISTING_ORDER" ? (
+                  <div className="space-y-2 pt-2">
+                    <label className="block text-slate-400">Pilih Order ID Tujuan</label>
+                    <select
+                      value={addForm.orderId}
+                      onChange={(e) => setAddForm({ ...addForm, orderId: e.target.value })}
+                      className="w-full bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-sm text-white focus:outline-none focus:border-blue-500"
+                    >
+                      <option value="">-- Pilih Order ID --</option>
+                      {ordersSummary.map((o) => (
+                        <option key={o.orderId} value={o.orderId}>
+                          {o.orderId} — {o.koordinatorName} ({o.koordinatorKlub || "No Club"}) — [{o.count} Peserta]
+                        </option>
+                      ))}
+                    </select>
+
+                    {/* Selected Order Info */}
+                    {(() => {
+                      const selected = ordersSummary.find((o) => o.orderId === addForm.orderId);
+                      if (!selected) return null;
+                      return (
+                        <div className="mt-2 p-3 bg-slate-900/80 border border-slate-800 rounded-lg text-[11px] space-y-1">
+                          <div className="text-slate-300 font-semibold flex items-center justify-between">
+                            <span>Koordinator: {selected.koordinatorName}</span>
+                            <span className="text-blue-400 font-mono">{selected.orderId}</span>
+                          </div>
+                          <div className="text-slate-400 flex flex-wrap gap-x-4 gap-y-1">
+                            <span>WA: {selected.koordinatorWhatsapp}</span>
+                            <span>Klub: {selected.koordinatorKlub || "-"}</span>
+                            <span>Domisili: {selected.koordinatorKabupatenKota || "-"}, {selected.koordinatorProvinsi || "-"}</span>
+                          </div>
+                        </div>
+                      );
+                    })()}
+                  </div>
+                ) : (
+                  <div className="space-y-3 pt-2">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      <div>
+                        <label className="block text-slate-400 mb-1">Custom Order ID (Opsional)</label>
+                        <input
+                          type="text"
+                          value={addForm.orderId}
+                          onChange={(e) => setAddForm({ ...addForm, orderId: e.target.value })}
+                          placeholder="Kosongkan untuk otomatis ORD-ADM-..."
+                          className="w-full bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-sm text-white font-mono focus:outline-none focus:border-red-500"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-slate-400 mb-1">Nama Koordinator (Opsional)</label>
+                        <input
+                          type="text"
+                          value={addForm.koordinatorName}
+                          onChange={(e) => setAddForm({ ...addForm, koordinatorName: e.target.value })}
+                          placeholder="Kosongkan jika sama dengan nama peserta"
+                          className="w-full bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-sm text-white focus:outline-none focus:border-red-500"
+                        />
+                      </div>
+                    </div>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      <div>
+                        <label className="block text-slate-400 mb-1">WhatsApp Koordinator (Opsional)</label>
+                        <input
+                          type="text"
+                          value={addForm.koordinatorWhatsapp}
+                          onChange={(e) => setAddForm({ ...addForm, koordinatorWhatsapp: e.target.value })}
+                          placeholder="08..."
+                          className="w-full bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-sm text-white focus:outline-none focus:border-red-500"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-slate-400 mb-1">Klub / Lembaga Koordinator (Opsional)</label>
+                        <input
+                          type="text"
+                          value={addForm.koordinatorKlub}
+                          onChange={(e) => setAddForm({ ...addForm, koordinatorKlub: e.target.value })}
+                          placeholder="Asal klub koordinator..."
+                          className="w-full bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-sm text-white focus:outline-none focus:border-red-500"
+                        />
+                      </div>
+                    </div>
+                  </div>
+                )}
+              </div>
+
+              {/* SECTION 2: BIODATA PESERTA / OFFICIAL */}
+              <div className="bg-slate-950/60 border border-slate-800 rounded-xl p-4 space-y-3">
+                <h3 className="text-xs font-bold text-slate-300 uppercase tracking-wider">
+                  2. Biodata Peserta / Official
+                </h3>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-slate-400 mb-1">Nama Lengkap *</label>
+                    <input
+                      type="text"
+                      required
+                      value={addForm.name}
+                      onChange={(e) => setAddForm({ ...addForm, name: e.target.value })}
+                      placeholder="Nama lengkap..."
+                      className="w-full bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-sm text-white focus:outline-none focus:border-red-500"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-slate-400 mb-1">WhatsApp Atlet/Official</label>
+                    <input
+                      type="text"
+                      value={addForm.whatsapp}
+                      onChange={(e) => setAddForm({ ...addForm, whatsapp: e.target.value })}
+                      placeholder="08..."
+                      className="w-full bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-sm text-white focus:outline-none focus:border-red-500"
+                    />
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                  <div>
+                    <label className="block text-slate-400 mb-1">Jenis Kelamin</label>
+                    <select
+                      value={addForm.gender}
+                      onChange={(e) => setAddForm({ ...addForm, gender: e.target.value })}
+                      className="w-full bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-sm text-white focus:outline-none focus:border-red-500"
+                    >
+                      <option value="L">Laki-laki (L)</option>
+                      <option value="P">Perempuan (P)</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label className="block text-slate-400 mb-1">Tanggal Lahir</label>
+                    <input
+                      type="date"
+                      value={addForm.birthDate}
+                      onChange={(e) => setAddForm({ ...addForm, birthDate: e.target.value })}
+                      className="w-full bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-sm text-white focus:outline-none focus:border-red-500"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-slate-400 mb-1">NISN (Jika Pelajar)</label>
+                    <input
+                      type="text"
+                      value={addForm.nisn}
+                      onChange={(e) => setAddForm({ ...addForm, nisn: e.target.value })}
+                      placeholder="10 digit atau -"
+                      className="w-full bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-sm text-white focus:outline-none focus:border-red-500"
+                    />
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-slate-400 mb-1">Klub / Kontingen Atlet</label>
+                    <input
+                      type="text"
+                      value={addForm.kontingen}
+                      onChange={(e) => setAddForm({ ...addForm, kontingen: e.target.value })}
+                      placeholder="Kosongkan jika sama dengan koordinator"
+                      className="w-full bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-sm text-white focus:outline-none focus:border-red-500"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-slate-400 mb-1">Asal Sekolah (Jika Pelajar)</label>
+                    <input
+                      type="text"
+                      value={addForm.asalSekolah}
+                      onChange={(e) => setAddForm({ ...addForm, asalSekolah: e.target.value })}
+                      placeholder="Contoh: SMA Negeri 1..."
+                      className="w-full bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-sm text-white focus:outline-none focus:border-red-500"
+                    />
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-slate-400 mb-1">Kabupaten / Kota Atlet</label>
+                    <input
+                      type="text"
+                      value={addForm.kabupatenKota}
+                      onChange={(e) => setAddForm({ ...addForm, kabupatenKota: e.target.value })}
+                      placeholder="Kosongkan jika sama dengan koordinator"
+                      className="w-full bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-sm text-white focus:outline-none focus:border-red-500"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-slate-400 mb-1">Provinsi Atlet</label>
+                    <input
+                      type="text"
+                      value={addForm.provinsi}
+                      onChange={(e) => setAddForm({ ...addForm, provinsi: e.target.value })}
+                      placeholder="Kosongkan jika sama dengan koordinator"
+                      className="w-full bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-sm text-white focus:outline-none focus:border-red-500"
+                    />
+                  </div>
+                </div>
+              </div>
+
+              {/* SECTION 3: KATEGORI & STATUS PEMBAYARAN */}
+              <div className="bg-slate-950/60 border border-slate-800 rounded-xl p-4 space-y-3">
+                <div className="flex items-center justify-between">
+                  <h3 className="text-xs font-bold text-slate-300 uppercase tracking-wider">
+                    3. Pilih Kategori Perlombaan / Official *
+                  </h3>
+                  <span className="text-[10px] text-slate-400">
+                    {addForm.categoryIds.length} Kategori Dipilih
+                  </span>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 max-h-48 overflow-y-auto pr-1">
+                  {categories.map((c) => {
+                    const isSelected = addForm.categoryIds.includes(c.id);
+                    return (
+                      <div
+                        key={c.id}
+                        onClick={() => toggleCategoryInAdd(c.id)}
+                        className={`p-2.5 rounded-lg border cursor-pointer flex items-center justify-between transition-all ${
+                          isSelected
+                            ? "bg-red-950/40 border-red-500 text-white"
+                            : "bg-slate-900 border-slate-800 text-slate-300 hover:border-slate-700"
+                        }`}
+                      >
+                        <div className="flex items-center gap-2">
+                          <div
+                            className={`w-4 h-4 rounded border flex items-center justify-center text-[10px] ${
+                              isSelected
+                                ? "bg-red-600 border-red-500 text-white"
+                                : "border-slate-700 bg-slate-950"
+                            }`}
+                          >
+                            {isSelected ? "✓" : ""}
+                          </div>
+                          <span className="font-medium text-xs">{c.name}</span>
+                        </div>
+                        {c.isOfficial && (
+                          <span className="text-[10px] bg-amber-900/50 text-amber-300 px-1.5 py-0.5 rounded border border-amber-700/50 font-semibold">
+                            Official
+                          </span>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+
+                <div className="pt-2 border-t border-slate-800/80">
+                  <label className="block text-slate-400 mb-1 font-medium">Status Pembayaran</label>
+                  <select
+                    value={addForm.paymentStatus}
+                    onChange={(e) => setAddForm({ ...addForm, paymentStatus: e.target.value })}
+                    className="w-full bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-sm text-white focus:outline-none focus:border-red-500"
+                  >
+                    <option value="LUNAS">LUNAS (Langsung Diberi Akses & G-BT)</option>
+                    <option value="PENDING">PENDING (Menunggu Pembayaran)</option>
+                    <option value="MENUNGGU_VALIDASI">MENUNGGU VALIDASI</option>
+                  </select>
+                </div>
+              </div>
+
+              {/* ACTION BUTTONS */}
+              <div className="pt-3 flex items-center justify-end gap-3 border-t border-slate-800">
+                <button
+                  type="button"
+                  onClick={() => setIsAddOpen(false)}
+                  className="px-4 py-2 rounded-lg text-xs font-semibold text-slate-400 hover:text-white bg-slate-800 hover:bg-slate-700 transition-colors"
+                >
+                  Batal
+                </button>
+                <button
+                  type="submit"
+                  disabled={submittingAdd}
+                  className="flex items-center gap-2 px-5 py-2 rounded-lg text-xs font-semibold text-white bg-red-600 hover:bg-red-500 shadow-md shadow-red-600/30 transition-all disabled:opacity-50 cursor-pointer"
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                  <span>{submittingAdd ? "Menyimpan..." : "Simpan Peserta / Official"}</span>
+                </button>
               </div>
             </form>
           </div>
