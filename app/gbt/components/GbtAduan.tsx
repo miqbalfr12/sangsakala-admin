@@ -43,9 +43,10 @@ export default function GbtAduan({
   const [data, setData] = useState<any>(null);
 
   // Local Form Controls
+  const [roundsConfig, setRoundsConfig] = useState<Record<string, { gelombang: number; startBantalan: number }>>({});
+  const [activeRoundTab, setActiveRoundTab] = useState<string>("all");
   const [gelombang, setGelombang] = useState<number>(1);
   const [startBantalan, setStartBantalan] = useState<number>(5);
-  const [activeRoundTab, setActiveRoundTab] = useState<string>("all");
 
   // Action states
   const [savingDraft, setSavingDraft] = useState(false);
@@ -53,13 +54,21 @@ export default function GbtAduan({
   const [locking, setLocking] = useState(false);
 
   // Fetch Preview
-  const loadPreview = async (catId = selectedCatId, g?: number, sb?: number) => {
+  const loadPreview = async (
+    catId = selectedCatId,
+    targetRound = activeRoundTab,
+    g?: number,
+    sb?: number,
+    cfg?: Record<string, { gelombang: number; startBantalan: number }>
+  ) => {
     if (!catId) return;
     setLoading(true);
     try {
       const queryParams = new URLSearchParams();
+      if (targetRound && targetRound !== "all") queryParams.set("targetRound", targetRound);
       if (g !== undefined) queryParams.set("gelombang", g.toString());
       if (sb !== undefined) queryParams.set("startBantalan", sb.toString());
+      if (cfg) queryParams.set("roundsConfig", JSON.stringify(cfg));
       const queryString = queryParams.toString() ? `?${queryParams.toString()}` : "";
 
       const res = await fetchApi(
@@ -67,7 +76,14 @@ export default function GbtAduan({
       );
       if (res.success) {
         setData(res);
-        if (res.category) {
+        const rCfg = res.roundsConfig || res.category?.aduanRoundsConfig || {};
+        setRoundsConfig(rCfg);
+
+        // Update form controls based on selected targetRound
+        if (targetRound && targetRound !== "all" && rCfg[targetRound]) {
+          setGelombang(rCfg[targetRound].gelombang);
+          setStartBantalan(rCfg[targetRound].startBantalan);
+        } else if (res.category) {
           setGelombang(res.category.gelombangAduan ?? 1);
           setStartBantalan(res.category.startBantalanAduan ?? 1);
         }
@@ -83,9 +99,63 @@ export default function GbtAduan({
 
   useEffect(() => {
     if (selectedCatId) {
-      loadPreview(selectedCatId);
+      loadPreview(selectedCatId, activeRoundTab);
     }
   }, [selectedCatId, refreshKey]);
+
+  // Round switcher handler
+  const handleSelectRoundTab = (tabId: string) => {
+    setActiveRoundTab(tabId);
+    let targetG = gelombang;
+    let targetSb = startBantalan;
+
+    if (tabId !== "all" && roundsConfig[tabId]) {
+      targetG = roundsConfig[tabId].gelombang;
+      targetSb = roundsConfig[tabId].startBantalan;
+    } else if (data?.category) {
+      targetG = data.category.gelombangAduan ?? 1;
+      targetSb = data.category.startBantalanAduan ?? 1;
+    }
+
+    setGelombang(targetG);
+    setStartBantalan(targetSb);
+    loadPreview(selectedCatId, tabId, targetG, targetSb, roundsConfig);
+  };
+
+  // Quick adjustment handlers
+  const handleGelombangChange = (val: number) => {
+    setGelombang(val);
+    const nextConfig = { ...roundsConfig };
+    if (activeRoundTab !== "all") {
+      nextConfig[activeRoundTab] = {
+        gelombang: val,
+        startBantalan: startBantalan,
+      };
+    } else {
+      for (const key of Object.keys(nextConfig)) {
+        nextConfig[key] = { ...nextConfig[key], gelombang: val };
+      }
+    }
+    setRoundsConfig(nextConfig);
+    loadPreview(selectedCatId, activeRoundTab, val, startBantalan, nextConfig);
+  };
+
+  const handleStartBantalanChange = (val: number) => {
+    setStartBantalan(val);
+    const nextConfig = { ...roundsConfig };
+    if (activeRoundTab !== "all") {
+      nextConfig[activeRoundTab] = {
+        gelombang: gelombang,
+        startBantalan: val,
+      };
+    } else {
+      for (const key of Object.keys(nextConfig)) {
+        nextConfig[key] = { ...nextConfig[key], startBantalan: val };
+      }
+    }
+    setRoundsConfig(nextConfig);
+    loadPreview(selectedCatId, activeRoundTab, gelombang, val, nextConfig);
+  };
 
   // Publish / Buka Gembok
   const handlePublish = async () => {
@@ -98,7 +168,7 @@ export default function GbtAduan({
       return;
     }
 
-    if (!window.confirm("Buka Gembok Aduan 16 Besar? Seluruh bagan 1v1 dan alokasi bantalan aduan akan resmi dirilis ke score-viewer.")) {
+    if (!window.confirm("Buka Gembok Aduan? Seluruh bagan 1v1 dan alokasi bantalan aduan akan resmi dirilis ke score-viewer.")) {
       return;
     }
 
@@ -108,14 +178,18 @@ export default function GbtAduan({
         method: "POST",
         body: JSON.stringify({
           categoryId: selectedCatId,
+          targetRound: activeRoundTab !== "all" ? activeRoundTab : undefined,
           gelombang,
           startBantalan,
+          roundsConfig,
         }),
       });
 
       if (res.success) {
         toast.success(res.message);
-        loadPreview(selectedCatId, gelombang, startBantalan);
+        const updatedCfg = res.roundsConfig || roundsConfig;
+        setRoundsConfig(updatedCfg);
+        loadPreview(selectedCatId, activeRoundTab, gelombang, startBantalan, updatedCfg);
         onDraftSaved?.();
       } else {
         toast.error(res.message || "Gagal membuka gembok aduan");
@@ -143,7 +217,7 @@ export default function GbtAduan({
 
       if (res.success) {
         toast.success(res.message);
-        loadPreview(selectedCatId, gelombang, startBantalan);
+        loadPreview(selectedCatId, activeRoundTab, gelombang, startBantalan, roundsConfig);
         onDraftSaved?.();
       } else {
         toast.error(res.message || "Gagal mengunci babak aduan");
@@ -165,14 +239,18 @@ export default function GbtAduan({
         method: "POST",
         body: JSON.stringify({
           categoryId: selectedCatId,
+          targetRound: activeRoundTab !== "all" ? activeRoundTab : undefined,
           gelombang,
           startBantalan,
+          roundsConfig,
         }),
       });
 
       if (res.success) {
         toast.success(res.message);
-        loadPreview(selectedCatId, gelombang, startBantalan);
+        const updatedCfg = res.roundsConfig || roundsConfig;
+        setRoundsConfig(updatedCfg);
+        loadPreview(selectedCatId, activeRoundTab, gelombang, startBantalan, updatedCfg);
         onDraftSaved?.();
       } else {
         toast.error(res.message || "Gagal menyimpan draft aduan");
@@ -418,7 +496,7 @@ export default function GbtAduan({
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-1">
               <div>
                 <label className="block text-xs font-medium text-slate-400 mb-1.5">
-                  Gelombang Lapangan Aduan
+                  Gelombang Lapangan {activeRound ? `(${activeRound.title})` : "(Semua Babak)"}
                 </label>
                 <input
                   type="number"
@@ -427,8 +505,7 @@ export default function GbtAduan({
                   value={gelombang}
                   onChange={(e) => {
                     const val = Number(e.target.value) || 1;
-                    setGelombang(val);
-                    loadPreview(selectedCatId, val, startBantalan);
+                    handleGelombangChange(val);
                   }}
                   className="w-full bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-xs font-medium text-white focus:outline-none focus:border-rose-500"
                 />
@@ -436,7 +513,7 @@ export default function GbtAduan({
 
               <div>
                 <label className="block text-xs font-medium text-slate-400 mb-1.5">
-                  Mulai Dari Bantalan
+                  Mulai Dari Bantalan {activeRound ? `(${activeRound.title})` : "(Semua Babak)"}
                 </label>
                 <div className="flex items-center gap-2">
                   <input
@@ -446,8 +523,7 @@ export default function GbtAduan({
                     value={startBantalan}
                     onChange={(e) => {
                       const val = Number(e.target.value) || 1;
-                      setStartBantalan(val);
-                      loadPreview(selectedCatId, gelombang, val);
+                      handleStartBantalanChange(val);
                     }}
                     className="w-full bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-xs font-medium text-white focus:outline-none focus:border-rose-500"
                   />
@@ -527,7 +603,7 @@ export default function GbtAduan({
 
             <button
               type="button"
-              onClick={() => setActiveRoundTab("all")}
+              onClick={() => handleSelectRoundTab("all")}
               className={`px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-all flex items-center gap-1.5 ${
                 activeRoundTab === "all"
                   ? "bg-rose-600 text-white shadow-md shadow-rose-600/30"
@@ -547,11 +623,15 @@ export default function GbtAduan({
               else if (r.id === "r4") icon = "🥉";
               else if (r.id === "final") icon = "🏆";
 
+              const rG = r.gelombang ?? roundsConfig[r.id]?.gelombang ?? gelombang;
+              const rStart = r.startBantalan ?? roundsConfig[r.id]?.startBantalan ?? startBantalan;
+              const rEnd = rStart + r.buttsCount - 1;
+
               return (
                 <button
                   key={r.id}
                   type="button"
-                  onClick={() => setActiveRoundTab(r.id)}
+                  onClick={() => handleSelectRoundTab(r.id)}
                   className={`px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-all flex items-center gap-1.5 ${
                     isActive
                       ? "bg-rose-600 text-white shadow-md shadow-rose-600/30"
@@ -560,7 +640,7 @@ export default function GbtAduan({
                 >
                   <span>{icon} {r.title}</span>
                   <span className="text-[10px] bg-black/30 px-1.5 py-0.5 rounded font-mono">
-                    {r.buttsCount} Bt &bull; Bt {startBantalan}-{startBantalan + r.buttsCount - 1}
+                    G{rG} &bull; {r.buttsCount} Bt ({rStart}-{rEnd})
                   </span>
                 </button>
               );
@@ -643,11 +723,11 @@ export default function GbtAduan({
                           {r.title}
                         </span>
                         <span className="text-[10px] bg-rose-500/20 text-rose-300 border border-rose-500/30 px-2 py-0.5 rounded font-mono">
-                          {r.matchesCount} Match &bull; {r.buttsCount} Bantalan (Bt {startBantalan}-{startBantalan + r.buttsCount - 1})
+                          {r.matchesCount} Match &bull; {r.buttsCount} Bantalan (Bt {r.startBantalan}-{r.endBantalan})
                         </span>
                       </div>
                       <span className="text-[11px] text-slate-400 font-mono">
-                        Gelombang {gelombang}
+                        Gelombang {r.gelombang}
                       </span>
                     </div>
                     <div className="divide-y divide-slate-800/50">
