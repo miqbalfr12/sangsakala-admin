@@ -29,6 +29,7 @@ import {
   KeyRound,
 } from "lucide-react";
 import { toast } from "sonner";
+import { sortCategoriesCanonical } from "@/lib/categoryOrder";
 
 interface StageCategory {
   id: string;
@@ -91,7 +92,7 @@ export default function SettingsPage() {
     try {
       const res = await fetchApi("/admin/stages");
       if (res.success && res.categories) {
-        setStages(res.categories);
+        setStages(sortCategoriesCanonical(res.categories));
       }
     } catch (err: any) {
       toast.error("Gagal memuat tahapan kategori");
