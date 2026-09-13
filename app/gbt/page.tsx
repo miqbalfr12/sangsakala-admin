@@ -12,8 +12,14 @@ import {
   UserCheck,
   ShieldAlert,
   Settings,
+  RotateCcw,
 } from "lucide-react";
 import { toast } from "sonner";
+import ShootoffModal from "./components/ShootoffModal";
+import GbtEliminasi from "./components/GbtEliminasi";
+import GbtAduan from "./components/GbtAduan";
+import { Swords } from "lucide-react";
+import { sortCategoriesCanonical } from "@/lib/categoryOrder";
 
 export default function GbtManagerPage() {
   const [categories, setCategories] = useState<any[]>([]);
@@ -22,6 +28,8 @@ export default function GbtManagerPage() {
   const [slots, setSlots] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [packing, setPacking] = useState(false);
+  const [stageTab, setStageTab] = useState<"KUALIFIKASI" | "ELIMINASI" | "ADUAN">("KUALIFIKASI");
+  const [shootoffModalOpen, setShootoffModalOpen] = useState(false);
 
   // 3-Stage Format Configuration Modal State
   const [configModalOpen, setConfigModalOpen] = useState(false);
@@ -105,7 +113,9 @@ export default function GbtManagerPage() {
       if (res.success) {
         toast.success(res.message);
         setConfigModalOpen(false);
+        loadCategories();
         loadGbtData();
+        setRefreshKey((prev) => prev + 1);
       } else {
         toast.error(res.message || "Gagal menyimpan konfigurasi");
       }
@@ -124,6 +134,30 @@ export default function GbtManagerPage() {
     target: "A",
   });
   const [savingOverride, setSavingOverride] = useState(false);
+  const [cancelingOverride, setCancelingOverride] = useState(false);
+  const [refreshKey, setRefreshKey] = useState(0);
+
+  const handleCancelOverride = async () => {
+    if (!overrideModal?.pCatId) return;
+    setCancelingOverride(true);
+    try {
+      const res = await fetchApi("/admin/gbt/override/cancel", {
+        method: "POST",
+        body: JSON.stringify({ pCatId: overrideModal.pCatId }),
+      });
+      if (res.success) {
+        toast.success(res.message);
+        setOverrideModal(null);
+        loadGbtData();
+      } else {
+        toast.error(res.message || "Gagal membatalkan override manual");
+      }
+    } catch {
+      toast.error("Terjadi kesalahan jaringan");
+    } finally {
+      setCancelingOverride(false);
+    }
+  };
 
   const loadCategories = async () => {
     try {
@@ -135,7 +169,9 @@ export default function GbtManagerPage() {
           c.slug === "official" ||
           c.name?.toLowerCase().includes("official");
 
-        const compCats = res.categories.filter((c: any) => !isOfficialCategory(c));
+        const compCats = sortCategoriesCanonical(
+          res.categories.filter((c: any) => !isOfficialCategory(c))
+        );
         setCategories(compCats);
         if ((!selectedCatId || !compCats.some((c: any) => c.id === selectedCatId)) && compCats.length > 0) {
           setSelectedCatId(compCats[0].id);
@@ -259,6 +295,7 @@ export default function GbtManagerPage() {
         </div>
 
         <div className="flex items-center gap-2">
+          {stageTab === "KUALIFIKASI" && (
           <button
             onClick={handleAutoPack}
             disabled={packing || loading}
@@ -267,6 +304,7 @@ export default function GbtManagerPage() {
             <Wand2 className={`w-3.5 h-3.5 ${packing ? "animate-spin" : ""}`} />
             <span>{packing ? "Menyusun..." : "Auto-Pack Padat 1-Klik"}</span>
           </button>
+          )}
 
           <button
             onClick={loadGbtData}
@@ -279,7 +317,64 @@ export default function GbtManagerPage() {
         </div>
       </div>
 
-      {/* Category Tabs */}
+{/* Top Stage Switcher (Kualifikasi vs Eliminasi vs Aduan) */}
+      <div className="flex flex-wrap items-center justify-between gap-3 bg-slate-900/90 p-2.5 rounded-2xl border border-slate-800 shadow-sm">
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setStageTab("KUALIFIKASI")}
+            className={`flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-bold transition-all ${
+              stageTab === "KUALIFIKASI"
+                ? "bg-red-600 text-white shadow-lg shadow-red-600/30"
+                : "text-slate-400 hover:text-white hover:bg-slate-800/60"
+            }`}
+          >
+            <Target className="w-4 h-4" />
+            <span>1. G-BT Kualifikasi</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setStageTab("ELIMINASI")}
+            className={`flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-bold transition-all ${
+              stageTab === "ELIMINASI"
+                ? "bg-amber-600 text-white shadow-lg shadow-amber-600/30"
+                : "text-slate-400 hover:text-white hover:bg-slate-800/60"
+            }`}
+          >
+            <Layers className="w-4 h-4" />
+            <span>2. G-BT Eliminasi (32 Besar)</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setStageTab("ADUAN")}
+            className={`flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-bold transition-all ${
+              stageTab === "ADUAN"
+                ? "bg-rose-600 text-white shadow-lg shadow-rose-600/30"
+                : "text-slate-400 hover:text-white hover:bg-slate-800/60"
+            }`}
+          >
+            <Swords className="w-4 h-4" />
+            <span>3. G-BT Aduan (Bagan 1v1)</span>
+          </button>
+        </div>
+
+        {/* Global Shoot-off Button */}
+        <button
+          type="button"
+          onClick={() => setShootoffModalOpen(true)}
+          className="flex items-center gap-2 px-4 py-2 bg-gradient-to-r from-amber-500 to-orange-600 hover:from-amber-400 hover:to-orange-500 text-white rounded-xl text-xs font-bold shadow-md shadow-orange-500/20 transition-all"
+        >
+          <Target className="w-4 h-4" />
+          <span>🎯 Input Shoot-Off</span>
+        </button>
+      </div>
+
+      {/* Stage Tab Content */}
+      {stageTab === "KUALIFIKASI" && (
+        <>
+          {/* Category Tabs */}
       <div className="flex gap-2 overflow-x-auto pb-2 scrollbar-thin">
         {categories.map((c) => (
           <button
@@ -428,6 +523,49 @@ export default function GbtManagerPage() {
           })}
         </div>
       )}
+        </>
+      )}
+
+      {/* Tab 2: Eliminasi */}
+      {stageTab === "ELIMINASI" && (
+        <GbtEliminasi
+          categories={categories}
+          selectedCatId={selectedCatId}
+          onSelectCategory={setSelectedCatId}
+          onOpenShootoff={() => setShootoffModalOpen(true)}
+          onDraftSaved={() => {
+            loadCategories();
+            setRefreshKey((prev) => prev + 1);
+          }}
+          refreshKey={refreshKey}
+        />
+      )}
+
+      {/* Tab 3: Aduan */}
+      {stageTab === "ADUAN" && (
+        <GbtAduan
+          categories={categories}
+          selectedCatId={selectedCatId}
+          onSelectCategory={setSelectedCatId}
+          onOpenShootoff={() => setShootoffModalOpen(true)}
+          onDraftSaved={() => {
+            loadCategories();
+            setRefreshKey((prev) => prev + 1);
+          }}
+          refreshKey={refreshKey}
+        />
+      )}
+
+      {/* Global Shoot-off Modal */}
+      <ShootoffModal
+        isOpen={shootoffModalOpen}
+        onClose={() => setShootoffModalOpen(false)}
+        categoryId={selectedCatId}
+        categoryName={categories.find((c) => c.id === selectedCatId)?.name || "Kategori"}
+        onSaved={() => {
+          loadGbtData();
+        }}
+      />
 
       {/* Manual Override Modal */}
       {overrideModal && (
@@ -489,21 +627,36 @@ export default function GbtManagerPage() {
                 </select>
               </div>
 
-              <div className="pt-4 flex items-center justify-end gap-3 border-t border-slate-800">
-                <button
-                  type="button"
-                  onClick={() => setOverrideModal(null)}
-                  className="px-4 py-2 rounded-lg text-xs font-semibold text-slate-400 hover:text-white bg-slate-800 hover:bg-slate-700 transition-colors"
-                >
-                  Batal
-                </button>
-                <button
-                  type="submit"
-                  disabled={savingOverride}
-                  className="px-5 py-2 rounded-lg text-xs font-semibold text-white bg-red-600 hover:bg-red-500 shadow-md shadow-red-600/30 transition-all disabled:opacity-50"
-                >
-                  {savingOverride ? "Menyimpan..." : "Terapkan Posisi Baru"}
-                </button>
+              <div className="pt-4 flex items-center justify-between gap-3 border-t border-slate-800">
+                {overrideModal.isManual ? (
+                  <button
+                    type="button"
+                    onClick={handleCancelOverride}
+                    disabled={cancelingOverride}
+                    className="px-3.5 py-2 rounded-lg text-xs font-semibold text-amber-300 hover:text-white bg-amber-600/20 hover:bg-amber-600 border border-amber-500/30 transition-all flex items-center gap-1.5 disabled:opacity-50"
+                  >
+                    <RotateCcw className={`w-3.5 h-3.5 ${cancelingOverride ? "animate-spin" : ""}`} />
+                    <span>{cancelingOverride ? "Mereset..." : "Batal Manual Override"}</span>
+                  </button>
+                ) : (
+                  <div></div>
+                )}
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setOverrideModal(null)}
+                    className="px-4 py-2 rounded-lg text-xs font-semibold text-slate-400 hover:text-white bg-slate-800 hover:bg-slate-700 transition-colors"
+                  >
+                    Batal
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={savingOverride}
+                    className="px-5 py-2 rounded-lg text-xs font-semibold text-white bg-red-600 hover:bg-red-500 shadow-md shadow-red-600/30 transition-all disabled:opacity-50"
+                  >
+                    {savingOverride ? "Menyimpan..." : "Terapkan Posisi Baru"}
+                  </button>
+                </div>
               </div>
             </form>
           </div>

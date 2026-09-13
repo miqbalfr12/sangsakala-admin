@@ -1,0 +1,671 @@
+"use client";
+
+import React, { useEffect, useState } from "react";
+import { fetchApi } from "@/lib/api";
+import {
+  Lock,
+  Unlock,
+  AlertTriangle,
+  ShieldAlert,
+  ShieldCheck,
+  RefreshCw,
+  Sparkles,
+  Swords,
+  Target,
+  Users,
+  Save,
+  Layers,
+  Trophy,
+  Medal,
+} from "lucide-react";
+import { toast } from "sonner";
+import FieldMinimap50 from "./FieldMinimap50";
+import { sortCategoriesCanonical } from "@/lib/categoryOrder";
+
+interface GbtAduanProps {
+  categories: any[];
+  selectedCatId: string;
+  onSelectCategory: (id: string) => void;
+  onOpenShootoff?: () => void;
+  onDraftSaved?: () => void;
+  refreshKey?: number;
+}
+
+export default function GbtAduan({
+  categories,
+  selectedCatId,
+  onSelectCategory,
+  onOpenShootoff,
+  onDraftSaved,
+  refreshKey = 0,
+}: GbtAduanProps) {
+  const [loading, setLoading] = useState(false);
+  const [data, setData] = useState<any>(null);
+
+  // Local Form Controls
+  const [gelombang, setGelombang] = useState<number>(1);
+  const [startBantalan, setStartBantalan] = useState<number>(5);
+  const [activeRoundTab, setActiveRoundTab] = useState<string>("all");
+
+  // Action states
+  const [savingDraft, setSavingDraft] = useState(false);
+  const [publishing, setPublishing] = useState(false);
+  const [locking, setLocking] = useState(false);
+
+  // Fetch Preview
+  const loadPreview = async (catId = selectedCatId, g?: number, sb?: number) => {
+    if (!catId) return;
+    setLoading(true);
+    try {
+      const queryParams = new URLSearchParams();
+      if (g !== undefined) queryParams.set("gelombang", g.toString());
+      if (sb !== undefined) queryParams.set("startBantalan", sb.toString());
+      const queryString = queryParams.toString() ? `?${queryParams.toString()}` : "";
+
+      const res = await fetchApi(
+        `/admin/gbt/aduan/preview/${catId}${queryString}`
+      );
+      if (res.success) {
+        setData(res);
+        if (res.category) {
+          setGelombang(res.category.gelombangAduan ?? 1);
+          setStartBantalan(res.category.startBantalanAduan ?? 1);
+        }
+      } else {
+        toast.error(res.message || "Gagal memuat preview G-BT Aduan");
+      }
+    } catch {
+      toast.error("Terjadi kesalahan memuat preview Aduan");
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    if (selectedCatId) {
+      loadPreview(selectedCatId);
+    }
+  }, [selectedCatId, refreshKey]);
+
+  // Publish / Buka Gembok
+  const handlePublish = async () => {
+    if (!selectedCatId) return;
+
+    if (data?.collisions?.hasAthleteCollision) {
+      toast.error(
+        "🚨 DIBLOKIR: Bentrok Atlet Ganda terdeteksi! Gembok tidak dapat dibuka."
+      );
+      return;
+    }
+
+    if (!window.confirm("Buka Gembok Aduan 16 Besar? Seluruh bagan 1v1 dan alokasi bantalan aduan akan resmi dirilis ke score-viewer.")) {
+      return;
+    }
+
+    setPublishing(true);
+    try {
+      const res = await fetchApi("/admin/gbt/aduan/publish", {
+        method: "POST",
+        body: JSON.stringify({
+          categoryId: selectedCatId,
+          gelombang,
+          startBantalan,
+        }),
+      });
+
+      if (res.success) {
+        toast.success(res.message);
+        loadPreview(selectedCatId, gelombang, startBantalan);
+        onDraftSaved?.();
+      } else {
+        toast.error(res.message || "Gagal membuka gembok aduan");
+      }
+    } catch {
+      toast.error("Terjadi kesalahan jaringan");
+    } finally {
+      setPublishing(false);
+    }
+  };
+
+  // Lock / Kunci Kembali (Draft)
+  const handleLock = async () => {
+    if (!selectedCatId) return;
+    if (!window.confirm("Kunci kembali Babak Aduan? Status kembali menjadi DRAFT dan disembunyikan dari penampil publik.")) {
+      return;
+    }
+
+    setLocking(true);
+    try {
+      const res = await fetchApi("/admin/gbt/aduan/lock", {
+        method: "POST",
+        body: JSON.stringify({ categoryId: selectedCatId }),
+      });
+
+      if (res.success) {
+        toast.success(res.message);
+        loadPreview(selectedCatId, gelombang, startBantalan);
+        onDraftSaved?.();
+      } else {
+        toast.error(res.message || "Gagal mengunci babak aduan");
+      }
+    } catch {
+      toast.error("Terjadi kesalahan");
+    } finally {
+      setLocking(false);
+    }
+  };
+
+  // Save Draft (Simpan Konfigurasi Aduan Tanpa Merilis)
+  const handleSaveDraft = async () => {
+    if (!selectedCatId) return;
+
+    setSavingDraft(true);
+    try {
+      const res = await fetchApi("/admin/gbt/aduan/draft", {
+        method: "POST",
+        body: JSON.stringify({
+          categoryId: selectedCatId,
+          gelombang,
+          startBantalan,
+        }),
+      });
+
+      if (res.success) {
+        toast.success(res.message);
+        loadPreview(selectedCatId, gelombang, startBantalan);
+        onDraftSaved?.();
+      } else {
+        toast.error(res.message || "Gagal menyimpan draft aduan");
+      }
+    } catch {
+      toast.error("Terjadi kesalahan jaringan");
+    } finally {
+      setSavingDraft(false);
+    }
+  };
+
+  const activeCategory = categories.find((c) => c.id === selectedCatId);
+  const isU9 = activeCategory?.slug?.toLowerCase()?.includes("u9") || activeCategory?.name?.toLowerCase()?.includes("u9");
+  const isLocked = data?.category?.isAduanLocked !== false;
+  const collisions = data?.collisions || {};
+  const matches = data?.matches || [];
+  const rounds = data?.rounds || [];
+
+  const activeRound = rounds.find((r: any) => r.id === activeRoundTab);
+  const currentRoundButtsCount = activeRound
+    ? activeRound.buttsCount
+    : (data?.activeButts || Math.ceil((data?.category?.quotaAduan || 16) / 2));
+  const maxButtsCapacity = data?.activeButts || 8;
+
+  // Render individual match card
+  const renderMatchCard = (m: any) => {
+    const hasPartA = Boolean(m.participantA);
+    const hasPartB = Boolean(m.participantB);
+
+    let roundBadgeColor = "bg-slate-800 text-slate-300 border-slate-700";
+    if (m.roundKey === "final") roundBadgeColor = "bg-amber-500/20 text-amber-300 border-amber-500/40";
+    else if (m.roundKey === "j3") roundBadgeColor = "bg-orange-500/20 text-orange-300 border-orange-500/40";
+    else if (m.roundKey === "r4") roundBadgeColor = "bg-purple-500/20 text-purple-300 border-purple-500/40";
+    else if (m.roundKey === "r8") roundBadgeColor = "bg-sky-500/20 text-sky-300 border-sky-500/40";
+
+    return (
+      <div
+        key={m.matchNumber}
+        className="p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4 hover:bg-slate-850/40 transition-colors"
+      >
+        {/* Left: Match & Butt Badge */}
+        <div className="flex items-center gap-3">
+          <div className="w-10 h-10 rounded-xl bg-slate-800 flex items-center justify-center font-mono font-bold text-xs text-white border border-slate-700 shadow-inner">
+            M{m.matchNumber}
+          </div>
+          <div>
+            <div className="font-bold text-white text-xs flex items-center gap-2">
+              <span className="text-emerald-400 font-mono">Bantalan {m.bantalan}</span>
+              <span className={`text-[10px] px-2 py-0.5 rounded font-mono border ${roundBadgeColor}`}>
+                {m.round}
+              </span>
+            </div>
+            <div className="text-[11px] text-slate-400 font-mono">
+              Gelombang {m.gelombang} &bull; Target A vs Target B
+            </div>
+          </div>
+        </div>
+
+        {/* Middle: Competitors VS */}
+        <div className="flex-1 max-w-2xl grid grid-cols-1 md:grid-cols-2 gap-3">
+          {/* Target Face A */}
+          <div className={`bg-slate-950/70 border rounded-xl p-3 flex items-center justify-between gap-2 transition-all ${
+            m.winnerId && m.winnerId === m.participantA?.id
+              ? "border-emerald-500/60 bg-emerald-950/20 ring-1 ring-emerald-500/40"
+              : "border-slate-800/80"
+          }`}>
+            <div className="min-w-0">
+              <div className="flex items-center gap-1.5 mb-1">
+                <span className="text-[10px] font-mono font-bold bg-sky-500/20 text-sky-400 px-1.5 py-0.5 rounded border border-sky-500/30">
+                  Target A &bull; {m.feederA || (m.seedA ? `Seed #${m.seedA}` : "A")}
+                </span>
+                {m.winnerId && m.winnerId === m.participantA?.id && (
+                  <span className="text-[9px] font-bold bg-emerald-500 text-slate-950 px-1.5 py-0.2 rounded font-mono uppercase">
+                    Pemenang
+                  </span>
+                )}
+              </div>
+              <div className="font-semibold text-xs text-white truncate">
+                {hasPartA ? m.participantA.name : (m.feederA || "TBD (Menunggu Babak Sebelumnya)")}
+              </div>
+              <div className="text-[11px] text-slate-400 truncate">
+                {hasPartA ? m.participantA.kontingen : "-"}
+              </div>
+            </div>
+            {m.scoreA !== null && m.scoreA !== undefined && (
+              <div className="text-sm font-bold font-mono text-white px-2 py-1 bg-slate-900 rounded border border-slate-800">
+                {m.scoreA}
+              </div>
+            )}
+          </div>
+
+          {/* Target Face B */}
+          <div className={`bg-slate-950/70 border rounded-xl p-3 flex items-center justify-between gap-2 transition-all ${
+            m.winnerId && m.winnerId === m.participantB?.id
+              ? "border-emerald-500/60 bg-emerald-950/20 ring-1 ring-emerald-500/40"
+              : "border-slate-800/80"
+          }`}>
+            <div className="min-w-0">
+              <div className="flex items-center gap-1.5 mb-1">
+                <span className="text-[10px] font-mono font-bold bg-emerald-500/20 text-emerald-400 px-1.5 py-0.5 rounded border border-emerald-500/30">
+                  Target B &bull; {m.feederB || (m.seedB ? `Seed #${m.seedB}` : "B")}
+                </span>
+                {m.winnerId && m.winnerId === m.participantB?.id && (
+                  <span className="text-[9px] font-bold bg-emerald-500 text-slate-950 px-1.5 py-0.2 rounded font-mono uppercase">
+                    Pemenang
+                  </span>
+                )}
+              </div>
+              <div className="font-semibold text-xs text-white truncate">
+                {hasPartB ? m.participantB.name : (m.feederB || "TBD (Menunggu Babak Sebelumnya)")}
+              </div>
+              <div className="text-[11px] text-slate-400 truncate">
+                {hasPartB ? m.participantB.kontingen : "-"}
+              </div>
+            </div>
+            {m.scoreB !== null && m.scoreB !== undefined && (
+              <div className="text-sm font-bold font-mono text-white px-2 py-1 bg-slate-900 rounded border border-slate-800">
+                {m.scoreB}
+              </div>
+            )}
+          </div>
+        </div>
+      </div>
+    );
+  };
+
+  return (
+    <div className="space-y-6">
+      {/* Category Pills */}
+      <div className="flex gap-2 overflow-x-auto pb-2 scrollbar-thin">
+        {sortCategoriesCanonical(categories).map((c) => {
+          const isCatU9 = c.slug?.toLowerCase()?.includes("u9") || c.name?.toLowerCase()?.includes("u9");
+          return (
+            <button
+              key={c.id}
+              onClick={() => onSelectCategory(c.id)}
+              className={`px-4 py-2 rounded-lg text-xs font-semibold whitespace-nowrap transition-all flex items-center gap-2 ${
+                selectedCatId === c.id
+                  ? "bg-rose-600 text-white shadow-md shadow-rose-600/30"
+                  : "bg-slate-900 hover:bg-slate-800 text-slate-400 border border-slate-800"
+              }`}
+            >
+              <Swords className="w-3.5 h-3.5" />
+              <span>{c.name}</span>
+              {isCatU9 && (
+                <span className="text-[10px] bg-slate-800 text-rose-400 px-1.5 py-0.5 rounded font-mono">
+                  Tanpa Aduan
+                </span>
+              )}
+            </button>
+          );
+        })}
+      </div>
+
+      {/* U9 Special Notice */}
+      {isU9 ? (
+        <div className="bg-rose-950/20 border border-rose-800/50 rounded-2xl p-6 text-center space-y-3">
+          <div className="w-12 h-12 rounded-full bg-rose-500/20 text-rose-400 flex items-center justify-center mx-auto">
+            <Sparkles className="w-6 h-6" />
+          </div>
+          <h3 className="text-lg font-bold text-rose-200">
+            Kategori U9 (Tidak Ada Babak Aduan)
+          </h3>
+          <p className="text-sm text-slate-300 max-w-xl mx-auto">
+            Sesuai regulasi penyelenggara, kategori <strong>{activeCategory?.name}</strong> langsung menentukan juara pada Babak Kualifikasi. Tidak ada eliminasi maupun bagan aduan gugur.
+          </p>
+        </div>
+      ) : (
+        <>
+          {/* Top Control Bar & Stage Lock Status */}
+          <div className="bg-slate-900 border border-slate-800 rounded-2xl p-5 space-y-4">
+            <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 border-b border-slate-800/80 pb-4">
+              <div className="space-y-1">
+                <div className="flex items-center gap-2">
+                  <span className="text-xs font-bold uppercase tracking-wider text-slate-400">
+                    Status Babak Aduan (Format 16 Besar):
+                  </span>
+                  {isLocked ? (
+                    <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-amber-500/10 text-amber-400 border border-amber-500/30">
+                      <Lock className="w-3.5 h-3.5" />
+                      DRAFT / TERKUNCI (Disembunyikan dari Publik)
+                    </span>
+                  ) : (
+                    <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-emerald-500/10 text-emerald-400 border border-emerald-500/30">
+                      <Unlock className="w-3.5 h-3.5" />
+                      TERBUKA / RESMI DIRILIS (Bagan Live Aktif di Score-Viewer)
+                    </span>
+                  )}
+                </div>
+                <p className="text-xs text-slate-400">
+                  Head-to-head 1v1 match per bantalan (Target A vs Target B) mulai dari Babak 1/8 (16 Besar) s.d. Final & Perebutan Juara 3.
+                </p>
+              </div>
+
+              {/* Action Buttons */}
+              <div className="flex flex-wrap items-center gap-2.5">
+                <button
+                  type="button"
+                  onClick={() => loadPreview()}
+                  disabled={loading}
+                  className="flex items-center gap-1.5 px-3 py-2 bg-slate-800 hover:bg-slate-700 text-slate-300 rounded-lg text-xs font-semibold border border-slate-700 transition-all disabled:opacity-50"
+                >
+                  <RefreshCw className={`w-3.5 h-3.5 ${loading ? "animate-spin" : ""}`} />
+                  <span>Preview</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={handleSaveDraft}
+                  disabled={savingDraft}
+                  className="flex items-center gap-1.5 px-3.5 py-2 bg-blue-600/20 hover:bg-blue-600 border border-blue-500/40 text-blue-300 hover:text-white rounded-lg text-xs font-semibold transition-all shadow-sm disabled:opacity-50"
+                  title="Simpan pengaturan gelombang dan bantalan aduan 16 besar sebagai Draft (belum dirilis ke publik)"
+                >
+                  <Save className={`w-3.5 h-3.5 ${savingDraft ? "animate-spin" : ""}`} />
+                  <span>{savingDraft ? "Menyimpan..." : "Simpan Draft"}</span>
+                </button>
+
+                {isLocked ? (
+                  <button
+                    type="button"
+                    onClick={handlePublish}
+                    disabled={publishing || collisions.hasAthleteCollision || matches.length === 0}
+                    className="flex items-center gap-1.5 px-4 py-2 bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white rounded-lg text-xs font-semibold shadow-md shadow-emerald-600/20 transition-all disabled:opacity-50 disabled:cursor-not-allowed"
+                  >
+                    <Unlock className={`w-3.5 h-3.5 ${publishing ? "animate-spin" : ""}`} />
+                    <span>{publishing ? "Membuka..." : "Buka Gembok & Rilis Resmi"}</span>
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={handleLock}
+                    disabled={locking}
+                    className="flex items-center gap-1.5 px-4 py-2 bg-amber-600/20 hover:bg-amber-600 border border-amber-500/40 text-amber-300 hover:text-white rounded-lg text-xs font-semibold transition-all disabled:opacity-50"
+                  >
+                    <Lock className={`w-3.5 h-3.5 ${locking ? "animate-spin" : ""}`} />
+                    <span>{locking ? "Mengunci..." : "Kunci Kembali (Draft)"}</span>
+                  </button>
+                )}
+              </div>
+            </div>
+
+            {/* Quick Adjustment Controls */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-1">
+              <div>
+                <label className="block text-xs font-medium text-slate-400 mb-1.5">
+                  Gelombang Lapangan Aduan
+                </label>
+                <input
+                  type="number"
+                  min="1"
+                  max="10"
+                  value={gelombang}
+                  onChange={(e) => {
+                    const val = Number(e.target.value) || 1;
+                    setGelombang(val);
+                    loadPreview(selectedCatId, val, startBantalan);
+                  }}
+                  className="w-full bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-xs font-medium text-white focus:outline-none focus:border-rose-500"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-medium text-slate-400 mb-1.5">
+                  Mulai Dari Bantalan
+                </label>
+                <div className="flex items-center gap-2">
+                  <input
+                    type="number"
+                    min="1"
+                    max="50"
+                    value={startBantalan}
+                    onChange={(e) => {
+                      const val = Number(e.target.value) || 1;
+                      setStartBantalan(val);
+                      loadPreview(selectedCatId, gelombang, val);
+                    }}
+                    className="w-full bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-xs font-medium text-white focus:outline-none focus:border-rose-500"
+                  />
+                  <span className="text-[11px] text-slate-400 whitespace-nowrap font-mono">
+                    s.d. Bantalan {startBantalan + Math.max(0, currentRoundButtsCount - 1)} (
+                    {activeRound
+                      ? `${currentRoundButtsCount} Bantalan untuk ${activeRound.title}`
+                      : `Kapasitas Maksimal ${maxButtsCapacity} Bantalan di 16 Besar`}
+                    )
+                  </span>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          {/* Smart Anti-Collision Engine Alert Banner */}
+          {collisions.hasAthleteCollision && (
+            <div className="bg-red-950/40 border border-red-800/80 rounded-xl p-4 space-y-2">
+              <div className="flex items-center gap-2 text-red-400 font-bold text-sm">
+                <ShieldAlert className="w-5 h-5 text-red-400 flex-shrink-0" />
+                <span>🚨 BLOKIR KESELAMATAN: TERDETEKSI BENTROK ATLET GANDA!</span>
+              </div>
+              <p className="text-xs text-red-200/90 leading-relaxed">
+                Terdapat atlet yang bertanding di babak aduan ini yang juga terjadwal di kategori lain pada <strong>Gelombang {gelombang}</strong>. Seorang atlet tidak mungkin menembak di dua bantalan serentak! Sistem menonaktifkan tombol <em>Buka Gembok</em> hingga bentrok ini dipisahkan ke gelombang berbeda.
+              </p>
+              <div className="mt-2 bg-slate-950/80 border border-red-900/50 rounded-lg p-3 space-y-1.5">
+                <div className="text-[11px] font-bold text-red-300 uppercase tracking-wider">
+                  Daftar Atlet Bentrok:
+                </div>
+                {collisions.athleteCollisions?.map((ac: any, idx: number) => (
+                  <div key={idx} className="text-xs text-slate-300 flex items-center justify-between border-b border-slate-800/50 pb-1">
+                    <span className="font-semibold text-white">&bull; {ac.athleteName || ac.name || "Nama Atlet"}</span>
+                    <span className="text-red-400 font-mono text-[11px]">
+                      {ac.reason || ac.message || `Bentrok dengan kategori ${ac.otherCategoryName || ac.categoryB || "Lain"}`}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {collisions.hasButtCollision && (
+            <div className="bg-amber-950/30 border border-amber-800/60 rounded-xl p-4 space-y-1">
+              <div className="flex items-center gap-2 text-amber-400 font-bold text-xs">
+                <AlertTriangle className="w-4 h-4 text-amber-400 flex-shrink-0" />
+                <span>PERINGATAN TUMPANG TINDIH BANTALAN FISIK</span>
+              </div>
+              <p className="text-xs text-amber-200/90">
+                Alokasi bantalan untuk kategori ini menumpuk dengan kategori lain pada Gelombang {gelombang}. Silakan geser angka <em>Mulai Dari Bantalan</em> untuk menghindari bentrok fisik.
+              </p>
+              {collisions.buttCollisions?.map((bc: any, idx: number) => (
+                <div key={idx} className="text-[11px] text-amber-300 font-mono">
+                  &bull; {bc.overlapRange ? `Rentang bentrok: Bantalan ${bc.overlapRange}${bc.categoryB ? ` (dengan kategori "${bc.categoryB}")` : ""}` : bc.message || bc.reason}
+                </div>
+              ))}
+            </div>
+          )}
+
+          {!collisions.hasAthleteCollision && !collisions.hasButtCollision && matches.length > 0 && (
+            <div className="bg-emerald-950/20 border border-emerald-800/40 rounded-xl p-3 flex items-center justify-between gap-3 text-xs">
+              <div className="flex items-center gap-2 text-emerald-400">
+                <ShieldCheck className="w-4 h-4 text-emerald-400 flex-shrink-0" />
+                <span><strong>Formasi Aman:</strong> Bebas bentrok atlet ganda dan tumpang tindih bantalan fisik di Gelombang {gelombang}.</span>
+              </div>
+              <span className="text-[11px] text-emerald-500 font-mono">
+                {matches.length} Match &bull; Kapasitas {maxButtsCapacity} Bantalan
+              </span>
+            </div>
+          )}
+
+          {/* Round Switcher Selector Pills */}
+          <div className="bg-slate-900 border border-slate-800 rounded-2xl p-3 flex flex-wrap items-center gap-2 shadow-sm">
+            <div className="flex items-center gap-1.5 px-2 text-xs font-bold text-slate-400 uppercase tracking-wider">
+              <Layers className="w-3.5 h-3.5 text-rose-400" />
+              <span>Layout Babak:</span>
+            </div>
+
+            <button
+              type="button"
+              onClick={() => setActiveRoundTab("all")}
+              className={`px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-all flex items-center gap-1.5 ${
+                activeRoundTab === "all"
+                  ? "bg-rose-600 text-white shadow-md shadow-rose-600/30"
+                  : "bg-slate-950 text-slate-400 hover:text-white border border-slate-800"
+              }`}
+            >
+              <span>📋 Semua Babak</span>
+              <span className="text-[10px] bg-black/30 px-1.5 py-0.5 rounded font-mono">
+                {matches.length} Match
+              </span>
+            </button>
+
+            {rounds.map((r: any) => {
+              const isActive = activeRoundTab === r.id;
+              let icon = "🏹";
+              if (r.id === "r8") icon = "⚔️";
+              else if (r.id === "r4") icon = "🥉";
+              else if (r.id === "final") icon = "🏆";
+
+              return (
+                <button
+                  key={r.id}
+                  type="button"
+                  onClick={() => setActiveRoundTab(r.id)}
+                  className={`px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-all flex items-center gap-1.5 ${
+                    isActive
+                      ? "bg-rose-600 text-white shadow-md shadow-rose-600/30"
+                      : "bg-slate-950 text-slate-400 hover:text-white border border-slate-800"
+                  }`}
+                >
+                  <span>{icon} {r.title}</span>
+                  <span className="text-[10px] bg-black/30 px-1.5 py-0.5 rounded font-mono">
+                    {r.buttsCount} Bt &bull; Bt {startBantalan}-{startBantalan + r.buttsCount - 1}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+
+          {/* Minimap Denah Lapangan 42 Bantalan */}
+          <FieldMinimap50
+            gelombang={gelombang}
+            startBantalan={startBantalan}
+            activeButtsCount={currentRoundButtsCount}
+            categoryName={
+              activeRound
+                ? `${activeCategory?.name || "Aduan"} (${activeRound.shortTitle})`
+                : `${activeCategory?.name || "Aduan"} (Aduan 16 Besar)`
+            }
+            categorySlug={activeCategory?.slug || ""}
+            totalButts={data?.category?.maxBantalanAduan || 42}
+            buttCollisions={collisions.buttCollisions || []}
+            allWaveCategories={
+              data?.waveCategories && data.waveCategories.length > 0
+                ? data.waveCategories
+                : categories
+                    .filter(
+                      (c: any) =>
+                        c.id !== selectedCatId &&
+                        ((c.gelombangAduan || 1) === gelombang || (c.gelombangEliminasi || 1) === gelombang)
+                    )
+                    .map((c: any) => {
+                      const isAduan = (c.gelombangAduan || 1) === gelombang;
+                      const start = isAduan ? (c.startBantalanAduan || 1) : (c.startBantalanEliminasi || 1);
+                      const count = isAduan
+                        ? Math.ceil((c.quotaAduan || 16) / 2)
+                        : Math.ceil((c.kuotaEliminasi || 32) / 2);
+                      return {
+                        name: `${c.name} (${isAduan ? "Aduan" : "Eliminasi"})`,
+                        slug: c.slug,
+                        startBantalan: start,
+                        endBantalan: start + count - 1,
+                        color: isAduan
+                          ? "bg-purple-600 text-white border-purple-700"
+                          : c.slug?.includes("pi") || c.name?.toLowerCase().includes("putri")
+                          ? "bg-pink-600 text-white border-pink-700"
+                          : "bg-sky-600 text-white border-sky-700",
+                      };
+                    })
+            }
+          />
+
+          {/* Matches List (Bagan Seeding 1v1) */}
+          <div className="bg-slate-900 border border-slate-800 rounded-2xl overflow-hidden shadow-sm">
+            <div className="px-5 py-4 border-b border-slate-800 flex items-center justify-between bg-slate-950/40">
+              <div className="flex items-center gap-2.5">
+                <Swords className="w-4 h-4 text-rose-400" />
+                <h3 className="text-sm font-bold text-white">
+                  {activeRound ? activeRound.title : "Bagan Aduan 16 Besar (Seluruh Babak)"}
+                </h3>
+              </div>
+              <span className="text-xs text-slate-400 font-mono">
+                {activeRound ? `${activeRound.matchesCount} Match • ${activeRound.buttsCount} Bantalan` : `${matches.length} Match • Kapasitas ${maxButtsCapacity} Bantalan`}
+              </span>
+            </div>
+
+            {loading ? (
+              <div className="p-12 text-center text-slate-500 text-xs">
+                Memuat bagan aduan...
+              </div>
+            ) : matches.length === 0 ? (
+              <div className="p-12 text-center text-slate-500 text-xs">
+                Belum ada data bagan aduan.
+              </div>
+            ) : activeRoundTab === "all" ? (
+              // Display grouped by rounds
+              <div className="divide-y divide-slate-800/80">
+                {rounds.map((r: any) => (
+                  <div key={r.id} className="p-0">
+                    <div className="px-5 py-3 bg-slate-950/70 border-b border-slate-800/80 flex items-center justify-between">
+                      <div className="flex items-center gap-2">
+                        <span className="font-bold text-xs text-white">
+                          {r.title}
+                        </span>
+                        <span className="text-[10px] bg-rose-500/20 text-rose-300 border border-rose-500/30 px-2 py-0.5 rounded font-mono">
+                          {r.matchesCount} Match &bull; {r.buttsCount} Bantalan (Bt {startBantalan}-{startBantalan + r.buttsCount - 1})
+                        </span>
+                      </div>
+                      <span className="text-[11px] text-slate-400 font-mono">
+                        Gelombang {gelombang}
+                      </span>
+                    </div>
+                    <div className="divide-y divide-slate-800/50">
+                      {r.matches.map((m: any) => renderMatchCard(m))}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            ) : (
+              // Display filtered round
+              <div className="divide-y divide-slate-800/70">
+                {activeRound?.matches?.map((m: any) => renderMatchCard(m))}
+              </div>
+            )}
+          </div>
+        </>
+      )}
+    </div>
+  );
+}
+

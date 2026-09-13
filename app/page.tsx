@@ -15,6 +15,7 @@ import {
 } from "lucide-react";
 import Link from "next/link";
 import { toast } from "sonner";
+import { sortCategoriesCanonical } from "@/lib/categoryOrder";
 
 export default function DashboardPage() {
   const [stats, setStats] = useState<any>(null);
@@ -27,7 +28,7 @@ export default function DashboardPage() {
       const res = await fetchApi("/admin/stats");
       if (res.success) {
         setStats(res.stats);
-        setCategories(res.categories || []);
+        setCategories(sortCategoriesCanonical(res.categories || []));
       }
     } catch (err: any) {
       toast.error("Gagal memuat data statistik");

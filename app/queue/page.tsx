@@ -14,6 +14,7 @@ import {
   Radio,
 } from "lucide-react";
 import { toast } from "sonner";
+import { sortCategoriesCanonical } from "@/lib/categoryOrder";
 
 export default function QueuePage() {
   const [queueItems, setQueueItems] = useState<any[]>([]);
@@ -51,9 +52,10 @@ export default function QueuePage() {
     try {
       const res = await fetchApi("/admin/stats");
       if (res.success && res.categories) {
-        setCategories(res.categories);
-        if (!selectedCatId && res.categories.length > 0) {
-          setSelectedCatId(res.categories[0].id);
+        const sorted = sortCategoriesCanonical(res.categories);
+        setCategories(sorted);
+        if (!selectedCatId && sorted.length > 0) {
+          setSelectedCatId(sorted[0].id);
         }
       }
     } catch (err: any) {

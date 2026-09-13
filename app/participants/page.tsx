@@ -26,6 +26,7 @@ import {
   FileSpreadsheet,
 } from "lucide-react";
 import { toast } from "sonner";
+import { sortCategoriesCanonical } from "@/lib/categoryOrder";
 
 type SortField = "regNum" | "uniqueId" | "name" | "kontingen" | "category" | "gbt" | "status" | "absen";
 type SortDirection = "asc" | "desc";
@@ -128,7 +129,7 @@ export default function ParticipantsPage() {
         setParticipants(pRes.participants || []);
       }
       if (sRes.success) {
-        setCategories(sRes.categories || []);
+        setCategories(sortCategoriesCanonical(sRes.categories || []));
       }
     } catch (err: any) {
       toast.error("Gagal mengambil data peserta");

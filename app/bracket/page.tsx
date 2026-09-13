@@ -13,6 +13,7 @@ import {
   GitBranch,
 } from "lucide-react";
 import { toast } from "sonner";
+import { sortCategoriesCanonical } from "@/lib/categoryOrder";
 
 export default function BracketPage() {
   const [categories, setCategories] = useState<any[]>([]);
@@ -33,7 +34,9 @@ export default function BracketPage() {
           c.slug === "official" ||
           c.name?.toLowerCase().includes("official");
 
-        const compCats = res.categories.filter((c: any) => !isOfficialCategory(c));
+        const compCats = sortCategoriesCanonical(
+          res.categories.filter((c: any) => !isOfficialCategory(c))
+        );
         setCategories(compCats);
         if (!selectedCatId && compCats.length > 0) {
           setSelectedCatId(compCats[0].id);

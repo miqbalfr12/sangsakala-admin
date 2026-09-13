@@ -15,6 +15,7 @@ import {
   ArrowUpDown,
 } from "lucide-react";
 import { toast } from "sonner";
+import { sortCategoriesCanonical } from "@/lib/categoryOrder";
 
 // Helper konversi index angka ke huruf kolom Excel (0 -> A, 25 -> Z, 26 -> AA, dst)
 function getColumnLetter(colIndex: number): string {
@@ -43,9 +44,10 @@ export default function CategorySheetPage() {
     try {
       const res = await fetchApi("/admin/stats");
       if (res.success && res.categories) {
-        setCategories(res.categories);
-        if (!selectedCatId && res.categories.length > 0) {
-          setSelectedCatId(res.categories[0].id);
+        const sorted = sortCategoriesCanonical(res.categories);
+        setCategories(sorted);
+        if (!selectedCatId && sorted.length > 0) {
+          setSelectedCatId(sorted[0].id);
         }
       }
     } catch {

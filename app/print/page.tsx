@@ -12,6 +12,7 @@ import {
   Swords,
 } from "lucide-react";
 import { toast } from "sonner";
+import { sortCategoriesCanonical } from "@/lib/categoryOrder";
 
 // Enkripsi Sandi Geser Caesar Cipher (+3) Salt SS26 persis GenerateScoringSheet.js
 const SECRET_KEY = "SS26";
@@ -47,8 +48,9 @@ export default function PrintCenterPage() {
     try {
       const res = await fetchApi("/admin/stats");
       if (res.success && res.categories) {
-        setCategories(res.categories);
-        if (res.categories.length > 0) setSelectedCatId(res.categories[0].id);
+        const sorted = sortCategoriesCanonical(res.categories);
+        setCategories(sorted);
+        if (sorted.length > 0) setSelectedCatId(sorted[0].id);
       }
     } catch (err: any) {
       toast.error("Gagal memuat kategori");
