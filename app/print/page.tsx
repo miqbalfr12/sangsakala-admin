@@ -535,13 +535,32 @@ export default function PrintCenterPage() {
                 </div>
 
                 <div className="flex flex-col items-center text-center space-y-2 mb-4">
-                  <div className="w-24 h-24 bg-gray-50 border border-gray-200 rounded-xl p-1 flex items-center justify-center">
-                    <img
-                      src={qrIdUrl}
-                      alt={slot.uniqueId}
-                      className="w-full h-full object-contain"
-                    />
-                  </div>
+                  {isOfficial ? (
+                    <div className="relative">
+                      {slot.fotoUrl ? (
+                        <div className="w-28 h-36 rounded-xl overflow-hidden border-2 border-blue-600 shadow-md bg-slate-100 flex items-center justify-center">
+                          <img
+                            src={slot.fotoUrl}
+                            alt={slot.name}
+                            className="w-full h-full object-cover"
+                          />
+                        </div>
+                      ) : (
+                        <div className="w-28 h-36 rounded-xl border-2 border-dashed border-slate-300 bg-slate-50 flex flex-col items-center justify-center p-2 text-slate-400">
+                          <span className="text-2xl mb-1">👤</span>
+                          <span className="text-[10px] font-medium leading-tight">Foto Belum Diunggah</span>
+                        </div>
+                      )}
+                    </div>
+                  ) : (
+                    <div className="w-24 h-24 bg-gray-50 border border-gray-200 rounded-xl p-1 flex items-center justify-center">
+                      <img
+                        src={qrIdUrl}
+                        alt={slot.uniqueId}
+                        className="w-full h-full object-contain"
+                      />
+                    </div>
+                  )}
                   <span className="font-mono text-xs font-bold text-red-600">{slot.uniqueId}</span>
                   <h4 className="text-xl font-bold text-slate-900">{slot.name}</h4>
                   <p className="text-sm font-semibold text-slate-700">{slot.kontingen}</p>
@@ -555,13 +574,22 @@ export default function PrintCenterPage() {
                 </div>
 
                 {isOfficial ? (
-                  <div className="bg-blue-50 border border-blue-200 rounded-lg p-3 text-center">
-                    <span className="text-[11px] font-bold text-blue-800 uppercase tracking-wide block">
-                      STATUS: NON-TANDING (OFFICIAL)
-                    </span>
-                    <p className="text-[10px] text-blue-600 mt-0.5">
-                      QR Code di atas dapat digunakan untuk absensi scanner panitia di lokasi.
-                    </p>
+                  <div className="bg-blue-50 border border-blue-200 rounded-lg p-3 text-center flex items-center justify-between gap-3">
+                    <div className="text-left flex-1">
+                      <span className="text-[11px] font-bold text-blue-900 uppercase tracking-wide block">
+                        PASS RESMI OFFICIAL / PENDAMPING
+                      </span>
+                      <p className="text-[10px] text-blue-700 mt-0.5">
+                        Akses masuk arena & pendampingan atlet. Scan QR samping untuk absen registrasi.
+                      </p>
+                    </div>
+                    <div className="w-14 h-14 bg-white border border-blue-200 rounded-lg p-0.5 shrink-0 flex items-center justify-center">
+                      <img
+                        src={qrIdUrl}
+                        alt={slot.uniqueId}
+                        className="w-full h-full object-contain"
+                      />
+                    </div>
                   </div>
                 ) : (
                   <div className="bg-gray-100 rounded-lg p-3 text-xs flex justify-between text-center font-mono">
