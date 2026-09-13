@@ -69,6 +69,7 @@ export default function ParticipantsPage() {
     koordinatorKabupatenKota: "",
   });
   const [submittingAdd, setSubmittingAdd] = useState(false);
+  const [orderSearch, setOrderSearch] = useState("");
 
   // Edit Modal State
   const [editingPart, setEditingPart] = useState<any | null>(null);
@@ -225,6 +226,7 @@ export default function ParticipantsPage() {
       koordinatorProvinsi: "",
       koordinatorKabupatenKota: "",
     });
+    setOrderSearch("");
     setIsAddOpen(true);
   };
 
@@ -1319,15 +1321,48 @@ export default function ParticipantsPage() {
 
                 {addForm.targetMode === "EXISTING_ORDER" ? (
                   <div className="space-y-2 pt-2">
-                    <label className="block text-slate-400">Pilih Order ID Tujuan</label>
-                    <select
-                      value={addForm.orderId}
-                      onChange={(e) => {
-                        const val = e.target.value;
-                        const selected = ordersSummary.find((o) => o.orderId === val);
+                    <label className="block text-slate-400 text-xs font-semibold">
+                      Cari & Pilih Order ID / Koordinator Tujuan
+                    </label>
+
+                    {/* Search Input */}
+                    <div className="relative">
+                      <Search className="w-4 h-4 text-slate-500 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                      <input
+                        type="text"
+                        value={orderSearch}
+                        onChange={(e) => setOrderSearch(e.target.value)}
+                        placeholder="Ketik nomor Order ID, nama koordinator, atau klub..."
+                        className="w-full bg-slate-950 border border-slate-800 rounded-lg pl-9 pr-8 py-2 text-sm text-white placeholder-slate-500 focus:outline-none focus:border-blue-500 transition-colors"
+                      />
+                      {orderSearch && (
+                        <button
+                          type="button"
+                          onClick={() => setOrderSearch("")}
+                          className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-500 hover:text-slate-300 p-0.5"
+                        >
+                          <X className="w-3.5 h-3.5" />
+                        </button>
+                      )}
+                    </div>
+
+                    {/* Filtered Order Options List */}
+                    {(() => {
+                      const filteredOrders = ordersSummary.filter((o) => {
+                        if (!orderSearch.trim()) return true;
+                        const q = orderSearch.toLowerCase();
+                        return (
+                          o.orderId.toLowerCase().includes(q) ||
+                          (o.koordinatorName || "").toLowerCase().includes(q) ||
+                          (o.koordinatorKlub || "").toLowerCase().includes(q) ||
+                          (o.koordinatorWhatsapp || "").includes(q)
+                        );
+                      });
+
+                      const selectOrder = (selected: any) => {
                         setAddForm((prev) => ({
                           ...prev,
-                          orderId: val,
+                          orderId: selected.orderId,
                           koordinatorName: selected?.koordinatorName !== "-" ? selected?.koordinatorName || "" : "",
                           koordinatorWhatsapp: selected?.koordinatorWhatsapp !== "-" ? selected?.koordinatorWhatsapp || "" : "",
                           koordinatorEmail: selected?.koordinatorEmail !== "-" ? selected?.koordinatorEmail || "" : "",
@@ -1335,36 +1370,89 @@ export default function ParticipantsPage() {
                           koordinatorProvinsi: selected?.koordinatorProvinsi !== "-" ? selected?.koordinatorProvinsi || "" : "",
                           koordinatorKabupatenKota: selected?.koordinatorKabupatenKota !== "-" ? selected?.koordinatorKabupatenKota || "" : "",
                         }));
-                        if (selected) {
-                          toast.success(
-                            `Order ${selected.orderId} dipilih. Koordinator: ${selected.koordinatorName}`
-                          );
-                        }
-                      }}
-                      className="w-full bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-sm text-white focus:outline-none focus:border-blue-500 cursor-pointer"
-                    >
-                      <option value="">-- Pilih Order ID --</option>
-                      {ordersSummary.map((o) => (
-                        <option key={o.orderId} value={o.orderId}>
-                          {o.orderId} — {o.koordinatorName} ({o.koordinatorKlub || "No Club"}) — [{o.count} Peserta]
-                        </option>
-                      ))}
-                    </select>
+                        toast.success(`Order ${selected.orderId} dipilih (${selected.koordinatorName})`);
+                      };
 
-                    {/* Selected Order Info */}
+                      return (
+                        <div className="space-y-1.5">
+                          <div className="flex items-center justify-between text-[11px] text-slate-400 px-1">
+                            <span>
+                              {orderSearch
+                                ? `Ditemukan ${filteredOrders.length} dari ${ordersSummary.length} Order`
+                                : `Menampilkan Order (${ordersSummary.length} total)`}
+                            </span>
+                            {addForm.orderId && (
+                              <span className="text-blue-400 font-mono font-bold">
+                                Terpilih: {addForm.orderId}
+                              </span>
+                            )}
+                          </div>
+
+                          <div className="max-h-48 overflow-y-auto rounded-lg border border-slate-800 bg-slate-950 divide-y divide-slate-900 pr-1">
+                            {filteredOrders.length === 0 ? (
+                              <div className="p-4 text-center text-xs text-slate-500">
+                                Tidak ada Order ID atau koordinator yang cocok dengan &quot;{orderSearch}&quot;
+                              </div>
+                            ) : (
+                              filteredOrders.map((o) => {
+                                const isSelected = addForm.orderId === o.orderId;
+                                return (
+                                  <div
+                                    key={o.orderId}
+                                    onClick={() => selectOrder(o)}
+                                    className={`p-2.5 cursor-pointer transition-all flex items-center justify-between gap-3 text-xs ${
+                                      isSelected
+                                        ? "bg-blue-950/50 text-white font-medium border-l-4 border-l-blue-500"
+                                        : "hover:bg-slate-900/80 text-slate-300"
+                                    }`}
+                                  >
+                                    <div className="min-w-0 flex-1">
+                                      <div className="flex items-center gap-2">
+                                        <span className="font-mono text-blue-400 font-semibold text-[11px]">
+                                          {o.orderId}
+                                        </span>
+                                        <span className="font-bold text-white truncate">
+                                          {o.koordinatorName}
+                                        </span>
+                                      </div>
+                                      <div className="text-[11px] text-slate-400 truncate mt-0.5">
+                                        {o.koordinatorKlub || "Tanpa Klub"} • WA: {o.koordinatorWhatsapp || "-"} • {o.koordinatorKabupatenKota || o.koordinatorProvinsi || ""}
+                                      </div>
+                                    </div>
+                                    <div className="shrink-0 flex items-center gap-2">
+                                      <span className="text-[10px] bg-slate-800 text-slate-300 px-2 py-0.5 rounded-full border border-slate-700">
+                                        {o.count} Peserta
+                                      </span>
+                                      {isSelected && (
+                                        <span className="w-2 h-2 rounded-full bg-blue-500 animate-pulse" />
+                                      )}
+                                    </div>
+                                  </div>
+                                );
+                              })
+                            )}
+                          </div>
+                        </div>
+                      );
+                    })()}
+
+                    {/* Selected Order Info Box */}
                     {(() => {
                       const selected = ordersSummary.find((o) => o.orderId === addForm.orderId);
                       if (!selected) return null;
                       return (
-                        <div className="mt-2 p-3 bg-slate-900/80 border border-slate-800 rounded-lg text-[11px] space-y-1">
-                          <div className="text-slate-300 font-semibold flex items-center justify-between">
-                            <span>Koordinator: {selected.koordinatorName}</span>
-                            <span className="text-blue-400 font-mono">{selected.orderId}</span>
+                        <div className="mt-2 p-3 bg-blue-950/20 border border-blue-900/50 rounded-lg text-[11px] space-y-1">
+                          <div className="text-slate-200 font-semibold flex items-center justify-between">
+                            <span className="flex items-center gap-1.5">
+                              <span className="w-2 h-2 rounded-full bg-green-500" />
+                              Koordinator Terpilih: <strong className="text-white">{selected.koordinatorName}</strong>
+                            </span>
+                            <span className="text-blue-400 font-mono font-bold">{selected.orderId}</span>
                           </div>
-                          <div className="text-slate-400 flex flex-wrap gap-x-4 gap-y-1">
-                            <span>WA: {selected.koordinatorWhatsapp}</span>
-                            <span>Klub: {selected.koordinatorKlub || "-"}</span>
-                            <span>Domisili: {selected.koordinatorKabupatenKota || "-"}, {selected.koordinatorProvinsi || "-"}</span>
+                          <div className="text-slate-400 flex flex-wrap gap-x-4 gap-y-1 pt-0.5">
+                            <span>WA: <strong className="text-slate-300">{selected.koordinatorWhatsapp}</strong></span>
+                            <span>Klub: <strong className="text-slate-300">{selected.koordinatorKlub || "-"}</strong></span>
+                            <span>Domisili: <strong className="text-slate-300">{selected.koordinatorKabupatenKota || "-"}, {selected.koordinatorProvinsi || "-"}</strong></span>
                           </div>
                         </div>
                       );
