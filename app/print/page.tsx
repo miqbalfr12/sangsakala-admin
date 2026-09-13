@@ -509,21 +509,23 @@ export default function PrintCenterPage() {
         ) : (
           // ==========================================
           // TEMPLATE 3: E-TIKET & OFFICIAL PASS
-          // Dicetak pas untuk ukuran Plastik ID Card (B2 / B3 / standard lanyard)
+          // Dicetak pas untuk ukuran Plastik ID Card (B2 / B3 / standar lanyard)
+          // 6 Kartu per halaman A4 (3 Kolom x 2 Baris) rapi & tidak terpotong garis halaman
           // ==========================================
-          <div className="print:grid print:grid-cols-2 sm:print:grid-cols-3 md:print:grid-cols-4 print:gap-3 print:space-y-0 space-y-6">
-            {filteredSlots.map((slot, idx) => {
-              const qrIdUrl = `https://quickchart.io/qr?text=${encodeURIComponent(slot.uniqueId)}&size=200&margin=1`;
-              const isOfficial = currentCategory?.isOfficial;
+          <div className="print:block space-y-6">
+            <div className="print:grid print:grid-cols-3 print:gap-x-4 print:gap-y-6 grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-6">
+              {filteredSlots.map((slot, idx) => {
+                const qrIdUrl = `https://quickchart.io/qr?text=${encodeURIComponent(slot.uniqueId)}&size=200&margin=1`;
+                const isOfficial = currentCategory?.isOfficial;
 
-              return (
-                <div
-                  key={slot.pCatId || idx}
-                  className={`bg-white text-slate-900 rounded-xl shadow-md border-2 overflow-hidden flex flex-col justify-between mx-auto w-full max-w-[280px] print:max-w-none print:w-[68mm] print:h-[98mm] print:border-[1.5pt] print:rounded-lg print:break-inside-avoid print:shadow-none print:m-0 ${
-                    isOfficial ? "border-blue-600" : "border-red-600"
-                  }`}
-                  style={{ pageBreakInside: "avoid" }}
-                >
+                return (
+                  <div
+                    key={slot.pCatId || idx}
+                    className={`bg-white text-slate-900 rounded-xl shadow-md border-2 overflow-hidden flex flex-col justify-between mx-auto w-full max-w-[280px] print:max-w-none print:w-[62mm] print:h-[120mm] print:border-[1.5pt] print:rounded-lg print:shadow-none print:m-0 ${
+                      isOfficial ? "border-blue-600" : "border-red-600"
+                    }`}
+                    style={{ breakInside: "avoid", pageBreakInside: "avoid" }}
+                  >
                   {/* Header Badge */}
                   <div
                     className={`text-center py-2 px-2 text-white ${
@@ -632,6 +634,7 @@ export default function PrintCenterPage() {
                 </div>
               );
             })}
+            </div>
           </div>
         )}
       </div>
