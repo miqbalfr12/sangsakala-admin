@@ -791,27 +791,32 @@ export default function ParticipantsPage() {
 
       {/* Full Edit Modal */}
       {editingPart && (
-        <div className="fixed inset-0 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4 z-50 overflow-y-auto">
-          <div className="bg-slate-900 border border-slate-800 rounded-2xl w-full max-w-2xl p-6 shadow-2xl relative my-8 space-y-5">
-            <button
-              onClick={() => setEditingPart(null)}
-              className="absolute top-4 right-4 text-slate-400 hover:text-white p-1 rounded-lg hover:bg-slate-800 transition-colors"
-            >
-              <X className="w-5 h-5" />
-            </button>
-
-            <div>
-              <h2 className="text-lg font-bold text-white flex items-center gap-2">
-                <Edit2 className="w-4 h-4 text-red-400" />
-                <span>Full Edit Peserta & Kategori</span>
-              </h2>
-              <p className="text-xs text-slate-400 mt-0.5 font-mono">
-                {editingPart.uniqueId} — <strong className="text-slate-200">{editingPart.name}</strong>
-              </p>
+        <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-2 sm:p-4">
+          <div className="bg-slate-900 border border-slate-800 rounded-2xl w-full max-w-2xl max-h-[92vh] flex flex-col shadow-2xl relative overflow-hidden animate-in fade-in zoom-in-95 duration-150">
+            {/* Modal Header (Fixed) */}
+            <div className="p-4 sm:p-5 border-b border-slate-800 flex items-center justify-between shrink-0 bg-slate-950/60">
+              <div>
+                <h2 className="text-base sm:text-lg font-bold text-white flex items-center gap-2">
+                  <Edit2 className="w-4 h-4 text-red-400" />
+                  <span>Full Edit Peserta & Kategori</span>
+                </h2>
+                <p className="text-xs text-slate-400 mt-0.5 font-mono">
+                  {editingPart.uniqueId} — <strong className="text-slate-200">{editingPart.name}</strong>
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setEditingPart(null)}
+                className="text-slate-400 hover:text-white p-1.5 rounded-lg hover:bg-slate-800 transition-colors cursor-pointer"
+              >
+                <X className="w-5 h-5" />
+              </button>
             </div>
 
-            <form onSubmit={handleSaveEdit} className="space-y-4 text-xs">
-              {/* SECTION 1: BIODATA ATLET */}
+            {/* Scrollable Form Body */}
+            <form onSubmit={handleSaveEdit} className="flex-1 flex flex-col overflow-hidden text-xs">
+              <div className="p-4 sm:p-5 overflow-y-auto space-y-4 flex-1">
+                {/* SECTION 1: BIODATA ATLET */}
               <div className="bg-slate-950/60 border border-slate-800 rounded-xl p-4 space-y-3">
                 <h3 className="text-xs font-bold text-slate-300 uppercase tracking-wider">1. Biodata Atlet</h3>
                 
@@ -963,22 +968,55 @@ export default function ParticipantsPage() {
                         placeholder="Contoh: ORD-XXXXXX"
                       />
                       <select
+                        value={ordersSummary.some((o) => o.orderId === editForm.orderId) ? editForm.orderId : ""}
                         onChange={(e) => {
-                          if (e.target.value) {
-                            setEditForm({ ...editForm, orderId: e.target.value });
+                          const val = e.target.value;
+                          if (!val) return;
+                          const targetOrder = ordersSummary.find((o) => o.orderId === val);
+                          if (targetOrder) {
+                            setEditForm((prev) => ({
+                              ...prev,
+                              orderId: targetOrder.orderId,
+                              koordinatorName: targetOrder.koordinatorName !== "-" ? targetOrder.koordinatorName : "",
+                              koordinatorWhatsapp: targetOrder.koordinatorWhatsapp !== "-" ? targetOrder.koordinatorWhatsapp : "",
+                              koordinatorEmail: targetOrder.koordinatorEmail !== "-" ? targetOrder.koordinatorEmail : "",
+                              koordinatorKlub: targetOrder.koordinatorKlub !== "-" ? targetOrder.koordinatorKlub : "",
+                              koordinatorProvinsi: targetOrder.koordinatorProvinsi !== "-" ? targetOrder.koordinatorProvinsi : "",
+                              koordinatorKabupatenKota: targetOrder.koordinatorKabupatenKota !== "-" ? targetOrder.koordinatorKabupatenKota : "",
+                            }));
+                            toast.success(
+                              `Order ${targetOrder.orderId} dipilih. Data koordinator diselaraskan ke: ${targetOrder.koordinatorName}`
+                            );
                           }
                         }}
-                        className="bg-slate-900 border border-slate-700 text-slate-300 text-xs rounded-lg px-2 focus:outline-none focus:border-blue-500 max-w-[130px]"
+                        className="bg-slate-900 border border-slate-700 text-slate-300 text-xs rounded-lg px-2 focus:outline-none focus:border-blue-500 max-w-[150px] cursor-pointer"
                         title="Pilih dari Order yang ada untuk digabungkan"
                       >
-                        <option value="">Pilih Order...</option>
+                        <option value="">-- Pilih Order Tujuan --</option>
                         {ordersSummary.map((o) => (
                           <option key={o.orderId} value={o.orderId}>
-                            {o.orderId} ({o.koordinatorName})
+                            {o.orderId} — {o.koordinatorName} ({o.koordinatorKlub || "No Club"})
                           </option>
                         ))}
                       </select>
                     </div>
+
+                    {/* Banner Info Order Terpilih */}
+                    {(() => {
+                      const selected = ordersSummary.find((o) => o.orderId === editForm.orderId);
+                      if (!selected) return null;
+                      return (
+                        <div className="mt-2 p-2.5 bg-blue-950/30 border border-blue-800/40 rounded-lg text-[11px] flex items-center justify-between">
+                          <div className="text-blue-300">
+                            <span className="font-semibold text-white">Order Terpilih:</span>{" "}
+                            {selected.orderId} — {selected.koordinatorName} ({selected.koordinatorKlub || "No Club"})
+                          </div>
+                          <span className="text-[10px] bg-blue-900/60 text-blue-300 px-2 py-0.5 rounded font-mono font-semibold">
+                            {selected.count} Peserta
+                          </span>
+                        </div>
+                      );
+                    })()}
                   </div>
 
                   <div>
@@ -1171,13 +1209,14 @@ export default function ParticipantsPage() {
                   </div>
                 </div>
               </div>
+            </div>
 
-              {/* ACTION BUTTONS */}
-              <div className="pt-3 flex items-center justify-between gap-3 border-t border-slate-800">
+            {/* ACTION BUTTONS (Fixed Footer) */}
+              <div className="p-4 border-t border-slate-800 bg-slate-950/80 flex items-center justify-between gap-3 shrink-0">
                 <button
                   type="button"
                   onClick={() => handleDeleteParticipant(editingPart)}
-                  className="flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-semibold text-rose-400 hover:text-rose-200 bg-rose-950/40 hover:bg-rose-900/60 border border-rose-800/60 transition-colors"
+                  className="flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-semibold text-rose-400 hover:text-rose-200 bg-rose-950/40 hover:bg-rose-900/60 border border-rose-800/60 transition-colors cursor-pointer"
                 >
                   <Trash2 className="w-3.5 h-3.5" />
                   <span>Hapus Peserta</span>
@@ -1186,14 +1225,14 @@ export default function ParticipantsPage() {
                   <button
                     type="button"
                     onClick={() => setEditingPart(null)}
-                    className="px-4 py-2 rounded-lg text-xs font-semibold text-slate-400 hover:text-white bg-slate-800 hover:bg-slate-700 transition-colors"
+                    className="px-4 py-2 rounded-lg text-xs font-semibold text-slate-400 hover:text-white bg-slate-800 hover:bg-slate-700 transition-colors cursor-pointer"
                   >
                     Tutup
                   </button>
                   <button
                     type="submit"
                     disabled={saving}
-                    className="flex items-center gap-2 px-5 py-2 rounded-lg text-xs font-semibold text-white bg-red-600 hover:bg-red-500 shadow-md shadow-red-600/30 transition-all disabled:opacity-50"
+                    className="flex items-center gap-2 px-5 py-2 rounded-lg text-xs font-semibold text-white bg-red-600 hover:bg-red-500 shadow-md shadow-red-600/30 transition-all disabled:opacity-50 cursor-pointer"
                   >
                     <Save className="w-3.5 h-3.5" />
                     <span>{saving ? "Menyimpan..." : "Simpan Seluruh Perubahan"}</span>
@@ -1207,27 +1246,32 @@ export default function ParticipantsPage() {
 
       {/* Modal Tambah Peserta / Official Manual */}
       {isAddOpen && (
-        <div className="fixed inset-0 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4 z-50 overflow-y-auto">
-          <div className="bg-slate-900 border border-slate-800 rounded-2xl w-full max-w-2xl p-6 shadow-2xl relative my-8 space-y-5">
-            <button
-              onClick={() => setIsAddOpen(false)}
-              className="absolute top-4 right-4 text-slate-400 hover:text-white p-1 rounded-lg hover:bg-slate-800 transition-colors"
-            >
-              <X className="w-5 h-5" />
-            </button>
-
-            <div>
-              <h2 className="text-lg font-bold text-white flex items-center gap-2">
-                <UserPlus className="w-5 h-5 text-red-500" />
-                <span>Tambah Peserta / Official Manual</span>
-              </h2>
-              <p className="text-xs text-slate-400 mt-0.5">
-                Daftarkan atlet atau official baru langsung ke dalam sistem, baik ke Order yang sudah ada ataupun Order baru.
-              </p>
+        <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-2 sm:p-4">
+          <div className="bg-slate-900 border border-slate-800 rounded-2xl w-full max-w-2xl max-h-[92vh] flex flex-col shadow-2xl relative overflow-hidden animate-in fade-in zoom-in-95 duration-150">
+            {/* Modal Header (Fixed) */}
+            <div className="p-4 sm:p-5 border-b border-slate-800 flex items-center justify-between shrink-0 bg-slate-950/60">
+              <div>
+                <h2 className="text-base sm:text-lg font-bold text-white flex items-center gap-2">
+                  <UserPlus className="w-5 h-5 text-red-500" />
+                  <span>Tambah Peserta / Official Manual</span>
+                </h2>
+                <p className="text-xs text-slate-400 mt-0.5">
+                  Daftarkan atlet atau official baru langsung ke dalam sistem, baik ke Order yang sudah ada ataupun Order baru.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setIsAddOpen(false)}
+                className="text-slate-400 hover:text-white p-1.5 rounded-lg hover:bg-slate-800 transition-colors cursor-pointer"
+              >
+                <X className="w-5 h-5" />
+              </button>
             </div>
 
-            <form onSubmit={handleAddSubmit} className="space-y-4 text-xs">
-              {/* SECTION 1: TARGET ORDER & KOORDINATOR */}
+            {/* Scrollable Form Body */}
+            <form onSubmit={handleAddSubmit} className="flex-1 flex flex-col overflow-hidden text-xs">
+              <div className="p-4 sm:p-5 overflow-y-auto space-y-4 flex-1">
+                {/* SECTION 1: TARGET ORDER & KOORDINATOR */}
               <div className="bg-slate-950/60 border border-slate-800 rounded-xl p-4 space-y-3">
                 <h3 className="text-xs font-bold text-slate-300 uppercase tracking-wider flex items-center gap-2">
                   <Layers className="w-3.5 h-3.5 text-blue-400" />
@@ -1277,8 +1321,26 @@ export default function ParticipantsPage() {
                     <label className="block text-slate-400">Pilih Order ID Tujuan</label>
                     <select
                       value={addForm.orderId}
-                      onChange={(e) => setAddForm({ ...addForm, orderId: e.target.value })}
-                      className="w-full bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-sm text-white focus:outline-none focus:border-blue-500"
+                      onChange={(e) => {
+                        const val = e.target.value;
+                        const selected = ordersSummary.find((o) => o.orderId === val);
+                        setAddForm((prev) => ({
+                          ...prev,
+                          orderId: val,
+                          koordinatorName: selected?.koordinatorName !== "-" ? selected?.koordinatorName || "" : "",
+                          koordinatorWhatsapp: selected?.koordinatorWhatsapp !== "-" ? selected?.koordinatorWhatsapp || "" : "",
+                          koordinatorEmail: selected?.koordinatorEmail !== "-" ? selected?.koordinatorEmail || "" : "",
+                          koordinatorKlub: selected?.koordinatorKlub !== "-" ? selected?.koordinatorKlub || "" : "",
+                          koordinatorProvinsi: selected?.koordinatorProvinsi !== "-" ? selected?.koordinatorProvinsi || "" : "",
+                          koordinatorKabupatenKota: selected?.koordinatorKabupatenKota !== "-" ? selected?.koordinatorKabupatenKota || "" : "",
+                        }));
+                        if (selected) {
+                          toast.success(
+                            `Order ${selected.orderId} dipilih. Koordinator: ${selected.koordinatorName}`
+                          );
+                        }
+                      }}
+                      className="w-full bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-sm text-white focus:outline-none focus:border-blue-500 cursor-pointer"
                     >
                       <option value="">-- Pilih Order ID --</option>
                       {ordersSummary.map((o) => (
@@ -1526,13 +1588,14 @@ export default function ParticipantsPage() {
                   </select>
                 </div>
               </div>
+            </div>
 
-              {/* ACTION BUTTONS */}
-              <div className="pt-3 flex items-center justify-end gap-3 border-t border-slate-800">
+            {/* ACTION BUTTONS (Fixed Footer) */}
+              <div className="p-4 border-t border-slate-800 bg-slate-950/80 flex items-center justify-end gap-3 shrink-0">
                 <button
                   type="button"
                   onClick={() => setIsAddOpen(false)}
-                  className="px-4 py-2 rounded-lg text-xs font-semibold text-slate-400 hover:text-white bg-slate-800 hover:bg-slate-700 transition-colors"
+                  className="px-4 py-2 rounded-lg text-xs font-semibold text-slate-400 hover:text-white bg-slate-800 hover:bg-slate-700 transition-colors cursor-pointer"
                 >
                   Batal
                 </button>
