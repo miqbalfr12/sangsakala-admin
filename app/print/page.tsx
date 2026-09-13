@@ -509,111 +509,130 @@ export default function PrintCenterPage() {
         ) : (
           // ==========================================
           // TEMPLATE 3: E-TIKET & OFFICIAL PASS
+          // Dicetak pas untuk ukuran Plastik ID Card (B2 / B3 / standard lanyard)
           // ==========================================
-          filteredSlots.map((slot, idx) => {
-            const qrIdUrl = `https://quickchart.io/qr?text=${encodeURIComponent(slot.uniqueId)}&size=200`;
-            const isOfficial = currentCategory?.isOfficial;
+          <div className="print:grid print:grid-cols-2 sm:print:grid-cols-3 md:print:grid-cols-4 print:gap-3 print:space-y-0 space-y-6">
+            {filteredSlots.map((slot, idx) => {
+              const qrIdUrl = `https://quickchart.io/qr?text=${encodeURIComponent(slot.uniqueId)}&size=200&margin=1`;
+              const isOfficial = currentCategory?.isOfficial;
 
-            return (
-              <div
-                key={slot.pCatId || idx}
-                className={`bg-white text-slate-900 p-6 rounded-xl print:rounded-none shadow-xl print:shadow-none print:m-0 print:p-3 print-page max-w-md mx-auto border-2 ${
-                  isOfficial ? "border-blue-600" : "border-red-600"
-                }`}
-              >
-                <div className="text-center border-b pb-3 mb-4 border-gray-200">
-                  <span
-                    className={`text-[10px] font-bold tracking-widest uppercase ${
-                      isOfficial ? "text-blue-600" : "text-red-600"
-                    }`}
-                  >
-                    {isOfficial ? "OFFICIAL / PENDAMPING PASS" : "OFFICIAL ATHLETE PASS"}
-                  </span>
-                  <h3 className="text-base font-black tracking-tight text-slate-900">
-                    INDONESIA HORSEBOW COMPETITION 2026
-                  </h3>
-                </div>
-
-                <div className="flex flex-col items-center text-center space-y-2 mb-4">
-                  {isOfficial ? (
-                    <div className="relative">
-                      {slot.fotoUrl ? (
-                        <div className="w-28 h-36 rounded-xl overflow-hidden border-2 border-blue-600 shadow-md bg-slate-100 flex items-center justify-center">
-                          <img
-                            src={slot.fotoUrl}
-                            alt={slot.name}
-                            className="w-full h-full object-cover"
-                          />
-                        </div>
-                      ) : (
-                        <div className="w-28 h-36 rounded-xl border-2 border-dashed border-slate-300 bg-slate-50 flex flex-col items-center justify-center p-2 text-slate-400">
-                          <span className="text-2xl mb-1">👤</span>
-                          <span className="text-[10px] font-medium leading-tight">Foto Belum Diunggah</span>
-                        </div>
-                      )}
-                    </div>
-                  ) : (
-                    <div className="w-24 h-24 bg-gray-50 border border-gray-200 rounded-xl p-1 flex items-center justify-center">
-                      <img
-                        src={qrIdUrl}
-                        alt={slot.uniqueId}
-                        className="w-full h-full object-contain"
-                      />
-                    </div>
-                  )}
-                  <span className="font-mono text-xs font-bold text-red-600">{slot.uniqueId}</span>
-                  <h4 className="text-xl font-bold text-slate-900">{slot.name}</h4>
-                  <p className="text-sm font-semibold text-slate-700">{slot.kontingen}</p>
-                  <span
-                    className={`text-white font-bold text-xs px-3 py-1 rounded-full uppercase ${
+              return (
+                <div
+                  key={slot.pCatId || idx}
+                  className={`bg-white text-slate-900 rounded-xl shadow-md border-2 overflow-hidden flex flex-col justify-between mx-auto w-full max-w-[280px] print:max-w-none print:w-[68mm] print:h-[98mm] print:border-[1.5pt] print:rounded-lg print:break-inside-avoid print:shadow-none print:m-0 ${
+                    isOfficial ? "border-blue-600" : "border-red-600"
+                  }`}
+                  style={{ pageBreakInside: "avoid" }}
+                >
+                  {/* Header Badge */}
+                  <div
+                    className={`text-center py-2 px-2 text-white ${
                       isOfficial ? "bg-blue-600" : "bg-red-600"
                     }`}
                   >
-                    {currentCategory?.name}
-                  </span>
-                </div>
+                    <span className="text-[8.5px] font-black tracking-wider uppercase block">
+                      {isOfficial ? "OFFICIAL / PENDAMPING" : "ATLET PESERTA"}
+                    </span>
+                    <h3 className="text-[10px] font-extrabold tracking-tight leading-tight">
+                      INDONESIA HORSEBOW COMPETITION 2026
+                    </h3>
+                  </div>
 
-                {isOfficial ? (
-                  <div className="bg-blue-50 border border-blue-200 rounded-lg p-3 text-center flex items-center justify-between gap-3">
-                    <div className="text-left flex-1">
-                      <span className="text-[11px] font-bold text-blue-900 uppercase tracking-wide block">
-                        PASS RESMI OFFICIAL / PENDAMPING
+                  {/* Body Content */}
+                  <div className="p-2.5 flex-1 flex flex-col items-center justify-center text-center">
+                    {/* Foto / QR Utama */}
+                    {isOfficial ? (
+                      <div className="mb-2">
+                        {slot.fotoUrl ? (
+                          <div className="w-20 h-24 print:w-[24mm] print:h-[30mm] rounded-lg overflow-hidden border-2 border-blue-600 shadow-sm bg-slate-100 flex items-center justify-center mx-auto">
+                            <img
+                              src={slot.fotoUrl}
+                              alt={slot.name}
+                              className="w-full h-full object-cover"
+                            />
+                          </div>
+                        ) : (
+                          <div className="w-20 h-24 print:w-[24mm] print:h-[30mm] rounded-lg border-2 border-dashed border-slate-300 bg-slate-50 flex flex-col items-center justify-center p-1 text-slate-400 mx-auto">
+                            <span className="text-xl mb-0.5">👤</span>
+                            <span className="text-[8px] font-medium leading-tight">Foto Belum Diunggah</span>
+                          </div>
+                        )}
+                      </div>
+                    ) : (
+                      <div className="w-20 h-20 print:w-[22mm] print:h-[22mm] bg-gray-50 border border-gray-200 rounded-lg p-1 flex items-center justify-center mb-1 mx-auto">
+                        <img
+                          src={qrIdUrl}
+                          alt={slot.uniqueId}
+                          className="w-full h-full object-contain"
+                        />
+                      </div>
+                    )}
+
+                    {/* Nama & Identitas */}
+                    <span className="font-mono text-[9px] font-bold text-red-600 leading-none">
+                      {slot.uniqueId}
+                    </span>
+                    <h4 className="text-sm print:text-[11.5px] font-extrabold text-slate-900 leading-snug mt-1 line-clamp-2 px-1">
+                      {slot.name}
+                    </h4>
+                    <p className="text-[10px] print:text-[9px] font-semibold text-slate-600 leading-tight mt-0.5 line-clamp-1">
+                      {slot.kontingen}
+                    </p>
+
+                    <div className="mt-1.5">
+                      <span
+                        className={`text-white font-bold text-[8.5px] px-2 py-0.5 rounded-full uppercase inline-block ${
+                          isOfficial ? "bg-blue-600" : "bg-red-600"
+                        }`}
+                      >
+                        {currentCategory?.name}
                       </span>
-                      <p className="text-[10px] text-blue-700 mt-0.5">
-                        Akses masuk arena & pendampingan atlet. Scan QR samping untuk absen registrasi.
-                      </p>
-                    </div>
-                    <div className="w-14 h-14 bg-white border border-blue-200 rounded-lg p-0.5 shrink-0 flex items-center justify-center">
-                      <img
-                        src={qrIdUrl}
-                        alt={slot.uniqueId}
-                        className="w-full h-full object-contain"
-                      />
                     </div>
                   </div>
-                ) : (
-                  <div className="bg-gray-100 rounded-lg p-3 text-xs flex justify-between text-center font-mono">
-                    <div>
-                      <span className="text-gray-500 block text-[10px]">GELOMBANG</span>
-                      <strong className="text-base text-slate-900">{slot.gelombang}</strong>
+
+                  {/* Bottom Footer Info */}
+                  {isOfficial ? (
+                    <div className="bg-blue-50 border-t border-blue-200 px-2 py-1.5 flex items-center justify-between gap-1.5">
+                      <div className="text-left flex-1">
+                        <span className="text-[8.5px] font-bold text-blue-900 uppercase tracking-wide block leading-tight">
+                          OFFICIAL PASS
+                        </span>
+                        <span className="text-[7.5px] text-blue-700 block leading-tight">
+                          Scan QR registrasi
+                        </span>
+                      </div>
+                      <div className="w-8 h-8 print:w-[9mm] print:h-[9mm] bg-white border border-blue-300 rounded p-0.5 shrink-0 flex items-center justify-center">
+                        <img
+                          src={qrIdUrl}
+                          alt={slot.uniqueId}
+                          className="w-full h-full object-contain"
+                        />
+                      </div>
                     </div>
-                    <div>
-                      <span className="text-gray-500 block text-[10px]">BANTALAN</span>
-                      <strong className="text-base text-slate-900">{slot.bantalan}</strong>
+                  ) : (
+                    <div className="bg-gray-100 border-t border-gray-200 px-2 py-1 text-[8.5px] flex justify-between text-center font-mono font-bold">
+                      <div>
+                        <span className="text-gray-500 block text-[7px]">GEL</span>
+                        <span className="text-slate-900">{slot.gelombang}</span>
+                      </div>
+                      <div>
+                        <span className="text-gray-500 block text-[7px]">BTL</span>
+                        <span className="text-slate-900">{slot.bantalan}</span>
+                      </div>
+                      <div>
+                        <span className="text-gray-500 block text-[7px]">TGT</span>
+                        <span className="text-red-600">{slot.target}</span>
+                      </div>
+                      <div>
+                        <span className="text-gray-500 block text-[7px]">SLOT</span>
+                        <span className="text-slate-900">{slot.label}</span>
+                      </div>
                     </div>
-                    <div>
-                      <span className="text-gray-500 block text-[10px]">TARGET</span>
-                      <strong className="text-base text-red-600">{slot.target}</strong>
-                    </div>
-                    <div>
-                      <span className="text-gray-500 block text-[10px]">SLOT</span>
-                      <strong className="text-base text-slate-900">{slot.label}</strong>
-                    </div>
-                  </div>
-                )}
-              </div>
-            );
-          })
+                  )}
+                </div>
+              );
+            })}
+          </div>
         )}
       </div>
     </div>
