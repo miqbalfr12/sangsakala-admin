@@ -664,28 +664,51 @@ export default function GbtAduan({
               data?.waveCategories && data.waveCategories.length > 0
                 ? data.waveCategories
                 : categories
-                    .filter(
-                      (c: any) =>
-                        c.id !== selectedCatId &&
-                        ((c.gelombangAduan || 1) === gelombang || (c.gelombangEliminasi || 1) === gelombang)
-                    )
-                    .map((c: any) => {
-                      const isAduan = (c.gelombangAduan || 1) === gelombang;
-                      const start = isAduan ? (c.startBantalanAduan || 1) : (c.startBantalanEliminasi || 1);
-                      const count = isAduan
-                        ? Math.ceil((c.quotaAduan || 16) / 2)
-                        : Math.ceil((c.kuotaEliminasi || 32) / 2);
-                      return {
-                        name: `${c.name} (${isAduan ? "Aduan" : "Eliminasi"})`,
-                        slug: c.slug,
-                        startBantalan: start,
-                        endBantalan: start + count - 1,
-                        color: isAduan
-                          ? "bg-purple-600 text-white border-purple-700"
-                          : c.slug?.includes("pi") || c.name?.toLowerCase().includes("putri")
-                          ? "bg-pink-600 text-white border-pink-700"
-                          : "bg-sky-600 text-white border-sky-700",
-                      };
+                    .filter((c: any) => c.id !== selectedCatId)
+                    .flatMap((c: any) => {
+                      const list: any[] = [];
+                      if ((c.gelombangEliminasi || 1) === gelombang) {
+                        const start = c.startBantalanEliminasi || 1;
+                        const count = Math.ceil((c.kuotaEliminasi || 32) / 2);
+                        list.push({
+                          name: `${c.name} (Eliminasi)`,
+                          slug: c.slug,
+                          startBantalan: start,
+                          endBantalan: start + count - 1,
+                          color: c.slug?.includes("pi") || c.name?.toLowerCase().includes("putri")
+                            ? "bg-pink-600 text-white border-pink-700"
+                            : "bg-sky-600 text-white border-sky-700",
+                        });
+                      }
+
+                      const cfg = c.aduanRoundsConfig || {};
+                      const qAduan = [4, 8].includes(Number(c.quotaAduan)) ? Number(c.quotaAduan) : 16;
+                      const rounds = qAduan === 4
+                        ? [{ id: "r4", title: "Semifinal", count: 2 }, { id: "final", title: "Final", count: 2 }]
+                        : qAduan === 8
+                        ? [{ id: "r8", title: "8 Besar", count: 4 }, { id: "r4", title: "Semifinal", count: 2 }, { id: "final", title: "Final", count: 2 }]
+                        : [
+                            { id: "r16", title: "16 Besar", count: 8 },
+                            { id: "r8", title: "8 Besar", count: 4 },
+                            { id: "r4", title: "Semifinal", count: 2 },
+                            { id: "final", title: "Final", count: 2 },
+                          ];
+
+                      for (const r of rounds) {
+                        const rG = cfg[r.id]?.gelombang ?? (c.gelombangAduan || 1);
+                        const rSb = cfg[r.id]?.startBantalan ?? (c.startBantalanAduan || 1);
+                        if (rG === gelombang) {
+                          list.push({
+                            name: `${c.name} (${r.title})`,
+                            slug: c.slug,
+                            startBantalan: rSb,
+                            endBantalan: rSb + r.count - 1,
+                            color: "bg-purple-600 text-white border-purple-700",
+                          });
+                        }
+                      }
+
+                      return list;
                     })
             }
           />

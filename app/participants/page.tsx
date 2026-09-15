@@ -100,8 +100,11 @@ export default function ParticipantsPage() {
     koordinatorProvinsi: "",
     koordinatorKabupatenKota: "",
     updateAllInOrder: false,
+    updateAllCategoriesStatus: false,
   });
   const [selectedNewCat, setSelectedNewCat] = useState("");
+  const [newCatStatus, setNewCatStatus] = useState("PENDING");
+  const [updatingCatStatusId, setUpdatingCatStatusId] = useState<string | null>(null);
   const [isNewCatFreePass, setIsNewCatFreePass] = useState(false);
   const [addFreePassCategoryIds, setAddFreePassCategoryIds] = useState<string[]>([]);
   const [togglingFreePassCatId, setTogglingFreePassCatId] = useState<string | null>(null);
@@ -338,8 +341,38 @@ export default function ParticipantsPage() {
     );
   };
 
+  const handleChangeCategoryStatus = async (pCatId: string, status: string) => {
+    if (!editingPart || !pCatId || pCatId.startsWith("new-")) return;
+    setUpdatingCatStatusId(pCatId);
+    try {
+      const res = await fetchApi(`/admin/participant-categories/${pCatId}/status`, {
+        method: "PATCH",
+        body: JSON.stringify({ paymentStatus: status }),
+      });
+      if (res.success) {
+        toast.success(res.message || `Status kategori berhasil diubah ke ${status}`);
+        setEditingPart((prev: any) => {
+          if (!prev) return prev;
+          return {
+            ...prev,
+            categories: (prev.categories || []).map((c: any) =>
+              c.pCatId === pCatId ? { ...c, paymentStatus: status, isFreePass: status === "LUNAS" ? c.isFreePass : false } : c
+            ),
+          };
+        });
+        await loadData();
+      } else {
+        toast.error(res.message || "Gagal mengubah status kategori");
+      }
+    } catch (err: any) {
+      toast.error("Terjadi kesalahan jaringan");
+    } finally {
+      setUpdatingCatStatusId(null);
+    }
+  };
+
   const handleToggleCategoryFreePass = async (pCatId: string, isFreePass: boolean) => {
-    if (!editingPart || !pCatId) return;
+    if (!editingPart || !pCatId || pCatId.startsWith("new-")) return;
     setTogglingFreePassCatId(pCatId);
     try {
       const res = await fetchApi(`/admin/participant-categories/${pCatId}/free-pass`, {
@@ -353,7 +386,7 @@ export default function ParticipantsPage() {
           return {
             ...prev,
             categories: (prev.categories || []).map((c: any) =>
-              c.pCatId === pCatId ? { ...c, isFreePass } : c
+              c.pCatId === pCatId ? { ...c, isFreePass, paymentStatus: isFreePass ? "LUNAS" : c.paymentStatus } : c
             ),
           };
         });
@@ -421,9 +454,11 @@ export default function ParticipantsPage() {
       koordinatorProvinsi: p.koordinatorProvinsi !== "-" ? p.koordinatorProvinsi : "",
       koordinatorKabupatenKota: p.koordinatorKabupatenKota !== "-" ? p.koordinatorKabupatenKota : "",
       updateAllInOrder: false,
+      updateAllCategoriesStatus: false,
     });
     setSelectedNewCat("");
     setIsNewCatFreePass(false);
+    setNewCatStatus("PENDING");
   };
 
   const handleSaveEdit = async (e: React.FormEvent) => {
@@ -455,18 +490,19 @@ export default function ParticipantsPage() {
     if (!editingPart || !selectedNewCat) return;
     setAddingCat(true);
     try {
+      const catPaymentStatus = isNewCatFreePass ? "LUNAS" : newCatStatus;
       const res = await fetchApi(`/admin/participants/${editingPart.id}/categories`, {
         method: "POST",
         body: JSON.stringify({
           categoryId: selectedNewCat,
-          paymentStatus: editForm.status,
+          paymentStatus: catPaymentStatus,
           isFreePass: isNewCatFreePass,
         }),
       });
 
       if (res.success) {
         toast.success(res.message);
-        // Refresh local categories inside modal
+        // Refresh local categories inside modal with actual pCatId
         const targetCat = categories.find((c) => c.id === selectedNewCat);
         if (targetCat) {
           setEditingPart({
@@ -474,11 +510,11 @@ export default function ParticipantsPage() {
             categories: [
               ...(editingPart.categories || []),
               {
-                pCatId: `new-${Date.now()}`,
+                pCatId: res.pCatId || res.participantCategory?.id || `new-${Date.now()}`,
                 categoryId: targetCat.id,
                 categoryName: targetCat.name,
                 categorySlug: targetCat.slug,
-                paymentStatus: editForm.status,
+                paymentStatus: catPaymentStatus,
                 hadir: editForm.hadir,
                 gbtLabel: "-",
                 isFreePass: isNewCatFreePass,
@@ -488,6 +524,7 @@ export default function ParticipantsPage() {
         }
         setSelectedNewCat("");
         setIsNewCatFreePass(false);
+        setNewCatStatus("PENDING");
         loadData();
       } else {
         toast.error(res.message || "Gagal menambahkan kategori");
@@ -1368,7 +1405,28 @@ export default function ParticipantsPage() {
                         <div className="flex items-center gap-2 flex-wrap">
                           <Tag className="w-3.5 h-3.5 text-red-400" />
                           <span className="font-semibold text-white">{c.categoryName}</span>
-                          <span className="text-[10px] text-slate-400 font-mono">({c.paymentStatus})</span>
+                          
+                          <select
+                            value={c.paymentStatus || "PENDING"}
+                            disabled={!c.pCatId || c.pCatId.startsWith("new-") || updatingCatStatusId === c.pCatId}
+                            onChange={(e) => handleChangeCategoryStatus(c.pCatId, e.target.value)}
+                            className={`text-[11px] font-bold rounded px-2 py-0.5 border cursor-pointer ${
+                              c.paymentStatus === "LUNAS"
+                                ? "bg-emerald-950/70 text-emerald-300 border-emerald-600/70"
+                                : c.paymentStatus === "MENUNGGU_VALIDASI"
+                                ? "bg-amber-950/70 text-amber-300 border-amber-600/70"
+                                : c.paymentStatus === "DITOLAK"
+                                ? "bg-rose-950/70 text-rose-300 border-rose-600/70"
+                                : "bg-slate-950 text-slate-300 border-slate-700"
+                            }`}
+                            title="Ubah status pembayaran hanya untuk kategori ini"
+                          >
+                            <option value="LUNAS">LUNAS</option>
+                            <option value="PENDING">PENDING</option>
+                            <option value="MENUNGGU_VALIDASI">MENUNGGU VALIDASI</option>
+                            <option value="DITOLAK">DITOLAK</option>
+                          </select>
+
                           {c.gbtLabel && c.gbtLabel !== "-" && (
                             <span className="text-[10px] font-mono text-amber-400 bg-amber-500/10 px-1.5 py-0.5 rounded border border-amber-500/20 font-bold">
                               GBT: {c.gbtLabel}
@@ -1385,9 +1443,9 @@ export default function ParticipantsPage() {
                           {c.pCatId && (
                             <button
                               type="button"
-                              disabled={togglingFreePassCatId === c.pCatId}
+                              disabled={!c.pCatId || c.pCatId.startsWith("new-") || togglingFreePassCatId === c.pCatId}
                               onClick={() => handleToggleCategoryFreePass(c.pCatId, !c.isFreePass)}
-                              className={`px-2 py-1 rounded text-[11px] font-semibold border transition-all cursor-pointer ${
+                              className={`px-2 py-1 rounded text-[11px] font-semibold border transition-all cursor-pointer disabled:opacity-50 ${
                                 c.isFreePass
                                   ? "bg-amber-950/50 text-amber-300 border-amber-700/60 hover:bg-amber-900/60"
                                   : "bg-slate-800 text-slate-300 border-slate-700 hover:bg-slate-700"
@@ -1437,6 +1495,18 @@ export default function ParticipantsPage() {
                         ))}
                     </select>
 
+                    <select
+                      value={newCatStatus}
+                      onChange={(e) => setNewCatStatus(e.target.value)}
+                      disabled={isNewCatFreePass}
+                      className="bg-slate-950 border border-slate-800 rounded-lg px-2.5 py-2 text-xs text-white focus:outline-none focus:border-blue-500 disabled:opacity-50"
+                      title="Status pembayaran awal kategori ini"
+                    >
+                      <option value="PENDING">PENDING</option>
+                      <option value="LUNAS">LUNAS</option>
+                      <option value="MENUNGGU_VALIDASI">MENUNGGU VALIDASI</option>
+                    </select>
+
                     <button
                       type="button"
                       disabled={!selectedNewCat || addingCat}
@@ -1455,7 +1525,7 @@ export default function ParticipantsPage() {
                       onChange={(e) => setIsNewCatFreePass(e.target.checked)}
                       className="rounded border-slate-700 text-amber-500 focus:ring-amber-500 w-3.5 h-3.5"
                     />
-                    <span>Daftarkan kategori baru ini sebagai <strong className="text-amber-400">Free Pass (Rp 0)</strong></span>
+                    <span>Daftarkan kategori baru ini sebagai <strong className="text-amber-400">Free Pass (Rp 0 & LUNAS)</strong></span>
                   </label>
                 </div>
               </div>
@@ -1468,7 +1538,7 @@ export default function ParticipantsPage() {
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div>
-                    <label className="block text-slate-400 mb-1">Status Pembayaran</label>
+                    <label className="block text-slate-400 mb-1">Status Pembayaran Global</label>
                     <select
                       value={editForm.status}
                       onChange={(e) => setEditForm({ ...editForm, status: e.target.value })}
@@ -1479,6 +1549,15 @@ export default function ParticipantsPage() {
                       <option value="MENUNGGU_VALIDASI">MENUNGGU VALIDASI</option>
                       <option value="DITOLAK">DITOLAK</option>
                     </select>
+                    <label className="flex items-start gap-2 mt-2 cursor-pointer select-none text-[11px] text-slate-300">
+                      <input
+                        type="checkbox"
+                        checked={editForm.updateAllCategoriesStatus || false}
+                        onChange={(e) => setEditForm({ ...editForm, updateAllCategoriesStatus: e.target.checked })}
+                        className="rounded border-slate-700 text-red-600 focus:ring-red-500 w-3.5 h-3.5 mt-0.5"
+                      />
+                      <span>Terapkan status di atas ke <strong>SEMUA kategori</strong> atlet ini saat tombol simpan ditekan</span>
+                    </label>
                   </div>
 
                   <div>
