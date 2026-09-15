@@ -24,6 +24,12 @@ import {
   Users,
   Layers,
   FileSpreadsheet,
+  Eye,
+  Camera,
+  Upload,
+  ExternalLink,
+  ImageIcon,
+  Gift,
 } from "lucide-react";
 import { toast } from "sonner";
 import { sortCategoriesCanonical } from "@/lib/categoryOrder";
@@ -96,10 +102,49 @@ export default function ParticipantsPage() {
     updateAllInOrder: false,
   });
   const [selectedNewCat, setSelectedNewCat] = useState("");
+  const [isNewCatFreePass, setIsNewCatFreePass] = useState(false);
+  const [addFreePassCategoryIds, setAddFreePassCategoryIds] = useState<string[]>([]);
+  const [togglingFreePassCatId, setTogglingFreePassCatId] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [addingCat, setAddingCat] = useState(false);
   const [removingCatId, setRemovingCatId] = useState<string | null>(null);
   const [syncing, setSyncing] = useState(false);
+
+  // Bukti Modal State
+  const [buktiModal, setBuktiModal] = useState<{
+    isOpen: boolean;
+    participant: any | null;
+    currentUrl: string;
+  }>({
+    isOpen: false,
+    participant: null,
+    currentUrl: "",
+  });
+  const [uploadingBukti, setUploadingBukti] = useState(false);
+
+  // Photo Modal State (Foto Absen & Official Pass)
+  const [photoModal, setPhotoModal] = useState<{
+    isOpen: boolean;
+    title: string;
+    subtitle: string;
+    url: string;
+  }>({
+    isOpen: false,
+    title: "",
+    subtitle: "",
+    url: "",
+  });
+
+  const getPhotoUrl = (url?: string) => {
+    if (!url) return "";
+    if (url.startsWith("http://") || url.startsWith("https://")) return url;
+    const base =
+      process.env.NEXT_PUBLIC_API_URL ||
+      (typeof window !== "undefined" && window.location.hostname.includes("sangsakala.com")
+        ? "https://api.sangsakala.com"
+        : "http://localhost:4000");
+    return `${base.replace(/\/+$/, "")}${url.startsWith("/") ? "" : "/"}${url}`;
+  };
 
   const loadOrdersSummary = async () => {
     try {
@@ -226,6 +271,7 @@ export default function ParticipantsPage() {
       koordinatorProvinsi: "",
       koordinatorKabupatenKota: "",
     });
+    setAddFreePassCategoryIds([]);
     setOrderSearch("");
     setIsAddOpen(true);
   };
@@ -247,9 +293,17 @@ export default function ParticipantsPage() {
 
     setSubmittingAdd(true);
     try {
+      const payload = {
+        ...addForm,
+        freePassCategoryIds: addFreePassCategoryIds,
+        categories: addForm.categoryIds.map((id) => ({
+          categoryId: id,
+          isFreePass: addFreePassCategoryIds.includes(id),
+        })),
+      };
       const res = await fetchApi("/admin/participants", {
         method: "POST",
-        body: JSON.stringify(addForm),
+        body: JSON.stringify(payload),
       });
 
       if (res.success) {
@@ -278,6 +332,72 @@ export default function ParticipantsPage() {
     });
   };
 
+  const toggleFreePassInAdd = (catId: string) => {
+    setAddFreePassCategoryIds((prev) =>
+      prev.includes(catId) ? prev.filter((id) => id !== catId) : [...prev, catId]
+    );
+  };
+
+  const handleToggleCategoryFreePass = async (pCatId: string, isFreePass: boolean) => {
+    if (!editingPart || !pCatId) return;
+    setTogglingFreePassCatId(pCatId);
+    try {
+      const res = await fetchApi(`/admin/participant-categories/${pCatId}/free-pass`, {
+        method: "PATCH",
+        body: JSON.stringify({ isFreePass }),
+      });
+      if (res.success) {
+        toast.success(res.message || (isFreePass ? "Kategori dijadikan Free Pass!" : "Free Pass kategori dibatalkan"));
+        setEditingPart((prev: any) => {
+          if (!prev) return prev;
+          return {
+            ...prev,
+            categories: (prev.categories || []).map((c: any) =>
+              c.pCatId === pCatId ? { ...c, isFreePass } : c
+            ),
+          };
+        });
+        await loadData();
+      } else {
+        toast.error(res.message || "Gagal mengubah status Free Pass");
+      }
+    } catch (err: any) {
+      toast.error("Terjadi kesalahan jaringan");
+    } finally {
+      setTogglingFreePassCatId(null);
+    }
+  };
+
+  const handleUploadBukti = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file || !buktiModal.participant) return;
+    setUploadingBukti(true);
+    const toastId = toast.loading("Mengunggah bukti pembayaran...");
+    try {
+      const formData = new FormData();
+      formData.append("bukti", file);
+      const res = await fetchApi(`/admin/participants/${buktiModal.participant.id}/payment-proof`, {
+        method: "POST",
+        body: formData,
+      });
+      if (res.success) {
+        toast.success(res.message || "Bukti pembayaran berhasil diunggah!", { id: toastId });
+        setBuktiModal((prev) => ({
+          ...prev,
+          currentUrl: res.buktiUrl,
+        }));
+        await loadData();
+      } else {
+        toast.error(res.message || "Gagal mengunggah bukti pembayaran", { id: toastId });
+      }
+    } catch (err: any) {
+      toast.error("Terjadi kesalahan saat unggah bukti", { id: toastId });
+    } finally {
+      setUploadingBukti(false);
+      e.target.value = "";
+    }
+  };
+
   const openEditModal = (p: any) => {
     setEditingPart(p);
     setEditForm({
@@ -303,6 +423,7 @@ export default function ParticipantsPage() {
       updateAllInOrder: false,
     });
     setSelectedNewCat("");
+    setIsNewCatFreePass(false);
   };
 
   const handleSaveEdit = async (e: React.FormEvent) => {
@@ -339,6 +460,7 @@ export default function ParticipantsPage() {
         body: JSON.stringify({
           categoryId: selectedNewCat,
           paymentStatus: editForm.status,
+          isFreePass: isNewCatFreePass,
         }),
       });
 
@@ -359,11 +481,13 @@ export default function ParticipantsPage() {
                 paymentStatus: editForm.status,
                 hadir: editForm.hadir,
                 gbtLabel: "-",
+                isFreePass: isNewCatFreePass,
               },
             ],
           });
         }
         setSelectedNewCat("");
+        setIsNewCatFreePass(false);
         loadData();
       } else {
         toast.error(res.message || "Gagal menambahkan kategori");
@@ -602,18 +726,8 @@ export default function ParticipantsPage() {
                 </th>
                 <th className="px-5 py-4 cursor-pointer hover:text-white transition-colors" onClick={() => handleSort("category")}>
                   <div className="flex items-center gap-1.5">
-                    <span>Kategori</span>
+                    <span>Kategori & G-BT</span>
                     {sortField === "category" ? (
-                      sortDirection === "asc" ? <ArrowUp className="w-3.5 h-3.5 text-red-400" /> : <ArrowDown className="w-3.5 h-3.5 text-red-400" />
-                    ) : (
-                      <ArrowUpDown className="w-3 h-3 text-slate-600" />
-                    )}
-                  </div>
-                </th>
-                <th className="px-5 py-4 cursor-pointer hover:text-white transition-colors" onClick={() => handleSort("gbt")}>
-                  <div className="flex items-center gap-1.5">
-                    <span>G-BT</span>
-                    {sortField === "gbt" ? (
                       sortDirection === "asc" ? <ArrowUp className="w-3.5 h-3.5 text-red-400" /> : <ArrowDown className="w-3.5 h-3.5 text-red-400" />
                     ) : (
                       <ArrowUpDown className="w-3 h-3 text-slate-600" />
@@ -646,13 +760,13 @@ export default function ParticipantsPage() {
             <tbody className="divide-y divide-slate-800/60">
               {loading ? (
                 <tr>
-                  <td colSpan={9} className="px-5 py-10 text-center text-slate-500">
+                  <td colSpan={8} className="px-5 py-10 text-center text-slate-500">
                     Memuat data atlet...
                   </td>
                 </tr>
               ) : sortedParticipants.length === 0 ? (
                 <tr>
-                  <td colSpan={9} className="px-5 py-10 text-center text-slate-500">
+                  <td colSpan={8} className="px-5 py-10 text-center text-slate-500">
                     Tidak ada data atlet yang sesuai.
                   </td>
                 </tr>
@@ -724,47 +838,171 @@ export default function ParticipantsPage() {
                       )}
                     </td>
                     <td className="px-5 py-4">
-                      <div className="flex flex-wrap gap-1">
-                        {p.categories.map((c: any) => (
-                          <span
-                            key={c.pCatId}
-                            className="bg-slate-800 text-slate-300 px-2 py-0.5 rounded text-xs border border-slate-700 font-medium"
-                          >
-                            {c.categoryName}
-                          </span>
-                        ))}
+                      <div className="flex flex-col gap-1.5">
+                        {p.categories && p.categories.length > 0 ? (
+                          p.categories.map((c: any) => {
+                            const hasGbt = c.gbtLabel && c.gbtLabel !== "-";
+                            return (
+                              <div
+                                key={c.pCatId || c.categoryId}
+                                className="flex flex-wrap items-center gap-1.5 p-1.5 rounded-lg bg-slate-950/60 border border-slate-800/80 text-xs"
+                              >
+                                <span className="font-semibold text-white">{c.categoryName}</span>
+
+                                {c.isFreePass && (
+                                  <span className="inline-flex items-center gap-0.5 text-[10px] bg-amber-500/20 text-amber-300 px-1.5 py-0.5 rounded border border-amber-500/30 font-bold">
+                                    🎁 Free Pass
+                                  </span>
+                                )}
+
+                                {c.isOfficial && (
+                                  <span className="text-[10px] bg-indigo-900/60 text-indigo-300 px-1.5 py-0.5 rounded border border-indigo-700/50 font-semibold">
+                                    Official
+                                  </span>
+                                )}
+
+                                <span
+                                  className={`font-mono text-[11px] px-1.5 py-0.5 rounded border font-bold ${
+                                    hasGbt
+                                      ? "text-amber-400 bg-amber-500/10 border-amber-500/30"
+                                      : "text-slate-500 bg-slate-900 border-slate-800"
+                                  }`}
+                                  title={`Nomor Bantalan G-BT Kualifikasi untuk ${c.categoryName}`}
+                                >
+                                  GBT: {c.gbtLabel || "-"}
+                                </span>
+                              </div>
+                            );
+                          })
+                        ) : (
+                          <span className="text-slate-500 text-xs">-</span>
+                        )}
                       </div>
                     </td>
                     <td className="px-5 py-4">
-                      <span className="font-mono font-bold text-amber-400 bg-amber-500/10 border border-amber-500/20 px-2 py-0.5 rounded text-xs">
-                        {p.primaryGbt}
-                      </span>
+                      <div className="flex flex-col gap-1.5 items-start">
+                        {p.primaryStatus === "LUNAS" ? (
+                          <span className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-400 bg-emerald-500/10 px-2.5 py-1 rounded-full border border-emerald-500/20">
+                            <CheckCircle className="w-3 h-3" />
+                            <span>Lunas</span>
+                          </span>
+                        ) : p.primaryStatus === "MENUNGGU_VALIDASI" ? (
+                          <span className="inline-flex items-center gap-1 text-xs font-semibold text-amber-400 bg-amber-500/10 px-2.5 py-1 rounded-full border border-amber-500/20">
+                            <Clock className="w-3 h-3" />
+                            <span>Validasi</span>
+                          </span>
+                        ) : (
+                          <span className="inline-flex items-center gap-1 text-xs font-semibold text-slate-400 bg-slate-800 px-2.5 py-1 rounded-full border border-slate-700">
+                            <span>{p.primaryStatus}</span>
+                          </span>
+                        )}
+
+                        {/* Bukti Bayar Button */}
+                        {(() => {
+                          const activeBukti = p.buktiUrl || p.categories?.find((c: any) => c.buktiUrl)?.buktiUrl;
+                          if (activeBukti) {
+                            return (
+                              <button
+                                type="button"
+                                onClick={() => setBuktiModal({ isOpen: true, participant: p, currentUrl: activeBukti })}
+                                className="inline-flex items-center gap-1 text-[11px] font-medium text-cyan-400 hover:text-cyan-300 bg-cyan-950/40 hover:bg-cyan-900/50 px-2 py-0.5 rounded border border-cyan-800/60 transition-colors cursor-pointer"
+                                title="Lihat / Ganti Bukti Pembayaran"
+                              >
+                                <Eye className="w-3 h-3" />
+                                <span>Bukti Bayar</span>
+                              </button>
+                            );
+                          }
+                          return (
+                            <button
+                              type="button"
+                              onClick={() => setBuktiModal({ isOpen: true, participant: p, currentUrl: "" })}
+                              className="inline-flex items-center gap-1 text-[10px] text-slate-500 hover:text-slate-300 bg-slate-950 px-2 py-0.5 rounded border border-dashed border-slate-800 hover:border-slate-700 transition-colors cursor-pointer"
+                              title="Unggah Bukti Pembayaran Manual"
+                            >
+                              <Upload className="w-2.5 h-2.5" />
+                              <span>+ Bukti</span>
+                            </button>
+                          );
+                        })()}
+                      </div>
                     </td>
                     <td className="px-5 py-4">
-                      {p.primaryStatus === "LUNAS" ? (
-                        <span className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-400 bg-emerald-500/10 px-2.5 py-1 rounded-full border border-emerald-500/20">
-                          <CheckCircle className="w-3 h-3" />
-                          <span>Lunas</span>
-                        </span>
-                      ) : p.primaryStatus === "MENUNGGU_VALIDASI" ? (
-                        <span className="inline-flex items-center gap-1 text-xs font-semibold text-amber-400 bg-amber-500/10 px-2.5 py-1 rounded-full border border-amber-500/20">
-                          <Clock className="w-3 h-3" />
-                          <span>Validasi</span>
-                        </span>
-                      ) : (
-                        <span className="inline-flex items-center gap-1 text-xs font-semibold text-slate-400 bg-slate-800 px-2.5 py-1 rounded-full border border-slate-700">
-                          <span>{p.primaryStatus}</span>
-                        </span>
-                      )}
-                    </td>
-                    <td className="px-5 py-4">
-                      {p.primaryHadir ? (
-                        <span className="text-xs font-semibold text-indigo-400 bg-indigo-500/10 px-2 py-0.5 rounded">
-                          Hadir
-                        </span>
-                      ) : (
-                        <span className="text-xs text-slate-500">-</span>
-                      )}
+                      <div className="flex flex-col gap-1 items-start">
+                        {(() => {
+                          const isOfficial = p.isOfficial || p.categories?.some((c: any) => c.isOfficial);
+                          const fotoAbsen = p.fotoAbsenUrl || p.categories?.find((c: any) => c.fotoAbsenUrl)?.fotoAbsenUrl;
+
+                          if (isOfficial) {
+                            return (
+                              <div className="flex flex-col gap-1">
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    if (p.fotoUrl) {
+                                      setPhotoModal({
+                                        isOpen: true,
+                                        title: `Foto Official Pass — ${p.name}`,
+                                        subtitle: `Klub: ${p.kontingen || "-"} • ID: ${p.uniqueId}`,
+                                        url: p.fotoUrl,
+                                      });
+                                    } else {
+                                      toast.info("Official ini belum mengunggah foto pass");
+                                    }
+                                  }}
+                                  className={`inline-flex items-center gap-1 text-[11px] font-semibold px-2 py-0.5 rounded border transition-all ${
+                                    p.fotoUrl
+                                      ? "bg-purple-950/50 text-purple-300 border-purple-800/60 hover:bg-purple-900/60 cursor-pointer"
+                                      : "bg-slate-900 text-slate-400 border-slate-800 cursor-default"
+                                  }`}
+                                  title={p.fotoUrl ? "Klik untuk melihat Foto Official Pass" : "Foto pass belum diunggah"}
+                                >
+                                  <Camera className="w-3 h-3 text-purple-400" />
+                                  <span>Official Pass</span>
+                                  {p.fotoUrl && <span className="text-[9px] bg-purple-800/60 px-1 rounded">Foto</span>}
+                                </button>
+                                <span className={`text-[10px] font-medium px-1.5 py-0.2 rounded self-start ${
+                                  p.primaryHadir
+                                    ? "bg-emerald-500/10 text-emerald-400 border border-emerald-500/20"
+                                    : "text-slate-500"
+                                }`}>
+                                  {p.primaryHadir ? "✓ Hadir" : "Belum Hadir"}
+                                </span>
+                              </div>
+                            );
+                          }
+
+                          // Regular Athlete
+                          if (p.primaryHadir) {
+                            return (
+                              <div className="flex items-center gap-1.5">
+                                <span className="text-xs font-semibold text-emerald-400 bg-emerald-500/10 px-2 py-0.5 rounded border border-emerald-500/20">
+                                  Hadir
+                                </span>
+                                {fotoAbsen && (
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      setPhotoModal({
+                                        isOpen: true,
+                                        title: `Foto Absensi Lapangan — ${p.name}`,
+                                        subtitle: `Klub: ${p.kontingen || "-"} • ID: ${p.uniqueId}`,
+                                        url: fotoAbsen,
+                                      })
+                                    }
+                                    className="p-1 rounded bg-indigo-950/60 hover:bg-indigo-900/70 text-indigo-300 border border-indigo-800/50 transition-colors cursor-pointer"
+                                    title="Lihat Foto Absen Atlet"
+                                  >
+                                    <Camera className="w-3 h-3" />
+                                  </button>
+                                )}
+                              </div>
+                            );
+                          }
+
+                          return <span className="text-xs text-slate-500">-</span>;
+                        })()}
+                      </div>
                     </td>
                     <td className="px-5 py-4 text-center">
                       <div className="flex items-center justify-center gap-1.5">
@@ -1120,25 +1358,60 @@ export default function ParticipantsPage() {
                 </div>
 
                 {/* List Badges Kategori Saat Ini */}
-                <div className="flex flex-wrap gap-2">
+                <div className="flex flex-col gap-2">
                   {editingPart.categories && editingPart.categories.length > 0 ? (
                     editingPart.categories.map((c: any) => (
                       <div
                         key={c.categoryId || c.pCatId}
-                        className="flex items-center gap-2 bg-slate-900 border border-slate-700 text-slate-200 px-3 py-1.5 rounded-lg text-xs"
+                        className="flex flex-wrap items-center justify-between gap-2 bg-slate-900 border border-slate-700 text-slate-200 p-2.5 rounded-lg text-xs"
                       >
-                        <Tag className="w-3 h-3 text-red-400" />
-                        <span className="font-semibold text-white">{c.categoryName}</span>
-                        <span className="text-[10px] text-slate-400 font-mono">({c.paymentStatus})</span>
-                        <button
-                          type="button"
-                          disabled={removingCatId === c.categoryId}
-                          onClick={() => handleRemoveCategory(c.categoryId, c.categoryName)}
-                          className="text-slate-400 hover:text-red-400 hover:bg-red-500/10 p-1 rounded transition-colors ml-1"
-                          title={`Hapus dari ${c.categoryName}`}
-                        >
-                          <Trash2 className="w-3 h-3" />
-                        </button>
+                        <div className="flex items-center gap-2 flex-wrap">
+                          <Tag className="w-3.5 h-3.5 text-red-400" />
+                          <span className="font-semibold text-white">{c.categoryName}</span>
+                          <span className="text-[10px] text-slate-400 font-mono">({c.paymentStatus})</span>
+                          {c.gbtLabel && c.gbtLabel !== "-" && (
+                            <span className="text-[10px] font-mono text-amber-400 bg-amber-500/10 px-1.5 py-0.5 rounded border border-amber-500/20 font-bold">
+                              GBT: {c.gbtLabel}
+                            </span>
+                          )}
+                          {c.isFreePass && (
+                            <span className="text-[10px] bg-amber-500/20 text-amber-300 px-1.5 py-0.5 rounded border border-amber-500/30 font-bold">
+                              🎁 Free Pass
+                            </span>
+                          )}
+                        </div>
+
+                        <div className="flex items-center gap-1.5 ml-auto">
+                          {c.pCatId && (
+                            <button
+                              type="button"
+                              disabled={togglingFreePassCatId === c.pCatId}
+                              onClick={() => handleToggleCategoryFreePass(c.pCatId, !c.isFreePass)}
+                              className={`px-2 py-1 rounded text-[11px] font-semibold border transition-all cursor-pointer ${
+                                c.isFreePass
+                                  ? "bg-amber-950/50 text-amber-300 border-amber-700/60 hover:bg-amber-900/60"
+                                  : "bg-slate-800 text-slate-300 border-slate-700 hover:bg-slate-700"
+                              }`}
+                              title={c.isFreePass ? "Batalkan status Free Pass" : "Jadikan kategori ini Free Pass (Rp 0)"}
+                            >
+                              {togglingFreePassCatId === c.pCatId
+                                ? "Memproses..."
+                                : c.isFreePass
+                                ? "Batalkan Free Pass"
+                                : "⭐ Jadikan Free Pass"}
+                            </button>
+                          )}
+
+                          <button
+                            type="button"
+                            disabled={removingCatId === c.categoryId}
+                            onClick={() => handleRemoveCategory(c.categoryId, c.categoryName)}
+                            className="text-slate-400 hover:text-red-400 hover:bg-red-500/10 p-1.5 rounded transition-colors cursor-pointer"
+                            title={`Hapus dari ${c.categoryName}`}
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
                       </div>
                     ))
                   ) : (
@@ -1147,31 +1420,43 @@ export default function ParticipantsPage() {
                 </div>
 
                 {/* Form Tambah Kategori Baru */}
-                <div className="pt-2 border-t border-slate-800/80 flex items-center gap-2">
-                  <select
-                    value={selectedNewCat}
-                    onChange={(e) => setSelectedNewCat(e.target.value)}
-                    className="flex-1 bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-xs text-white focus:outline-none focus:border-blue-500"
-                  >
-                    <option value="">-- Tambah ke Kategori Lain --</option>
-                    {categories
-                      .filter((c) => !editingPart.categories?.some((ec: any) => ec.categoryId === c.id))
-                      .map((c) => (
-                        <option key={c.id} value={c.id}>
-                          {c.name} {c.isOfficial ? "(Official)" : ""}
-                        </option>
-                      ))}
-                  </select>
+                <div className="pt-2 border-t border-slate-800/80 space-y-2">
+                  <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
+                    <select
+                      value={selectedNewCat}
+                      onChange={(e) => setSelectedNewCat(e.target.value)}
+                      className="flex-1 bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-xs text-white focus:outline-none focus:border-blue-500"
+                    >
+                      <option value="">-- Tambah ke Kategori Lain --</option>
+                      {categories
+                        .filter((c) => !editingPart.categories?.some((ec: any) => ec.categoryId === c.id))
+                        .map((c) => (
+                          <option key={c.id} value={c.id}>
+                            {c.name} {c.isOfficial ? "(Official)" : ""}
+                          </option>
+                        ))}
+                    </select>
 
-                  <button
-                    type="button"
-                    disabled={!selectedNewCat || addingCat}
-                    onClick={handleAddCategory}
-                    className="flex items-center gap-1.5 bg-blue-600 hover:bg-blue-500 text-white px-3 py-2 rounded-lg text-xs font-semibold shadow-sm transition-all disabled:opacity-50"
-                  >
-                    <Plus className="w-3.5 h-3.5" />
-                    <span>{addingCat ? "Menambah..." : "Tambah Kategori"}</span>
-                  </button>
+                    <button
+                      type="button"
+                      disabled={!selectedNewCat || addingCat}
+                      onClick={handleAddCategory}
+                      className="flex items-center justify-center gap-1.5 bg-blue-600 hover:bg-blue-500 text-white px-3 py-2 rounded-lg text-xs font-semibold shadow-sm transition-all disabled:opacity-50 cursor-pointer"
+                    >
+                      <Plus className="w-3.5 h-3.5" />
+                      <span>{addingCat ? "Menambah..." : "Tambah Kategori"}</span>
+                    </button>
+                  </div>
+
+                  <label className="flex items-center gap-2 cursor-pointer select-none text-[11px] text-slate-300">
+                    <input
+                      type="checkbox"
+                      checked={isNewCatFreePass}
+                      onChange={(e) => setIsNewCatFreePass(e.target.checked)}
+                      className="rounded border-slate-700 text-amber-500 focus:ring-amber-500 w-3.5 h-3.5"
+                    />
+                    <span>Daftarkan kategori baru ini sebagai <strong className="text-amber-400">Free Pass (Rp 0)</strong></span>
+                  </label>
                 </div>
               </div>
 
@@ -1629,35 +1914,62 @@ export default function ParticipantsPage() {
                   </span>
                 </div>
 
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 max-h-48 overflow-y-auto pr-1">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 max-h-56 overflow-y-auto pr-1">
                   {categories.map((c) => {
                     const isSelected = addForm.categoryIds.includes(c.id);
+                    const isFreePass = addFreePassCategoryIds.includes(c.id);
                     return (
                       <div
                         key={c.id}
-                        onClick={() => toggleCategoryInAdd(c.id)}
-                        className={`p-2.5 rounded-lg border cursor-pointer flex items-center justify-between transition-all ${
+                        className={`p-2.5 rounded-lg border transition-all space-y-1.5 ${
                           isSelected
-                            ? "bg-red-950/40 border-red-500 text-white"
+                            ? "bg-red-950/30 border-red-500/80 text-white"
                             : "bg-slate-900 border-slate-800 text-slate-300 hover:border-slate-700"
                         }`}
                       >
-                        <div className="flex items-center gap-2">
-                          <div
-                            className={`w-4 h-4 rounded border flex items-center justify-center text-[10px] ${
-                              isSelected
-                                ? "bg-red-600 border-red-500 text-white"
-                                : "border-slate-700 bg-slate-950"
-                            }`}
-                          >
-                            {isSelected ? "✓" : ""}
+                        <div
+                          onClick={() => toggleCategoryInAdd(c.id)}
+                          className="flex items-center justify-between cursor-pointer"
+                        >
+                          <div className="flex items-center gap-2 min-w-0">
+                            <div
+                              className={`w-4 h-4 rounded border flex items-center justify-center text-[10px] shrink-0 ${
+                                isSelected
+                                  ? "bg-red-600 border-red-500 text-white"
+                                  : "border-slate-700 bg-slate-950"
+                              }`}
+                            >
+                              {isSelected ? "✓" : ""}
+                            </div>
+                            <span className="font-medium text-xs truncate">{c.name}</span>
                           </div>
-                          <span className="font-medium text-xs">{c.name}</span>
+                          {c.isOfficial && (
+                            <span className="text-[10px] bg-amber-900/50 text-amber-300 px-1.5 py-0.5 rounded border border-amber-700/50 font-semibold shrink-0">
+                              Official
+                            </span>
+                          )}
                         </div>
-                        {c.isOfficial && (
-                          <span className="text-[10px] bg-amber-900/50 text-amber-300 px-1.5 py-0.5 rounded border border-amber-700/50 font-semibold">
-                            Official
-                          </span>
+
+                        {isSelected && (
+                          <div className="pt-1 border-t border-slate-800/80 flex items-center justify-between pl-6">
+                            <label
+                              onClick={(e) => e.stopPropagation()}
+                              className="flex items-center gap-1.5 cursor-pointer text-[10px] text-amber-300 select-none"
+                            >
+                              <input
+                                type="checkbox"
+                                checked={isFreePass}
+                                onChange={() => toggleFreePassInAdd(c.id)}
+                                className="rounded border-amber-700 text-amber-500 focus:ring-amber-500 w-3 h-3"
+                              />
+                              <span>Free Pass (Rp 0)</span>
+                            </label>
+                            {isFreePass && (
+                              <span className="text-[9px] bg-amber-500/20 text-amber-300 px-1 rounded font-bold">
+                                GRATIS
+                              </span>
+                            )}
+                          </div>
                         )}
                       </div>
                     );
@@ -1698,6 +2010,175 @@ export default function ParticipantsPage() {
                 </button>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+
+      {/* Bukti Pembayaran Modal */}
+      {buktiModal.isOpen && buktiModal.participant && (
+        <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4 animate-in fade-in duration-150">
+          <div className="bg-slate-900 border border-slate-800 rounded-2xl w-full max-w-lg max-h-[92vh] flex flex-col shadow-2xl overflow-hidden">
+            {/* Header */}
+            <div className="p-4 border-b border-slate-800 flex items-center justify-between bg-slate-950/60">
+              <div>
+                <h2 className="text-base font-bold text-white flex items-center gap-2">
+                  <Eye className="w-4 h-4 text-cyan-400" />
+                  <span>Bukti Pembayaran</span>
+                </h2>
+                <p className="text-xs text-slate-400 mt-0.5">
+                  {buktiModal.participant.name} ({buktiModal.participant.uniqueId}) • Order:{" "}
+                  <span className="font-mono text-cyan-300 font-semibold">{buktiModal.participant.orderId || "-"}</span>
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setBuktiModal({ isOpen: false, participant: null, currentUrl: "" })}
+                className="text-slate-400 hover:text-white p-1.5 rounded-lg hover:bg-slate-800 transition-colors cursor-pointer"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            {/* Body */}
+            <div className="p-4 sm:p-6 overflow-y-auto space-y-4 flex-1 flex flex-col items-center">
+              {buktiModal.currentUrl ? (
+                <div className="w-full space-y-3">
+                  {buktiModal.currentUrl.split(",").map((urlItem: string, idx: number) => {
+                    const fullUrl = getPhotoUrl(urlItem.trim());
+                    if (!fullUrl) return null;
+                    return (
+                      <div key={idx} className="space-y-2">
+                        <div className="rounded-xl overflow-hidden border border-slate-800 bg-slate-950 flex items-center justify-center max-h-[360px]">
+                          <img
+                            src={fullUrl}
+                            alt={`Bukti #${idx + 1}`}
+                            className="max-h-[360px] w-auto object-contain rounded-lg"
+                            onError={(e: any) => {
+                              e.target.style.display = "none";
+                            }}
+                          />
+                        </div>
+                        <div className="flex items-center justify-between text-xs text-slate-400 px-1">
+                          <span>Bukti Transfer {buktiModal.currentUrl.includes(",") ? `#${idx + 1}` : ""}</span>
+                          <a
+                            href={fullUrl}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="text-cyan-400 hover:text-cyan-300 hover:underline flex items-center gap-1 text-[11px]"
+                          >
+                            <ExternalLink className="w-3 h-3" />
+                            <span>Buka Ukuran Asli</span>
+                          </a>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              ) : (
+                <div className="py-12 text-center text-slate-500 space-y-2">
+                  <ImageIcon className="w-12 h-12 mx-auto text-slate-700" />
+                  <p className="text-xs">Belum ada bukti pembayaran yang diunggah untuk order ini.</p>
+                </div>
+              )}
+
+              {/* Upload / Ganti Bukti Form */}
+              <div className="w-full pt-4 border-t border-slate-800 mt-2 space-y-2">
+                <label className="block text-xs font-semibold text-slate-300">
+                  {buktiModal.currentUrl ? "Ganti / Unggah Bukti Baru" : "Unggah Bukti Pembayaran"}
+                </label>
+                <div className="flex items-center gap-2">
+                  <label className="flex-1 flex items-center justify-center gap-2 bg-slate-800 hover:bg-slate-700 text-slate-200 px-4 py-2 rounded-lg text-xs font-semibold border border-slate-700 transition-colors cursor-pointer disabled:opacity-50">
+                    <Upload className="w-3.5 h-3.5 text-cyan-400" />
+                    <span>{uploadingBukti ? "Mengunggah..." : "Pilih File Foto Bukti"}</span>
+                    <input
+                      type="file"
+                      accept="image/*"
+                      disabled={uploadingBukti}
+                      onChange={handleUploadBukti}
+                      className="hidden"
+                    />
+                  </label>
+                </div>
+                <p className="text-[10px] text-slate-500">
+                  Format file gambar (JPG, PNG, WEBP). Bukti akan disimpan dan terhubung dengan Order {buktiModal.participant.orderId}.
+                </p>
+              </div>
+            </div>
+
+            {/* Footer */}
+            <div className="p-3 border-t border-slate-800 bg-slate-950/80 flex items-center justify-end">
+              <button
+                type="button"
+                onClick={() => setBuktiModal({ isOpen: false, participant: null, currentUrl: "" })}
+                className="px-4 py-1.5 rounded-lg text-xs font-semibold text-slate-400 hover:text-white bg-slate-800 hover:bg-slate-700 transition-colors cursor-pointer"
+              >
+                Tutup
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Photo Preview Modal (Foto Absen & Official Pass) */}
+      {photoModal.isOpen && (
+        <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4 animate-in fade-in duration-150">
+          <div className="bg-slate-900 border border-slate-800 rounded-2xl w-full max-w-md max-h-[92vh] flex flex-col shadow-2xl overflow-hidden">
+            {/* Header */}
+            <div className="p-4 border-b border-slate-800 flex items-center justify-between bg-slate-950/60">
+              <div>
+                <h2 className="text-sm sm:text-base font-bold text-white flex items-center gap-2">
+                  <Camera className="w-4 h-4 text-purple-400" />
+                  <span>{photoModal.title}</span>
+                </h2>
+                {photoModal.subtitle && (
+                  <p className="text-xs text-slate-400 mt-0.5">{photoModal.subtitle}</p>
+                )}
+              </div>
+              <button
+                type="button"
+                onClick={() => setPhotoModal({ isOpen: false, title: "", subtitle: "", url: "" })}
+                className="text-slate-400 hover:text-white p-1.5 rounded-lg hover:bg-slate-800 transition-colors cursor-pointer"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            {/* Body */}
+            <div className="p-4 sm:p-6 overflow-y-auto flex flex-col items-center justify-center">
+              <div className="rounded-xl overflow-hidden border border-slate-800 bg-slate-950 flex items-center justify-center max-h-[420px] w-full">
+                <img
+                  src={getPhotoUrl(photoModal.url)}
+                  alt={photoModal.title}
+                  className="max-h-[420px] w-auto object-contain rounded-lg shadow-inner"
+                  onError={(e: any) => {
+                    e.target.style.display = "none";
+                  }}
+                />
+              </div>
+              <div className="w-full flex items-center justify-between mt-3 text-xs text-slate-400">
+                <span>Pratinjau Foto</span>
+                <a
+                  href={getPhotoUrl(photoModal.url)}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="text-purple-400 hover:text-purple-300 hover:underline flex items-center gap-1 text-[11px]"
+                >
+                  <ExternalLink className="w-3 h-3" />
+                  <span>Buka Ukuran Penuh</span>
+                </a>
+              </div>
+            </div>
+
+            {/* Footer */}
+            <div className="p-3 border-t border-slate-800 bg-slate-950/80 flex items-center justify-end">
+              <button
+                type="button"
+                onClick={() => setPhotoModal({ isOpen: false, title: "", subtitle: "", url: "" })}
+                className="px-4 py-1.5 rounded-lg text-xs font-semibold text-slate-400 hover:text-white bg-slate-800 hover:bg-slate-700 transition-colors cursor-pointer"
+              >
+                Tutup
+              </button>
+            </div>
           </div>
         </div>
       )}
