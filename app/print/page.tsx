@@ -525,7 +525,7 @@ export default function PrintCenterPage() {
                   return (
                     <div
                       key={slot.pCatId || idx}
-                      className="relative bg-red-950 text-white rounded-xl shadow-xl border-2 border-red-900 overflow-hidden flex flex-col justify-between mx-auto w-full max-w-[260px] h-[420px] print:max-w-none print:w-[65mm] print:h-[105mm] print:rounded-none print:shadow-none print:border-none print:m-0"
+                      className="relative bg-red-950 text-white rounded-xl shadow-xl border-2 border-red-900 overflow-hidden flex flex-col justify-between mx-auto w-full max-w-[260px] h-[420px] print:max-w-none print:w-[67mm] print:h-[108mm] print:rounded-none print:shadow-none print:border-none print:m-0"
                       style={{
                         backgroundImage: `url('/idcard/bg.png')`,
                         backgroundSize: "cover",
@@ -611,11 +611,11 @@ export default function PrintCenterPage() {
                   );
                 }
 
-                // Athlete Pass (Ukuran 65mm x 105mm Format Presisi)
+                // Athlete Pass (Ukuran 67mm x 108mm Kompensasi Print Presisi)
                 return (
                   <div
                     key={slot.pCatId || idx}
-                    className="bg-white text-slate-900 rounded-xl shadow-md border-2 border-red-600 overflow-hidden flex flex-col justify-between mx-auto w-full max-w-[260px] h-[420px] print:max-w-none print:w-[65mm] print:h-[105mm] print:border-[1.5pt] print:rounded-lg print:shadow-none print:m-0"
+                    className="bg-white text-slate-900 rounded-xl shadow-md border-2 border-red-600 overflow-hidden flex flex-col justify-between mx-auto w-full max-w-[260px] h-[420px] print:max-w-none print:w-[67mm] print:h-[108mm] print:border-[1.5pt] print:rounded-lg print:shadow-none print:m-0"
                     style={{ breakInside: "avoid", pageBreakInside: "avoid" }}
                   >
                     {/* Header Badge */}
