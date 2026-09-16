@@ -509,7 +509,7 @@ export default function PrintCenterPage() {
         ) : (
           // ==========================================
           // TEMPLATE 3: E-TIKET & OFFICIAL PASS
-          // Standar Presisi ID Card B2 (Ukuran Kertas/Insert: 80mm x 125mm)
+          // Standar Presisi ID Card (Ukuran Kertas/Insert: 75mm x 105mm)
           // 4 Kartu per halaman A4 (2 Kolom x 2 Baris) sangat pas, presisi, dan proporsional
           // ==========================================
           <div className="print:block space-y-6">
@@ -525,7 +525,7 @@ export default function PrintCenterPage() {
                   return (
                     <div
                       key={slot.pCatId || idx}
-                      className="relative bg-red-950 text-white rounded-xl shadow-xl border-2 border-red-900 overflow-hidden flex flex-col justify-between mx-auto w-full max-w-[320px] h-[500px] print:max-w-none print:w-[80mm] print:h-[125mm] print:rounded-none print:shadow-none print:border-none print:m-0"
+                      className="relative bg-red-950 text-white rounded-xl shadow-xl border-2 border-red-900 overflow-hidden flex flex-col justify-between mx-auto w-full max-w-[300px] h-[420px] print:max-w-none print:w-[75mm] print:h-[105mm] print:rounded-none print:shadow-none print:border-none print:m-0"
                       style={{
                         backgroundImage: `url('/idcard/bg.png')`,
                         backgroundSize: "cover",
@@ -535,7 +535,7 @@ export default function PrintCenterPage() {
                       }}
                     >
                       {/* Sub-container Berisi Seluruh Elemen ID Card */}
-                      <div className="relative z-10 p-3 print:p-2.5 flex flex-col h-full justify-between items-center text-center">
+                      <div className="relative z-10 p-2.5 print:p-2 flex flex-col h-full justify-between items-center text-center">
                         
                         {/* Bagian Atas: Logo & Judul Event */}
                         <div className="w-full flex flex-col items-center">
@@ -543,24 +543,24 @@ export default function PrintCenterPage() {
                           <img
                             src="/idcard/logo-atas.png"
                             alt="Logo Header"
-                            className="h-11 print:h-[11.5mm] object-contain my-0.5 mx-auto"
+                            className="h-9 print:h-[9.5mm] object-contain my-0.5 mx-auto"
                           />
                           
                           {/* Garis Pemisah Putih */}
-                          <div className="w-[88%] h-[1px] bg-white/70 mx-auto my-1"></div>
+                          <div className="w-[88%] h-[1px] bg-white/70 mx-auto my-0.5"></div>
 
                           {/* Nama Event */}
-                          <h3 className="text-[10px] print:text-[9.5px] font-extrabold tracking-wider uppercase text-white leading-tight">
+                          <h3 className="text-[9px] print:text-[8.5px] font-extrabold tracking-wider uppercase text-white leading-tight">
                             INDONESIA HORSEBOW COMPETITION 2026
                           </h3>
 
                           {/* Nama Peserta dengan format << NAMA >> */}
-                          <div className="mt-1 px-1 w-full">
-                            <h4 className="text-base print:text-[14px] font-black tracking-wide uppercase text-white leading-tight drop-shadow-md line-clamp-1">
+                          <div className="mt-0.5 px-1 w-full">
+                            <h4 className="text-sm print:text-[12px] font-black tracking-wide uppercase text-white leading-tight drop-shadow-md line-clamp-1">
                               ‹‹ {slot.name} ››
                             </h4>
                             {slot.kontingen && slot.kontingen !== "-" && (
-                              <p className="text-[10px] print:text-[9px] font-semibold text-amber-200 leading-tight mt-0.5 line-clamp-1">
+                              <p className="text-[9px] print:text-[8px] font-semibold text-amber-200 leading-tight mt-0.5 line-clamp-1">
                                 {slot.kontingen}
                               </p>
                             )}
@@ -568,8 +568,8 @@ export default function PrintCenterPage() {
                         </div>
 
                         {/* Bagian Tengah: Bingkai Frame Foto Putih */}
-                        <div className="my-1 flex flex-col items-center justify-center">
-                          <div className="w-[140px] h-[180px] print:w-[36mm] print:h-[46mm] bg-white p-1 rounded-sm shadow-2xl border-2 border-white flex items-center justify-center overflow-hidden relative mx-auto">
+                        <div className="my-0.5 flex flex-col items-center justify-center">
+                          <div className="w-[115px] h-[150px] print:w-[30mm] print:h-[38mm] bg-white p-1 rounded-sm shadow-2xl border-2 border-white flex items-center justify-center overflow-hidden relative mx-auto">
                             {slot.fotoUrl ? (
                               <img
                                 src={slot.fotoUrl}
@@ -577,10 +577,10 @@ export default function PrintCenterPage() {
                                 className="w-full h-full object-cover rounded-none"
                               />
                             ) : (
-                              <div className="w-full h-full bg-slate-100 flex flex-col items-center justify-center p-2 text-slate-400 text-center">
-                                <span className="text-3xl mb-1">👤</span>
-                                <span className="text-[9px] font-bold leading-tight uppercase">FOTO OFFICIAL</span>
-                                <span className="text-[7.5px] text-slate-400 mt-0.5">Belum Diunggah</span>
+                              <div className="w-full h-full bg-slate-100 flex flex-col items-center justify-center p-1 text-slate-400 text-center">
+                                <span className="text-2xl mb-0.5">👤</span>
+                                <span className="text-[8px] font-bold leading-tight uppercase">FOTO OFFICIAL</span>
+                                <span className="text-[7px] text-slate-400 mt-0.5">Belum Diunggah</span>
                               </div>
                             )}
                           </div>
@@ -590,11 +590,11 @@ export default function PrintCenterPage() {
                         <div className="w-full flex flex-col items-center">
                           <div className="relative w-full flex items-center justify-center">
                             {/* Role Official */}
-                            <h2 className="text-3xl print:text-[24px] font-black tracking-widest uppercase text-white drop-shadow-lg py-0.5">
+                            <h2 className="text-2xl print:text-[20px] font-black tracking-widest uppercase text-white drop-shadow-lg py-0.5">
                               OFFICIAL
                             </h2>
                             {/* Barcode / QR Code untuk Presensi Absen Panitia */}
-                            <div className="absolute right-1 bottom-0 w-8 h-8 print:w-[9.5mm] print:h-[9.5mm] bg-white p-0.5 rounded shadow shrink-0 flex items-center justify-center" title={`Scan Absen: ${slot.uniqueId}`}>
+                            <div className="absolute right-1 bottom-0 w-7 h-7 print:w-[8.5mm] print:h-[8.5mm] bg-white p-0.5 rounded shadow shrink-0 flex items-center justify-center" title={`Scan Absen: ${slot.uniqueId}`}>
                               <img
                                 src={qrIdUrl}
                                 alt={slot.uniqueId}
@@ -604,13 +604,13 @@ export default function PrintCenterPage() {
                           </div>
 
                           {/* Garis Pemisah Putih */}
-                          <div className="w-[88%] h-[1px] bg-white/70 mx-auto my-1"></div>
+                          <div className="w-[88%] h-[1px] bg-white/70 mx-auto my-0.5"></div>
 
                           {/* Logo Sponsor Bawah */}
                           <img
                             src="/idcard/logo-bawah-sponsor.png"
                             alt="Logo Sponsor"
-                            className="h-9 print:h-[9.5mm] object-contain my-0.5 mx-auto"
+                            className="h-7 print:h-[8mm] object-contain my-0.5 mx-auto"
                           />
                         </div>
 
