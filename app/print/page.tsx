@@ -43,6 +43,29 @@ export default function PrintCenterPage() {
   const [namaWasit, setNamaWasit] = useState("");
   const [slots, setSlots] = useState<any[]>([]);
   const [loading, setLoading] = useState(false);
+  const [categoryOffsets, setCategoryOffsets] = useState<{ [catId: string]: number }>({});
+
+  const loadCategoryOffsets = async (sortedCategories: any[]) => {
+    try {
+      const offsetMap: { [catId: string]: number } = {};
+      let currentOffset = 0;
+
+      const results = await Promise.all(
+        sortedCategories.map((cat) => fetchApi(`/admin/gbt/${cat.id}`))
+      );
+
+      sortedCategories.forEach((cat, index) => {
+        const res = results[index];
+        const catSlots = res?.success && Array.isArray(res.slots) ? res.slots : [];
+        offsetMap[cat.id] = currentOffset;
+        currentOffset += catSlots.length;
+      });
+
+      setCategoryOffsets(offsetMap);
+    } catch (err) {
+      console.error("Gagal menghitung offset sertifikat:", err);
+    }
+  };
 
   const loadCategories = async () => {
     try {
@@ -51,6 +74,9 @@ export default function PrintCenterPage() {
         const sorted = sortCategoriesCanonical(res.categories);
         setCategories(sorted);
         if (sorted.length > 0) setSelectedCatId(sorted[0].id);
+
+        // Pre-calculate cumulative offsets for continuous certificate numbering
+        loadCategoryOffsets(sorted);
       }
     } catch (err: any) {
       toast.error("Gagal memuat kategori");
@@ -460,23 +486,36 @@ export default function PrintCenterPage() {
         ) : docType === "certificate" ? (
           // ==========================================
           // TEMPLATE 2: SERTIFIKAT TURNAMEN
+          // Format Nomor: 001/IHC/P-XXXXXX/IX-2026 (Urutan berkelanjutan antar kategori)
           // ==========================================
-          filteredSlots.map((slot, idx) => (
-            <div
-              key={slot.pCatId || idx}
-              className="bg-amber-50 text-slate-900 p-12 rounded-xl print:rounded-none shadow-xl print:shadow-none print:m-0 print:p-4 print-page max-w-4xl mx-auto font-serif border-8 border-double border-amber-700 text-center relative"
-            >
-              <div className="mb-6">
-                <span className="text-xs tracking-widest font-sans uppercase font-bold text-amber-900">
-                  FEDERASI SENI PANAHAN TRADISIONAL INDONESIA
-                </span>
-                <h1 className="text-3xl font-bold tracking-wider text-amber-950 mt-1 uppercase">
-                  SERTIFIKAT PENGHARGAAN
-                </h1>
-                <p className="text-xs text-amber-800 font-sans tracking-wide mt-1">
-                  Nomor: IHC-2026/{slot.uniqueId}
-                </p>
-              </div>
+          filteredSlots.map((slot, idx) => {
+            const catOffset = categoryOffsets[selectedCatId] || 0;
+            const slotIdxInCat = slots.findIndex(
+              (s) => (s.pCatId && s.pCatId === slot.pCatId) || (s.uniqueId && s.uniqueId === slot.uniqueId)
+            );
+            const realIdx = slotIdxInCat !== -1 ? slotIdxInCat : idx;
+            const seqNum = catOffset + realIdx + 1;
+            const formattedSeq = String(seqNum).padStart(3, "0");
+            const rawUniqueId = slot.uniqueId || "000000";
+            const formattedUniqueId = rawUniqueId.startsWith("P-") ? rawUniqueId : `P-${rawUniqueId}`;
+            const certNumber = `${formattedSeq}/IHC/${formattedUniqueId}/IX-2026`;
+
+            return (
+              <div
+                key={slot.pCatId || idx}
+                className="bg-amber-50 text-slate-900 p-12 rounded-xl print:rounded-none shadow-xl print:shadow-none print:m-0 print:p-4 print-page max-w-4xl mx-auto font-serif border-8 border-double border-amber-700 text-center relative"
+              >
+                <div className="mb-6">
+                  <span className="text-xs tracking-widest font-sans uppercase font-bold text-amber-900">
+                    FEDERASI SENI PANAHAN TRADISIONAL INDONESIA
+                  </span>
+                  <h1 className="text-3xl font-bold tracking-wider text-amber-950 mt-1 uppercase">
+                    SERTIFIKAT PENGHARGAAN
+                  </h1>
+                  <p className="text-xs text-amber-800 font-sans tracking-wide mt-1 font-semibold">
+                    Nomor: {certNumber}
+                  </p>
+                </div>
 
               <p className="text-sm italic text-gray-700 font-sans mb-4">Diberikan kepada:</p>
               <h2 className="text-3xl font-bold text-slate-900 underline underline-offset-8 decoration-amber-600 mb-2">
@@ -505,7 +544,8 @@ export default function PrintCenterPage() {
                 </div>
               </div>
             </div>
-          ))
+          );
+        })
         ) : (
           // ==========================================
           // TEMPLATE 3: E-TIKET & OFFICIAL PASS
