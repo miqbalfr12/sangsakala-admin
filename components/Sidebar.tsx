@@ -16,6 +16,7 @@ import {
   FileSpreadsheet,
   UserCheck,
   BarChart3,
+  History,
 } from "lucide-react";
 import { clearStoredToken, getStoredUser } from "@/lib/api";
 import { useEffect, useState } from "react";
@@ -24,6 +25,7 @@ const NAV_ITEMS = [
   { label: "Dashboard", href: "/", icon: LayoutDashboard },
   { label: "Peserta", href: "/participants", icon: Users },
   { label: "Rekapitulasi", href: "/recap", icon: BarChart3 },
+  { label: "Log Aktivitas", href: "/activity-logs", icon: History },
   { label: "User Panitia", href: "/users", icon: UserCheck },
   { label: "Sheet Kategori", href: "/category-sheet", icon: FileSpreadsheet },
   { label: "G-BT Manager", href: "/gbt", icon: Target },
