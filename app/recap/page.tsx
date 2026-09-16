@@ -18,14 +18,16 @@ import {
   MessageCircle,
   Filter,
   BarChart3,
-  Building,
   School,
-  FileSpreadsheet,
+  Gift,
+  History,
+  ShieldAlert,
 } from "lucide-react";
 import { toast } from "sonner";
 
-type TabType = "sebaran" | "pelajar" | "dewasa" | "official";
+type TabType = "sebaran" | "pelajar" | "dewasa" | "official" | "freepass";
 type PelajarFilter = "ALL" | "NO_NISN_NO_WILAYAH" | "NO_NISN_HAS_WILAYAH" | "HAS_NISN_NO_WILAYAH";
+type FreePassView = "LIST" | "LOGS";
 
 function cleanPhoneForWa(phone: string | null | undefined): string | null {
   if (!phone) return null;
@@ -63,9 +65,26 @@ function exportToCsv(filename: string, headers: string[], rows: (string | number
   URL.revokeObjectURL(url);
 }
 
+function formatDateTime(isoStr: string | null | undefined): string {
+  if (!isoStr) return "-";
+  try {
+    const d = new Date(isoStr);
+    return d.toLocaleString("id-ID", {
+      day: "2-digit",
+      month: "short",
+      year: "numeric",
+      hour: "2-digit",
+      minute: "2-digit",
+    });
+  } catch {
+    return isoStr;
+  }
+}
+
 export default function RecapPage() {
   const [activeTab, setActiveTab] = useState<TabType>("sebaran");
   const [pelajarSubFilter, setPelajarSubFilter] = useState<PelajarFilter>("ALL");
+  const [freePassSubView, setFreePassSubView] = useState<FreePassView>("LIST");
   const [search, setSearch] = useState("");
   const [selectedCategory, setSelectedCategory] = useState("");
   const [loading, setLoading] = useState(true);
@@ -83,11 +102,14 @@ export default function RecapPage() {
       dewasaIncompleteCount: number;
       totalOfficial: number;
       officialNoPhotoCount: number;
+      totalFreePass?: number;
     };
     provinces?: any[];
     pelajarIncomplete?: any[];
     dewasaIncomplete?: any[];
     officialNoPhoto?: any[];
+    freePassList?: any[];
+    freePassLogs?: any[];
   } | null>(null);
 
   const loadData = async () => {
@@ -201,7 +223,53 @@ export default function RecapPage() {
     return list;
   }, [data?.officialNoPhoto, search]);
 
-  // Handler Export CSV
+  // Filtered Free Pass List
+  const filteredFreePassList = useMemo(() => {
+    if (!data?.freePassList) return [];
+    let list = data.freePassList;
+
+    if (selectedCategory) {
+      list = list.filter((p) => p.categoryName && p.categoryName.toLowerCase().includes(selectedCategory.toLowerCase()));
+    }
+
+    if (search.trim()) {
+      const q = search.toLowerCase();
+      list = list.filter(
+        (p) =>
+          p.name.toLowerCase().includes(q) ||
+          p.uniqueId.toLowerCase().includes(q) ||
+          p.orderId.toLowerCase().includes(q) ||
+          (p.kontingen && p.kontingen.toLowerCase().includes(q)) ||
+          (p.categoryName && p.categoryName.toLowerCase().includes(q)) ||
+          (p.koordinatorName && p.koordinatorName.toLowerCase().includes(q))
+      );
+    }
+
+    return list;
+  }, [data?.freePassList, selectedCategory, search]);
+
+  // Filtered Free Pass Logs
+  const filteredFreePassLogs = useMemo(() => {
+    if (!data?.freePassLogs) return [];
+    let list = data.freePassLogs;
+
+    if (search.trim()) {
+      const q = search.toLowerCase();
+      list = list.filter(
+        (l) =>
+          (l.userName && l.userName.toLowerCase().includes(q)) ||
+          (l.participantName && l.participantName.toLowerCase().includes(q)) ||
+          (l.uniqueId && l.uniqueId.toLowerCase().includes(q)) ||
+          (l.orderId && l.orderId.toLowerCase().includes(q)) ||
+          (l.categoryName && l.categoryName.toLowerCase().includes(q)) ||
+          (l.ipAddress && l.ipAddress.includes(q))
+      );
+    }
+
+    return list;
+  }, [data?.freePassLogs, search]);
+
+  // Handlers Export CSV
   const handleExportProvinces = () => {
     if (!filteredProvinces.length) return;
     const headers = ["No", "Provinsi", "Jumlah Peserta", "Persentase (%)", "Varian Teks Input Peserta"];
@@ -322,6 +390,70 @@ export default function RecapPage() {
     toast.success("File CSV Official Belum Upload Foto berhasil diunduh");
   };
 
+  const handleExportFreePassList = () => {
+    if (!filteredFreePassList.length) return;
+    const headers = [
+      "No",
+      "ID Peserta",
+      "Order ID",
+      "Nama Atlet",
+      "Kategori",
+      "Jenis Free Pass",
+      "Status Bayar",
+      "Nomor Urut Lunas",
+      "Tanggal Verifikasi",
+      "Kontingen",
+      "Koordinator",
+      "Kontak WA",
+    ];
+    const rows = filteredFreePassList.map((p, idx) => [
+      idx + 1,
+      p.uniqueId,
+      p.orderId,
+      p.name,
+      p.categoryName,
+      p.isFreeBypass ? "Free Bypass Order" : "Free Pass Kategori",
+      p.paymentStatus,
+      p.paymentSeq || "-",
+      formatDateTime(p.verifiedAt),
+      p.kontingen,
+      p.koordinatorName,
+      p.contactWa,
+    ]);
+    exportToCsv("daftar_peserta_free_pass", headers, rows);
+    toast.success("File CSV Peserta Free Pass berhasil diunduh");
+  };
+
+  const handleExportFreePassLogs = () => {
+    if (!filteredFreePassLogs.length) return;
+    const headers = [
+      "No",
+      "Waktu Log",
+      "Akun Panitia (User)",
+      "Aksi",
+      "Nama Peserta",
+      "ID Peserta",
+      "Order ID",
+      "Kategori",
+      "Status Free Pass",
+      "Alamat IP",
+    ];
+    const rows = filteredFreePassLogs.map((l, idx) => [
+      idx + 1,
+      formatDateTime(l.createdAt),
+      l.userName,
+      l.action,
+      l.participantName,
+      l.uniqueId,
+      l.orderId,
+      l.categoryName,
+      l.isFreePass ? "Diaktifkan (Free)" : "Dibatalkan",
+      l.ipAddress,
+    ]);
+    exportToCsv("log_audit_trail_free_pass", headers, rows);
+    toast.success("File CSV Log Audit Free Pass berhasil diunduh");
+  };
+
   // WhatsApp reminder message builder
   const openWaChat = (name: string, uniqueId: string, phone: string, issue: string) => {
     const cleanPhone = cleanPhoneForWa(phone);
@@ -348,7 +480,7 @@ export default function RecapPage() {
             <div>
               <h1 className="text-2xl font-bold text-white tracking-tight">Rekapitulasi Data Peserta</h1>
               <p className="text-xs text-slate-400">
-                Pusat monitoring sebaran provinsi dan pengecekan kelengkapan berkas/data pendaftar IHC 2026
+                Pusat monitoring sebaran provinsi, pengecekan kelengkapan data atlet, dan audit log free pass IHC 2026
               </p>
             </div>
           </div>
@@ -364,8 +496,8 @@ export default function RecapPage() {
         </button>
       </div>
 
-      {/* KPI Cards Grid */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+      {/* KPI Cards Grid (5 Cards) */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3.5">
         {/* 1. Sebaran Provinsi */}
         <div
           onClick={() => {
@@ -388,7 +520,7 @@ export default function RecapPage() {
             {summary?.totalProvinsi || 0} <span className="text-sm font-normal text-slate-400">Provinsi</span>
           </div>
           <p className="text-xs text-slate-500 mt-1">
-            Dari total {summary?.totalPeserta || 0} atlet & official terdaftar
+            Total {summary?.totalPeserta || 0} atlet & official terdaftar
           </p>
         </div>
 
@@ -412,16 +544,11 @@ export default function RecapPage() {
           </div>
           <div className="text-2xl font-bold text-amber-400 mt-2">
             {summary?.totalPelajarIncomplete || 0}{" "}
-            <span className="text-sm font-normal text-slate-400">/ {summary?.totalPelajar || 0} Atlet</span>
+            <span className="text-sm font-normal text-slate-400">/ {summary?.totalPelajar || 0}</span>
           </div>
-          <div className="flex items-center gap-1.5 mt-2 flex-wrap">
-            <span className="text-[10px] px-1.5 py-0.5 rounded bg-red-500/20 text-red-400 border border-red-500/30">
-              {summary?.pelajarNoNisnNoWilayahCount || 0} Tanpa NISN & Wilayah
-            </span>
-            <span className="text-[10px] px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-300 border border-amber-500/30">
-              {summary?.pelajarNoNisnHasWilayahCount || 0} Tanpa NISN
-            </span>
-          </div>
+          <p className="text-xs text-slate-500 mt-1">
+            {summary?.pelajarNoNisnNoWilayahCount || 0} Tanpa NISN & Wilayah
+          </p>
         </div>
 
         {/* 3. Dewasa Belum Lengkap Wilayah */}
@@ -444,9 +571,9 @@ export default function RecapPage() {
           </div>
           <div className="text-2xl font-bold text-orange-400 mt-2">
             {summary?.dewasaIncompleteCount || 0}{" "}
-            <span className="text-sm font-normal text-slate-400">/ {summary?.totalDewasa || 0} Dewasa</span>
+            <span className="text-sm font-normal text-slate-400">/ {summary?.totalDewasa || 0}</span>
           </div>
-          <p className="text-xs text-slate-500 mt-1">Provinsi / Kab-Kota belum diisi</p>
+          <p className="text-xs text-slate-500 mt-1">Provinsi / Kota belum diisi</p>
         </div>
 
         {/* 4. Official Belum Upload Foto */}
@@ -469,9 +596,36 @@ export default function RecapPage() {
           </div>
           <div className="text-2xl font-bold text-rose-400 mt-2">
             {summary?.officialNoPhotoCount || 0}{" "}
-            <span className="text-sm font-normal text-slate-400">/ {summary?.totalOfficial || 0} Official</span>
+            <span className="text-sm font-normal text-slate-400">/ {summary?.totalOfficial || 0}</span>
           </div>
-          <p className="text-xs text-slate-500 mt-1">Belum unggah pasfoto untuk ID Card</p>
+          <p className="text-xs text-slate-500 mt-1">Belum ada pasfoto ID Card</p>
+        </div>
+
+        {/* 5. Free Pass Audit */}
+        <div
+          onClick={() => {
+            setActiveTab("freepass");
+            setSearch("");
+          }}
+          className={`cursor-pointer bg-slate-900 border rounded-xl p-4 transition-all ${
+            activeTab === "freepass"
+              ? "border-emerald-500/60 ring-1 ring-emerald-500/40 bg-emerald-950/10"
+              : "border-slate-800 hover:border-slate-700"
+          }`}
+        >
+          <div className="flex items-center justify-between">
+            <span className="text-xs font-semibold text-emerald-400 uppercase tracking-wider">Log Free Pass</span>
+            <div className="w-8 h-8 rounded-lg bg-emerald-500/10 text-emerald-400 flex items-center justify-center">
+              <Gift className="w-4 h-4" />
+            </div>
+          </div>
+          <div className="text-2xl font-bold text-emerald-400 mt-2">
+            {summary?.totalFreePass || data?.freePassList?.length || 0}{" "}
+            <span className="text-sm font-normal text-slate-400">Peserta</span>
+          </div>
+          <p className="text-xs text-slate-500 mt-1">
+            {data?.freePassLogs?.length || 0} riwayat audit log
+          </p>
         </div>
       </div>
 
@@ -548,6 +702,24 @@ export default function RecapPage() {
             {data?.officialNoPhoto?.length || 0}
           </span>
         </button>
+
+        <button
+          onClick={() => {
+            setActiveTab("freepass");
+            setSearch("");
+          }}
+          className={`flex items-center gap-2 px-4 py-2.5 rounded-lg text-xs font-semibold whitespace-nowrap transition-all ${
+            activeTab === "freepass"
+              ? "bg-emerald-600 text-white shadow-md shadow-emerald-600/20"
+              : "text-slate-400 hover:text-white hover:bg-slate-800/60"
+          }`}
+        >
+          <Gift className="w-4 h-4" />
+          <span>Log & Daftar Free Pass</span>
+          <span className="ml-1 px-1.5 py-0.5 rounded-full text-[10px] bg-emerald-900/60 text-emerald-200">
+            {data?.freePassList?.length || 0}
+          </span>
+        </button>
       </div>
 
       {/* ======================================================== */}
@@ -555,7 +727,6 @@ export default function RecapPage() {
       {/* ======================================================== */}
       {activeTab === "sebaran" && (
         <div className="space-y-4">
-          {/* Controls */}
           <div className="flex flex-col sm:flex-row items-center justify-between gap-3 bg-slate-900/60 p-3 rounded-xl border border-slate-800">
             <div className="relative w-full sm:w-72">
               <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
@@ -582,7 +753,6 @@ export default function RecapPage() {
             </div>
           </div>
 
-          {/* Table Sebaran Provinsi */}
           <div className="bg-slate-900 border border-slate-800 rounded-xl overflow-hidden shadow-sm">
             <div className="overflow-x-auto">
               <table className="w-full text-left text-xs border-collapse">
@@ -679,7 +849,6 @@ export default function RecapPage() {
       {/* ======================================================== */}
       {activeTab === "pelajar" && (
         <div className="space-y-4">
-          {/* Sub-Filter Pills (Requirement: NISN & Wilayah breakdown) */}
           <div className="flex items-center gap-2 flex-wrap bg-slate-900/90 p-2.5 rounded-xl border border-slate-800">
             <span className="text-xs font-semibold text-slate-400 mr-1 flex items-center gap-1.5">
               <Filter className="w-3.5 h-3.5" /> Filter Kelengkapan:
@@ -730,7 +899,6 @@ export default function RecapPage() {
             </button>
           </div>
 
-          {/* Controls Bar */}
           <div className="flex flex-col sm:flex-row items-center justify-between gap-3 bg-slate-900/60 p-3 rounded-xl border border-slate-800">
             <div className="flex flex-col sm:flex-row items-center gap-3 w-full sm:w-auto">
               <div className="relative w-full sm:w-72">
@@ -773,7 +941,6 @@ export default function RecapPage() {
             </div>
           </div>
 
-          {/* Table Pelajar */}
           <div className="bg-slate-900 border border-slate-800 rounded-xl overflow-hidden shadow-sm">
             <div className="overflow-x-auto">
               <table className="w-full text-left text-xs border-collapse">
@@ -921,7 +1088,6 @@ export default function RecapPage() {
       {/* ======================================================== */}
       {activeTab === "dewasa" && (
         <div className="space-y-4">
-          {/* Controls Bar */}
           <div className="flex flex-col sm:flex-row items-center justify-between gap-3 bg-slate-900/60 p-3 rounded-xl border border-slate-800">
             <div className="flex flex-col sm:flex-row items-center gap-3 w-full sm:w-auto">
               <div className="relative w-full sm:w-72">
@@ -960,7 +1126,6 @@ export default function RecapPage() {
             </div>
           </div>
 
-          {/* Table Dewasa */}
           <div className="bg-slate-900 border border-slate-800 rounded-xl overflow-hidden shadow-sm">
             <div className="overflow-x-auto">
               <table className="w-full text-left text-xs border-collapse">
@@ -1077,7 +1242,6 @@ export default function RecapPage() {
       {/* ======================================================== */}
       {activeTab === "official" && (
         <div className="space-y-4">
-          {/* Controls Bar */}
           <div className="flex flex-col sm:flex-row items-center justify-between gap-3 bg-slate-900/60 p-3 rounded-xl border border-slate-800">
             <div className="relative w-full sm:w-80">
               <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
@@ -1104,7 +1268,6 @@ export default function RecapPage() {
             </div>
           </div>
 
-          {/* Table Official */}
           <div className="bg-slate-900 border border-slate-800 rounded-xl overflow-hidden shadow-sm">
             <div className="overflow-x-auto">
               <table className="w-full text-left text-xs border-collapse">
@@ -1211,6 +1374,284 @@ export default function RecapPage() {
               </table>
             </div>
           </div>
+        </div>
+      )}
+
+      {/* ======================================================== */}
+      {/* TAB 5: LOG & DAFTAR FREE PASS */}
+      {/* ======================================================== */}
+      {activeTab === "freepass" && (
+        <div className="space-y-4">
+          {/* Sub-View Switcher (List vs Logs) */}
+          <div className="flex items-center justify-between gap-3 bg-slate-900/90 p-2.5 rounded-xl border border-slate-800 flex-wrap">
+            <div className="flex items-center gap-2">
+              <button
+                onClick={() => setFreePassSubView("LIST")}
+                className={`flex items-center gap-2 px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-all ${
+                  freePassSubView === "LIST"
+                    ? "bg-emerald-600 text-white shadow"
+                    : "bg-slate-800 text-slate-400 hover:text-white"
+                }`}
+              >
+                <Gift className="w-3.5 h-3.5" />
+                <span>Daftar Peserta Free Pass ({data?.freePassList?.length || 0})</span>
+              </button>
+
+              <button
+                onClick={() => setFreePassSubView("LOGS")}
+                className={`flex items-center gap-2 px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-all ${
+                  freePassSubView === "LOGS"
+                    ? "bg-blue-600 text-white shadow"
+                    : "bg-slate-800 text-slate-400 hover:text-white"
+                }`}
+              >
+                <History className="w-3.5 h-3.5" />
+                <span>Riwayat Log Audit Trail ({data?.freePassLogs?.length || 0})</span>
+              </button>
+            </div>
+
+            <div className="text-xs text-slate-400 flex items-center gap-1.5">
+              <ShieldAlert className="w-3.5 h-3.5 text-amber-400" />
+              <span>Transparansi Pemberian Tiket Gratis (Rp 0)</span>
+            </div>
+          </div>
+
+          {/* Sub-View 1: Daftar Peserta Free Pass */}
+          {freePassSubView === "LIST" && (
+            <div className="space-y-4">
+              <div className="flex flex-col sm:flex-row items-center justify-between gap-3 bg-slate-900/60 p-3 rounded-xl border border-slate-800">
+                <div className="flex flex-col sm:flex-row items-center gap-3 w-full sm:w-auto">
+                  <div className="relative w-full sm:w-72">
+                    <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                    <input
+                      type="text"
+                      placeholder="Cari nama, ID, order, klub..."
+                      value={search}
+                      onChange={(e) => setSearch(e.target.value)}
+                      className="w-full bg-slate-800 border border-slate-700 text-slate-200 pl-9 pr-3 py-2 rounded-lg text-xs focus:outline-none focus:border-emerald-500"
+                    />
+                  </div>
+
+                  <select
+                    value={selectedCategory}
+                    onChange={(e) => setSelectedCategory(e.target.value)}
+                    className="w-full sm:w-48 bg-slate-800 border border-slate-700 text-slate-200 px-3 py-2 rounded-lg text-xs focus:outline-none focus:border-emerald-500"
+                  >
+                    <option value="">Semua Kategori</option>
+                    <option value="U9">Kategori U9</option>
+                    <option value="U12">Kategori U12</option>
+                    <option value="U15">Kategori U15</option>
+                    <option value="Dewasa">Kategori Dewasa</option>
+                    <option value="Official">Official / Pendamping</option>
+                  </select>
+                </div>
+
+                <div className="flex items-center gap-2 w-full sm:w-auto justify-between sm:justify-end">
+                  <span className="text-xs text-slate-400">
+                    Total <strong className="text-white">{filteredFreePassList.length}</strong> peserta Free Pass
+                  </span>
+                  <button
+                    onClick={handleExportFreePassList}
+                    className="flex items-center gap-1.5 bg-slate-800 hover:bg-slate-700 text-slate-200 px-3 py-2 rounded-lg text-xs font-semibold border border-slate-700 transition-all"
+                  >
+                    <Download className="w-3.5 h-3.5 text-emerald-400" />
+                    <span>Export CSV</span>
+                  </button>
+                </div>
+              </div>
+
+              <div className="bg-slate-900 border border-slate-800 rounded-xl overflow-hidden shadow-sm">
+                <div className="overflow-x-auto">
+                  <table className="w-full text-left text-xs border-collapse">
+                    <thead>
+                      <tr className="bg-slate-950/70 border-b border-slate-800 text-slate-400 font-semibold uppercase tracking-wider">
+                        <th className="py-3 px-3 w-10 text-center">No</th>
+                        <th className="py-3 px-3">ID & Order</th>
+                        <th className="py-3 px-3">Nama Atlet / Official</th>
+                        <th className="py-3 px-3">Kategori</th>
+                        <th className="py-3 px-3">Jenis Free</th>
+                        <th className="py-3 px-3">Kontingen / Klub</th>
+                        <th className="py-3 px-3">Waktu Verifikasi</th>
+                        <th className="py-3 px-3 text-center">Status</th>
+                        <th className="py-3 px-3 text-center">Aksi</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-800/60">
+                      {loading ? (
+                        <tr>
+                          <td colSpan={9} className="text-center py-12 text-slate-400">
+                            <RefreshCw className="w-5 h-5 animate-spin mx-auto mb-2 text-emerald-400" />
+                            <span>Memuat data peserta free pass...</span>
+                          </td>
+                        </tr>
+                      ) : filteredFreePassList.length === 0 ? (
+                        <tr>
+                          <td colSpan={9} className="text-center py-12 text-slate-400">
+                            Tidak ada data peserta Free Pass yang cocok
+                          </td>
+                        </tr>
+                      ) : (
+                        filteredFreePassList.map((p, idx) => (
+                          <tr key={`${p.id}-${p.pCatId || idx}`} className="hover:bg-slate-800/40 transition-colors">
+                            <td className="py-3 px-3 text-center text-slate-500 font-mono">{idx + 1}</td>
+                            <td className="py-3 px-3">
+                              <span className="font-mono font-bold text-emerald-400">{p.uniqueId}</span>
+                              <div className="text-[10px] text-slate-500 font-mono">{p.orderId}</div>
+                            </td>
+                            <td className="py-3 px-3">
+                              <div className="font-semibold text-white">{p.name}</div>
+                              {p.koordinatorName && p.koordinatorName !== "-" && (
+                                <div className="text-[10px] text-slate-500 truncate max-w-[140px]">
+                                  Koor: {p.koordinatorName}
+                                </div>
+                              )}
+                            </td>
+                            <td className="py-3 px-3 text-slate-300">
+                              <span className="px-1.5 py-0.5 rounded bg-slate-800 border border-slate-700 text-slate-200">
+                                {p.categoryName}
+                              </span>
+                            </td>
+                            <td className="py-3 px-3">
+                              {p.isFreeBypass ? (
+                                <span className="inline-block px-1.5 py-0.5 rounded bg-purple-500/10 text-purple-300 border border-purple-500/30 text-[10px] font-medium">
+                                  Free Bypass Order
+                                </span>
+                              ) : (
+                                <span className="inline-block px-1.5 py-0.5 rounded bg-emerald-500/10 text-emerald-300 border border-emerald-500/30 text-[10px] font-medium">
+                                  Free Pass Kategori
+                                </span>
+                              )}
+                            </td>
+                            <td className="py-3 px-3 text-slate-300">{p.kontingen}</td>
+                            <td className="py-3 px-3 text-slate-400 font-mono text-[11px]">
+                              {formatDateTime(p.verifiedAt || p.createdAt)}
+                            </td>
+                            <td className="py-3 px-3 text-center">
+                              <span className="inline-block px-2 py-0.5 rounded text-[10px] font-semibold bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">
+                                {p.paymentStatus || "LUNAS"}
+                              </span>
+                            </td>
+                            <td className="py-3 px-3 text-center">
+                              <Link
+                                href={`/participants?q=${encodeURIComponent(p.uniqueId)}`}
+                                className="inline-flex items-center gap-1 px-2 py-1 bg-slate-800 hover:bg-slate-700 text-slate-200 rounded text-[11px] border border-slate-700 transition-all"
+                              >
+                                <span>Lihat</span>
+                                <ExternalLink className="w-3 h-3 text-slate-400" />
+                              </Link>
+                            </td>
+                          </tr>
+                        ))
+                      )}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* Sub-View 2: Log Riwayat Audit Trail Free Pass */}
+          {freePassSubView === "LOGS" && (
+            <div className="space-y-4">
+              <div className="flex flex-col sm:flex-row items-center justify-between gap-3 bg-slate-900/60 p-3 rounded-xl border border-slate-800">
+                <div className="relative w-full sm:w-80">
+                  <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                  <input
+                    type="text"
+                    placeholder="Cari akun panitia, peserta, ID, IP..."
+                    value={search}
+                    onChange={(e) => setSearch(e.target.value)}
+                    className="w-full bg-slate-800 border border-slate-700 text-slate-200 pl-9 pr-3 py-2 rounded-lg text-xs focus:outline-none focus:border-blue-500"
+                  />
+                </div>
+
+                <div className="flex items-center gap-2 w-full sm:w-auto justify-between sm:justify-end">
+                  <span className="text-xs text-slate-400">
+                    Menampilkan <strong className="text-white">{filteredFreePassLogs.length}</strong> catatan log
+                  </span>
+                  <button
+                    onClick={handleExportFreePassLogs}
+                    className="flex items-center gap-1.5 bg-slate-800 hover:bg-slate-700 text-slate-200 px-3 py-2 rounded-lg text-xs font-semibold border border-slate-700 transition-all"
+                  >
+                    <Download className="w-3.5 h-3.5 text-blue-400" />
+                    <span>Export CSV</span>
+                  </button>
+                </div>
+              </div>
+
+              <div className="bg-slate-900 border border-slate-800 rounded-xl overflow-hidden shadow-sm">
+                <div className="overflow-x-auto">
+                  <table className="w-full text-left text-xs border-collapse">
+                    <thead>
+                      <tr className="bg-slate-950/70 border-b border-slate-800 text-slate-400 font-semibold uppercase tracking-wider">
+                        <th className="py-3 px-3 w-10 text-center">No</th>
+                        <th className="py-3 px-3">Waktu Log</th>
+                        <th className="py-3 px-3">Akun Panitia (Pelaku)</th>
+                        <th className="py-3 px-3">Tindakan / Aksi</th>
+                        <th className="py-3 px-3">Peserta / Order Target</th>
+                        <th className="py-3 px-3">Kategori</th>
+                        <th className="py-3 px-3 text-center">Alamat IP</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-800/60">
+                      {loading ? (
+                        <tr>
+                          <td colSpan={7} className="text-center py-12 text-slate-400">
+                            <RefreshCw className="w-5 h-5 animate-spin mx-auto mb-2 text-blue-400" />
+                            <span>Memuat catatan log audit...</span>
+                          </td>
+                        </tr>
+                      ) : filteredFreePassLogs.length === 0 ? (
+                        <tr>
+                          <td colSpan={7} className="text-center py-12 text-slate-400">
+                            Tidak ada catatan riwayat audit log
+                          </td>
+                        </tr>
+                      ) : (
+                        filteredFreePassLogs.map((l, idx) => (
+                          <tr key={l.id || idx} className="hover:bg-slate-800/40 transition-colors">
+                            <td className="py-3 px-3 text-center text-slate-500 font-mono">{idx + 1}</td>
+                            <td className="py-3 px-3 font-mono text-[11px] text-slate-300 whitespace-nowrap">
+                              {formatDateTime(l.createdAt)}
+                            </td>
+                            <td className="py-3 px-3">
+                              <div className="font-semibold text-white flex items-center gap-1.5">
+                                <span className="w-2 h-2 rounded-full bg-emerald-400 inline-block" />
+                                {l.userName}
+                              </div>
+                            </td>
+                            <td className="py-3 px-3">
+                              {l.isFreePass ? (
+                                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-emerald-500/10 text-emerald-400 border border-emerald-500/30 text-[10px] font-semibold">
+                                  <CheckCircle2 className="w-3 h-3" />
+                                  Free Pass Diaktifkan
+                                </span>
+                              ) : (
+                                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-red-500/10 text-red-400 border border-red-500/30 text-[10px] font-semibold">
+                                  <XCircle className="w-3 h-3" />
+                                  Free Pass Dibatalkan
+                                </span>
+                              )}
+                            </td>
+                            <td className="py-3 px-3">
+                              <div className="font-medium text-slate-200">{l.participantName}</div>
+                              <div className="text-[10px] text-slate-500 font-mono">
+                                {l.uniqueId !== "-" ? l.uniqueId : ""} {l.orderId !== "-" ? `(${l.orderId})` : ""}
+                              </div>
+                            </td>
+                            <td className="py-3 px-3 text-slate-300">{l.categoryName}</td>
+                            <td className="py-3 px-3 text-center font-mono text-[11px] text-slate-400">
+                              {l.ipAddress}
+                            </td>
+                          </tr>
+                        ))
+                      )}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            </div>
+          )}
         </div>
       )}
     </div>
