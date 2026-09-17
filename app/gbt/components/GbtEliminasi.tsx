@@ -13,10 +13,12 @@ import {
   Users,
   Target,
   Save,
+  MessageSquare,
 } from "lucide-react";
 import { toast } from "sonner";
 import FieldMinimap50 from "./FieldMinimap50";
 import { sortCategoriesCanonical } from "@/lib/categoryOrder";
+import BroadcastConfirmModal from "@/components/BroadcastConfirmModal";
 
 interface GbtEliminasiProps {
   categories: any[];
@@ -48,6 +50,17 @@ export default function GbtEliminasi({
   const [savingDraft, setSavingDraft] = useState(false);
   const [publishing, setPublishing] = useState(false);
   const [locking, setLocking] = useState(false);
+
+  // WhatsApp Broadcast Modal State
+  const [broadcastModal, setBroadcastModal] = useState<{
+    isOpen: boolean;
+    categoryId?: string;
+    categoryName?: string;
+    categorySlug?: string;
+    stage?: "KUALIFIKASI" | "ELIMINASI" | "ADUAN";
+    actionType: string;
+    actionTitle?: string;
+  } | null>(null);
 
   // Load target.pdf presets once
   useEffect(() => {
@@ -361,6 +374,26 @@ export default function GbtEliminasi({
                   <span>{savingDraft ? "Menyimpan..." : "Simpan Draft"}</span>
                 </button>
 
+                <button
+                  type="button"
+                  onClick={() =>
+                    setBroadcastModal({
+                      isOpen: true,
+                      categoryId: selectedCatId,
+                      categoryName: activeCategory?.name,
+                      categorySlug: activeCategory?.slug,
+                      stage: "ELIMINASI",
+                      actionType: "gbt_eliminasi",
+                      actionTitle: "⚔️ Broadcast 32 Besar & Bantalan",
+                    })
+                  }
+                  className="flex items-center gap-1.5 px-3.5 py-2 bg-emerald-600/20 hover:bg-emerald-600 border border-emerald-500/40 text-emerald-300 hover:text-white rounded-lg text-xs font-semibold transition-all shadow-sm"
+                  title="Kirim daftar 32 besar & alokasi bantalan eliminasi ke WhatsApp"
+                >
+                  <MessageSquare className="w-3.5 h-3.5 text-emerald-400" />
+                  <span>Broadcast 32 Besar</span>
+                </button>
+
                 {isLocked ? (
                   <button
                     type="button"
@@ -641,6 +674,20 @@ export default function GbtEliminasi({
             )}
           </div>
         </>
+      )}
+
+      {/* WhatsApp Broadcast Preview & Confirmation Modal */}
+      {broadcastModal && (
+        <BroadcastConfirmModal
+          isOpen={broadcastModal.isOpen}
+          onClose={() => setBroadcastModal(null)}
+          categoryId={broadcastModal.categoryId}
+          categoryName={broadcastModal.categoryName}
+          categorySlug={broadcastModal.categorySlug}
+          stage={broadcastModal.stage}
+          actionType={broadcastModal.actionType}
+          actionTitle={broadcastModal.actionTitle}
+        />
       )}
     </div>
   );

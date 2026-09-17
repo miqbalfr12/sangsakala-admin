@@ -10,6 +10,13 @@ import {
   Target,
   RefreshCw,
   Swords,
+  UserCheck,
+  Users,
+  Image,
+  CheckSquare,
+  Square,
+  Check,
+  X,
 } from "lucide-react";
 import { toast } from "sonner";
 import { sortCategoriesCanonical } from "@/lib/categoryOrder";
@@ -39,6 +46,9 @@ export default function PrintCenterPage() {
   const [selectedCatId, setSelectedCatId] = useState("");
   const [docType, setDocType] = useState<"scoring" | "certificate" | "etiket">("scoring");
   const [selectedTahap, setSelectedTahap] = useState<"kualifikasi" | "eliminasi" | "aduan">("kualifikasi");
+  const [attendanceFilter, setAttendanceFilter] = useState<"hadir" | "all">("hadir");
+  const [photoFilter, setPhotoFilter] = useState<"has_photo" | "all">("all");
+  const [selectedEtiketIds, setSelectedEtiketIds] = useState<Set<string>>(new Set());
   const [selectedGelombang, setSelectedGelombang] = useState("all");
   const [namaWasit, setNamaWasit] = useState("");
   const [slots, setSlots] = useState<any[]>([]);
@@ -89,7 +99,14 @@ export default function PrintCenterPage() {
     try {
       const res = await fetchApi(`/admin/gbt/${selectedCatId}`);
       if (res.success) {
-        setSlots(res.slots || []);
+        const fetchedSlots = res.slots || [];
+        setSlots(fetchedSlots);
+        // Default: pilih semua slot untuk e-tiket
+        const initialPick = new Set<string>();
+        fetchedSlots.forEach((s: any, idx: number) => {
+          initialPick.add(s.pCatId || s.uniqueId || String(idx));
+        });
+        setSelectedEtiketIds(initialPick);
       }
     } catch (err: any) {
       toast.error("Gagal memuat data atlet");
@@ -110,10 +127,57 @@ export default function PrintCenterPage() {
     window.print();
   };
 
-  const filteredSlots =
+  // Helper Pick All & Unpick All untuk E-Tiket
+  const handlePickAllEtiket = (currentList: any[]) => {
+    const next = new Set(selectedEtiketIds);
+    currentList.forEach((s, idx) => {
+      next.add(s.pCatId || s.uniqueId || String(idx));
+    });
+    setSelectedEtiketIds(next);
+  };
+
+  const handleUnpickAllEtiket = (currentList: any[]) => {
+    const next = new Set(selectedEtiketIds);
+    currentList.forEach((s, idx) => {
+      next.delete(s.pCatId || s.uniqueId || String(idx));
+    });
+    setSelectedEtiketIds(next);
+  };
+
+  const togglePickEtiket = (id: string) => {
+    const next = new Set(selectedEtiketIds);
+    if (next.has(id)) next.delete(id);
+    else next.add(id);
+    setSelectedEtiketIds(next);
+  };
+
+  // 1. Filter Gelombang
+  const gelombangFilteredSlots =
     selectedGelombang === "all"
       ? slots
       : slots.filter((s) => String(s.gelombang) === selectedGelombang);
+
+  // 2. Filter Kehadiran (Scoring) & Filter Foto (E-Tiket)
+  const filteredSlots = gelombangFilteredSlots.filter((s) => {
+    if (docType === "scoring" && selectedTahap === "kualifikasi") {
+      if (attendanceFilter === "hadir") {
+        return Boolean(s.hadir);
+      }
+    }
+    if (docType === "etiket") {
+      // Check Photo Filter
+      if (photoFilter === "has_photo" && !s.fotoUrl) {
+        return false;
+      }
+    }
+    return true;
+  });
+
+  const totalInScope = gelombangFilteredSlots.length;
+  const totalHadir = gelombangFilteredSlots.filter((s) => Boolean(s.hadir)).length;
+  const totalTidakHadir = totalInScope - totalHadir;
+  const totalWithPhoto = gelombangFilteredSlots.filter((s) => Boolean(s.fotoUrl)).length;
+  const totalNoPhoto = totalInScope - totalWithPhoto;
 
   const currentCategory = categories.find((c) => c.id === selectedCatId);
 
@@ -229,7 +293,7 @@ export default function PrintCenterPage() {
 
           {/* Opsi Tambahan untuk Lembar Skor */}
           {docType === "scoring" && (
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-3 border-t border-slate-800/80">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 pt-3 border-t border-slate-800/80">
               {/* Tahap Pertandingan */}
               <div>
                 <label className="block text-xs font-medium text-slate-400 mb-1.5">
@@ -241,7 +305,7 @@ export default function PrintCenterPage() {
                     onClick={() => setSelectedTahap("kualifikasi")}
                     className={`py-1.5 px-2 rounded-md text-xs font-semibold flex items-center justify-center gap-1 transition-all ${
                       selectedTahap === "kualifikasi"
-                        ? "bg-emerald-600 text-white"
+                        ? "bg-emerald-600 text-white shadow-md shadow-emerald-600/20"
                         : "text-slate-400 hover:text-white"
                     }`}
                   >
@@ -253,7 +317,7 @@ export default function PrintCenterPage() {
                     onClick={() => setSelectedTahap("eliminasi")}
                     className={`py-1.5 px-2 rounded-md text-xs font-semibold flex items-center justify-center gap-1 transition-all ${
                       selectedTahap === "eliminasi"
-                        ? "bg-amber-600 text-white"
+                        ? "bg-amber-600 text-white shadow-md shadow-amber-600/20"
                         : "text-slate-400 hover:text-white"
                     }`}
                   >
@@ -265,7 +329,7 @@ export default function PrintCenterPage() {
                     onClick={() => setSelectedTahap("aduan")}
                     className={`py-1.5 px-2 rounded-md text-xs font-semibold flex items-center justify-center gap-1 transition-all ${
                       selectedTahap === "aduan"
-                        ? "bg-blue-600 text-white"
+                        ? "bg-blue-600 text-white shadow-md shadow-blue-600/20"
                         : "text-slate-400 hover:text-white"
                     }`}
                   >
@@ -274,6 +338,50 @@ export default function PrintCenterPage() {
                   </button>
                 </div>
               </div>
+
+              {/* Filter Kehadiran (Khusus Scoring Kualifikasi) */}
+              {selectedTahap === "kualifikasi" ? (
+                <div>
+                  <div className="flex items-center justify-between mb-1.5">
+                    <label className="block text-xs font-medium text-slate-400">
+                      Status Kehadiran Cetak
+                    </label>
+                    <span className="text-[10px] text-emerald-400 font-semibold">
+                      {totalHadir} Hadir / {totalTidakHadir} Skip
+                    </span>
+                  </div>
+                  <div className="grid grid-cols-2 gap-1 bg-slate-950 p-1 rounded-lg border border-slate-800">
+                    <button
+                      type="button"
+                      onClick={() => setAttendanceFilter("hadir")}
+                      className={`py-1.5 px-2 rounded-md text-xs font-semibold flex items-center justify-center gap-1 transition-all ${
+                        attendanceFilter === "hadir"
+                          ? "bg-emerald-600 text-white shadow-md shadow-emerald-600/20"
+                          : "text-slate-400 hover:text-white"
+                      }`}
+                      title="Hanya cetak lembar scoring untuk atlet yang sudah berstatus Hadir (Daftar Ulang)"
+                    >
+                      <UserCheck className="w-3.5 h-3.5" />
+                      <span>Hanya Hadir ({totalHadir})</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setAttendanceFilter("all")}
+                      className={`py-1.5 px-2 rounded-md text-xs font-semibold flex items-center justify-center gap-1 transition-all ${
+                        attendanceFilter === "all"
+                          ? "bg-slate-700 text-white shadow-md"
+                          : "text-slate-400 hover:text-white"
+                      }`}
+                      title="Cetak semua lembar scoring tanpa memandang status kehadiran"
+                    >
+                      <Users className="w-3.5 h-3.5" />
+                      <span>Semua ({totalInScope})</span>
+                    </button>
+                  </div>
+                </div>
+              ) : (
+                <div className="hidden sm:block" />
+              )}
 
               {/* Nama Wasit / Pencatat */}
               <div>
@@ -290,7 +398,117 @@ export default function PrintCenterPage() {
               </div>
             </div>
           )}
+
+          {/* Opsi Tambahan untuk E-Tiket (Pass Official / Athlete) */}
+          {docType === "etiket" && (
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 pt-3 border-t border-slate-800/80">
+              {/* Filter Foto */}
+              <div>
+                <div className="flex items-center justify-between mb-1.5">
+                  <label className="block text-xs font-medium text-slate-400">
+                    Filter Foto Pass
+                  </label>
+                  <span className="text-[10px] text-purple-400 font-semibold">
+                    {totalWithPhoto} Ada Foto / {totalNoPhoto} Tanpa Foto
+                  </span>
+                </div>
+                <div className="grid grid-cols-2 gap-1 bg-slate-950 p-1 rounded-lg border border-slate-800">
+                  <button
+                    type="button"
+                    onClick={() => setPhotoFilter("has_photo")}
+                    className={`py-1.5 px-2 rounded-md text-xs font-semibold flex items-center justify-center gap-1 transition-all ${
+                      photoFilter === "has_photo"
+                        ? "bg-purple-600 text-white shadow-md shadow-purple-600/20"
+                        : "text-slate-400 hover:text-white"
+                    }`}
+                    title="Hanya tampilkan/cetak pass untuk peserta yang SUDAH memiliki foto"
+                  >
+                    <Image className="w-3.5 h-3.5 text-purple-200" />
+                    <span>Ada Foto ({totalWithPhoto})</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setPhotoFilter("all")}
+                    className={`py-1.5 px-2 rounded-md text-xs font-semibold flex items-center justify-center gap-1 transition-all ${
+                      photoFilter === "all"
+                        ? "bg-slate-700 text-white shadow-md"
+                        : "text-slate-400 hover:text-white"
+                    }`}
+                    title="Tampilkan semua pass peserta termasuk yang belum mengunggah foto"
+                  >
+                    <Users className="w-3.5 h-3.5" />
+                    <span>Semua ({totalInScope})</span>
+                  </button>
+                </div>
+              </div>
+
+              {/* Pick / Select to Print Controls */}
+              <div>
+                <label className="block text-xs font-medium text-slate-400 mb-1.5">
+                  Pilih Lembar Cetak (Pick to Print)
+                </label>
+                <div className="grid grid-cols-2 gap-2">
+                  <button
+                    type="button"
+                    onClick={() => handlePickAllEtiket(gelombangFilteredSlots)}
+                    className="py-1.5 px-3 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 text-xs font-semibold flex items-center justify-center gap-1.5 transition-all cursor-pointer"
+                    title="Pilih seluruh lembar E-Tiket"
+                  >
+                    <CheckSquare className="w-3.5 h-3.5 text-emerald-400" />
+                    <span>Pick All</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleUnpickAllEtiket(gelombangFilteredSlots)}
+                    className="py-1.5 px-3 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 text-xs font-semibold flex items-center justify-center gap-1.5 transition-all cursor-pointer"
+                    title="Kosongkan semua pilihan lembar E-Tiket"
+                  >
+                    <Square className="w-3.5 h-3.5 text-rose-400" />
+                    <span>Unpick All</span>
+                  </button>
+                </div>
+              </div>
+            </div>
+          )}
         </div>
+
+        {/* Informational Banner di atas lembar preview */}
+        {docType === "scoring" && selectedTahap === "kualifikasi" && (
+          <div className="flex items-center justify-between px-4 py-2.5 rounded-xl bg-slate-900 border border-slate-800 text-xs text-slate-300">
+            <div className="flex items-center gap-2">
+              <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
+              <span>
+                Menampilkan <strong className="text-white">{filteredSlots.length}</strong> lembar Scoring Kualifikasi siap cetak.
+              </span>
+            </div>
+            {attendanceFilter === "hadir" && totalTidakHadir > 0 && (
+              <span className="text-amber-400 font-medium">
+                {totalTidakHadir} atlet tidak hadir otomatis di-skip.
+              </span>
+            )}
+          </div>
+        )}
+
+        {docType === "etiket" && (
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 px-4 py-2.5 rounded-xl bg-slate-900 border border-slate-800 text-xs text-slate-300">
+            <div className="flex items-center gap-2">
+              <span className="w-2 h-2 rounded-full bg-purple-500 animate-pulse" />
+              <span>
+                Siap cetak <strong className="text-white">{filteredSlots.length}</strong> dari <strong>{totalInScope}</strong> E-Tiket / Pass.
+              </span>
+            </div>
+            <div className="flex items-center gap-3 text-[11px]">
+              {photoFilter === "has_photo" && totalNoPhoto > 0 && (
+                <span className="text-purple-400 font-medium">
+                  {totalNoPhoto} peserta tanpa foto di-filter out.
+                </span>
+              )}
+              <span className="text-slate-400">
+                Centang/Uncentang kotak pada masing-masing card untuk cetak susulan perorangan.
+              </span>
+            </div>
+          </div>
+        )}
       </div>
 
       {/* Printable Sheet View */}
@@ -300,8 +518,15 @@ export default function PrintCenterPage() {
             Menyiapkan lembar cetak...
           </div>
         ) : filteredSlots.length === 0 ? (
-          <div className="bg-slate-900 border border-slate-800 rounded-xl p-16 text-center text-slate-500">
-            Tidak ada data atlet untuk pilihan filter ini.
+          <div className="bg-slate-900 border border-slate-800 rounded-xl p-16 text-center text-slate-400 space-y-2">
+            <p className="text-base font-semibold text-white">Tidak ada lembar cetak untuk filter ini</p>
+            {docType === "scoring" && selectedTahap === "kualifikasi" && attendanceFilter === "hadir" ? (
+              <p className="text-xs text-slate-500 max-w-md mx-auto">
+                Belum ada atlet yang berstatus <span className="text-emerald-400 font-semibold">HADIR (Daftar Ulang)</span> pada kategori atau gelombang ini ({totalTidakHadir} atlet belum hadir). Ubah pilihan filter kehadiran ke <span className="text-slate-300 font-semibold">"Semua ({totalInScope})"</span> jika ingin tetap mencetak lembar scoring kosong.
+              </p>
+            ) : (
+              <p className="text-xs text-slate-500">Tidak ada data atlet yang sesuai dengan pilihan kategori/gelombang saat ini.</p>
+            )}
           </div>
         ) : docType === "scoring" && !currentCategory?.isOfficial ? (
           // ==========================================
@@ -555,6 +780,8 @@ export default function PrintCenterPage() {
           <div className="print:block space-y-6">
             <div className="print:grid print:grid-cols-3 print:gap-x-2 print:gap-y-3 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6 justify-center">
               {filteredSlots.map((slot, idx) => {
+                const slotId = slot.pCatId || slot.uniqueId || String(idx);
+                const isPicked = selectedEtiketIds.has(slotId);
                 const qrIdUrl = `https://quickchart.io/qr?text=${encodeURIComponent(slot.uniqueId)}&size=300&margin=0`;
                 const isOfficial =
                   currentCategory?.isOfficial ||
@@ -563,89 +790,112 @@ export default function PrintCenterPage() {
 
                 if (isOfficial) {
                   return (
-                    <div
-                      key={slot.pCatId || idx}
-                      className="relative bg-red-950 text-white rounded-xl shadow-xl border-2 border-red-900 overflow-hidden flex flex-col justify-between mx-auto w-full max-w-[260px] h-[420px] print:max-w-none print:w-[67mm] print:h-[108mm] print:rounded-none print:shadow-none print:border-none print:m-0"
-                      style={{
-                        backgroundImage: `url('/idcard/bg.png')`,
-                        backgroundSize: "cover",
-                        backgroundPosition: "center",
-                        breakInside: "avoid",
-                        pageBreakInside: "avoid",
-                      }}
-                    >
-                      {/* Sub-container Berisi Seluruh Elemen ID Card */}
-                      <div className="relative z-10 p-2 print:p-1.5 flex flex-col h-full justify-between items-center text-center">
-                        
-                        {/* Bagian Atas: Logo & Judul Event */}
-                        <div className="w-full flex flex-col items-center">
-                          {/* Logo Atas FESPATI - IHC 2026 - Sangsakala */}
-                          <img
-                            src="/idcard/logo-atas.png"
-                            alt="Logo Header"
-                            className="h-8 print:h-[8.5mm] object-contain my-0.5 mx-auto"
+                    <div key={slotId} className={`flex flex-col items-center transition-all ${!isPicked ? "opacity-40 grayscale print:hidden" : ""}`}>
+                      {/* Checkbox Header (Screen Only, Hidden when Printed) */}
+                      <div className="print:hidden w-full max-w-[260px] mb-1.5 flex items-center justify-between bg-slate-900 border border-slate-800 px-3 py-1.5 rounded-lg text-xs">
+                        <label className="flex items-center gap-2 cursor-pointer select-none font-semibold text-slate-300">
+                          <input
+                            type="checkbox"
+                            checked={isPicked}
+                            onChange={() => togglePickEtiket(slotId)}
+                            className="rounded border-slate-700 text-purple-600 focus:ring-purple-500 w-4 h-4 cursor-pointer"
                           />
+                          <span>{isPicked ? "Cetak Card Ini" : "Dilewati (Skip)"}</span>
+                        </label>
+                        {slot.fotoUrl ? (
+                          <span className="text-[10px] text-purple-400 font-bold bg-purple-950/60 px-1.5 py-0.5 rounded border border-purple-800/40">
+                            ✓ ADA FOTO
+                          </span>
+                        ) : (
+                          <span className="text-[10px] text-rose-400 font-bold bg-rose-950/60 px-1.5 py-0.5 rounded border border-rose-800/40">
+                            NO FOTO
+                          </span>
+                        )}
+                      </div>
+
+                      <div
+                        className="relative bg-red-950 text-white rounded-xl shadow-xl border-2 border-red-900 overflow-hidden flex flex-col justify-between mx-auto w-full max-w-[260px] h-[420px] print:max-w-none print:w-[67mm] print:h-[108mm] print:rounded-none print:shadow-none print:border-none print:m-0"
+                        style={{
+                          backgroundImage: `url('/idcard/bg.png')`,
+                          backgroundSize: "cover",
+                          backgroundPosition: "center",
+                          breakInside: "avoid",
+                          pageBreakInside: "avoid",
+                        }}
+                      >
+                        {/* Sub-container Berisi Seluruh Elemen ID Card */}
+                        <div className="relative z-10 p-2 print:p-1.5 flex flex-col h-full justify-between items-center text-center">
                           
-                          {/* Garis Pemisah Putih */}
-                          <div className="w-[88%] h-[1px] bg-white/70 mx-auto my-0.5"></div>
+                          {/* Bagian Atas: Logo & Judul Event */}
+                          <div className="w-full flex flex-col items-center">
+                            {/* Logo Atas FESPATI - IHC 2026 - Sangsakala */}
+                            <img
+                              src="/idcard/logo-atas.png"
+                              alt="Logo Header"
+                              className="h-8 print:h-[8.5mm] object-contain my-0.5 mx-auto"
+                            />
+                            
+                            {/* Garis Pemisah Putih */}
+                            <div className="w-[88%] h-[1px] bg-white/70 mx-auto my-0.5"></div>
 
-                          {/* Nama Event */}
-                          <h3 className="text-[8.5px] print:text-[8px] font-extrabold tracking-wider uppercase text-white leading-tight">
-                            INDONESIA HORSEBOW COMPETITION 2026
-                          </h3>
+                            {/* Nama Event */}
+                            <h3 className="text-[8.5px] print:text-[8px] font-extrabold tracking-wider uppercase text-white leading-tight">
+                              INDONESIA HORSEBOW COMPETITION 2026
+                            </h3>
 
-                          {/* Nama Peserta dengan format << NAMA >> */}
-                          <div className="mt-0.5 px-0.5 w-full">
-                            <h4 className="text-sm print:text-[11.5px] font-black tracking-wide uppercase text-white leading-tight drop-shadow-md line-clamp-1">
-                              ‹‹ {slot.name} ››
-                            </h4>
-                            {slot.kontingen && slot.kontingen !== "-" && (
-                              <p className="text-[8.5px] print:text-[7.5px] font-semibold text-amber-200 leading-tight mt-0.5 line-clamp-1">
-                                {slot.kontingen}
-                              </p>
-                            )}
-                          </div>
-                        </div>
-
-                        {/* Bagian Tengah: Bingkai Frame Foto Putih */}
-                        <div className="my-0.5 flex flex-col items-center justify-center">
-                          <div className="w-[110px] h-[145px] print:w-[28mm] print:h-[37mm] bg-white p-1 rounded-sm shadow-2xl border-2 border-white flex items-center justify-center overflow-hidden relative mx-auto">
-                            {slot.fotoUrl ? (
-                              <img
-                                src={slot.fotoUrl}
-                                alt={slot.name}
-                                className="w-full h-full object-cover rounded-none"
-                              />
-                            ) : (
-                              <div className="w-full h-full bg-slate-100 flex flex-col items-center justify-center p-1 text-slate-400 text-center">
-                                <span className="text-2xl mb-0.5">👤</span>
-                                <span className="text-[8px] font-bold leading-tight uppercase">FOTO OFFICIAL</span>
-                                <span className="text-[7px] text-slate-400 mt-0.5">Belum Diunggah</span>
-                              </div>
-                            )}
-                          </div>
-                        </div>
-
-                        {/* Bagian Bawah: Role OFFICIAL & Sponsor Banner */}
-                        <div className="w-full flex flex-col items-center">
-                          <div className="w-full flex items-center justify-center">
-                            {/* Role Official */}
-                            <h2 className="text-2xl print:text-[20px] font-black tracking-widest uppercase text-white drop-shadow-lg py-0.5">
-                              OFFICIAL
-                            </h2>
+                            {/* Nama Peserta dengan format << NAMA >> */}
+                            <div className="mt-0.5 px-0.5 w-full">
+                              <h4 className="text-sm print:text-[11.5px] font-black tracking-wide uppercase text-white leading-tight drop-shadow-md line-clamp-1">
+                                ‹‹ {slot.name} ››
+                              </h4>
+                              {slot.kontingen && slot.kontingen !== "-" && (
+                                <p className="text-[8.5px] print:text-[7.5px] font-semibold text-amber-200 leading-tight mt-0.5 line-clamp-1">
+                                  {slot.kontingen}
+                                </p>
+                              )}
+                            </div>
                           </div>
 
-                          {/* Garis Pemisah Putih */}
-                          <div className="w-[88%] h-[1px] bg-white/70 mx-auto my-0.5"></div>
+                          {/* Bagian Tengah: Bingkai Frame Foto Putih */}
+                          <div className="my-0.5 flex flex-col items-center justify-center">
+                            <div className="w-[110px] h-[145px] print:w-[28mm] print:h-[37mm] bg-white p-1 rounded-sm shadow-2xl border-2 border-white flex items-center justify-center overflow-hidden relative mx-auto">
+                              {slot.fotoUrl ? (
+                                <img
+                                  src={slot.fotoUrl}
+                                  alt={slot.name}
+                                  className="w-full h-full object-cover rounded-none"
+                                />
+                              ) : (
+                                <div className="w-full h-full bg-slate-100 flex flex-col items-center justify-center p-1 text-slate-400 text-center">
+                                  <span className="text-2xl mb-0.5">👤</span>
+                                  <span className="text-[8px] font-bold leading-tight uppercase">FOTO OFFICIAL</span>
+                                  <span className="text-[7px] text-slate-400 mt-0.5">Belum Diunggah</span>
+                                </div>
+                              )}
+                            </div>
+                          </div>
 
-                          {/* Logo Sponsor Bawah */}
-                          <img
-                            src="/idcard/logo-bawah-sponsor.png"
-                            alt="Logo Sponsor"
-                            className="h-7 print:h-[7.5mm] object-contain my-0.5 mx-auto"
-                          />
+                          {/* Bagian Bawah: Role OFFICIAL & Sponsor Banner */}
+                          <div className="w-full flex flex-col items-center">
+                            <div className="w-full flex items-center justify-center">
+                              {/* Role Official */}
+                              <h2 className="text-2xl print:text-[20px] font-black tracking-widest uppercase text-white drop-shadow-lg py-0.5">
+                                OFFICIAL
+                              </h2>
+                            </div>
+
+                            {/* Garis Pemisah Putih */}
+                            <div className="w-[88%] h-[1px] bg-white/70 mx-auto my-0.5"></div>
+
+                            {/* Logo Sponsor Bawah */}
+                            <img
+                              src="/idcard/logo-bawah-sponsor.png"
+                              alt="Logo Sponsor"
+                              className="h-7 print:h-[7.5mm] object-contain my-0.5 mx-auto"
+                            />
+                          </div>
+
                         </div>
-
                       </div>
                     </div>
                   );
@@ -653,66 +903,89 @@ export default function PrintCenterPage() {
 
                 // Athlete Pass (Ukuran 67mm x 108mm Kompensasi Print Presisi)
                 return (
-                  <div
-                    key={slot.pCatId || idx}
-                    className="bg-white text-slate-900 rounded-xl shadow-md border-2 border-red-600 overflow-hidden flex flex-col justify-between mx-auto w-full max-w-[260px] h-[420px] print:max-w-none print:w-[67mm] print:h-[108mm] print:border-[1.5pt] print:rounded-lg print:shadow-none print:m-0"
-                    style={{ breakInside: "avoid", pageBreakInside: "avoid" }}
-                  >
-                    {/* Header Badge */}
-                    <div className="text-center py-2.5 px-3 text-white bg-red-600">
-                      <span className="text-[9.5px] print:text-[9px] font-black tracking-widest uppercase block">
-                        OFFICIAL ATHLETE PASS
-                      </span>
-                      <h3 className="text-xs print:text-[11px] font-extrabold tracking-tight leading-tight mt-0.5">
-                        INDONESIA HORSEBOW COMPETITION 2026
-                      </h3>
-                    </div>
-
-                    {/* Body Content */}
-                    <div className="p-3 print:p-2.5 flex-1 flex flex-col items-center justify-center text-center">
-                      <div className="w-28 h-28 print:w-[32mm] print:h-[32mm] bg-gray-50 border border-gray-200 rounded-xl p-1 flex items-center justify-center my-1 mx-auto shadow-sm">
-                        <img
-                          src={qrIdUrl}
-                          alt={slot.uniqueId}
-                          className="w-full h-full object-contain"
+                  <div key={slotId} className={`flex flex-col items-center transition-all ${!isPicked ? "opacity-40 grayscale print:hidden" : ""}`}>
+                    {/* Checkbox Header (Screen Only) */}
+                    <div className="print:hidden w-full max-w-[260px] mb-1.5 flex items-center justify-between bg-slate-900 border border-slate-800 px-3 py-1.5 rounded-lg text-xs">
+                      <label className="flex items-center gap-2 cursor-pointer select-none font-semibold text-slate-300">
+                        <input
+                          type="checkbox"
+                          checked={isPicked}
+                          onChange={() => togglePickEtiket(slotId)}
+                          className="rounded border-slate-700 text-purple-600 focus:ring-purple-500 w-4 h-4 cursor-pointer"
                         />
-                      </div>
-
-                      {/* Nama & Identitas */}
-                      <span className="font-mono text-[10px] print:text-[9.5px] font-bold text-red-600 leading-none mt-1">
-                        {slot.uniqueId}
-                      </span>
-                      <h4 className="text-base print:text-[13px] font-extrabold text-slate-900 leading-tight mt-1 line-clamp-2 px-1">
-                        {slot.name}
-                      </h4>
-                      <p className="text-xs print:text-[10px] font-semibold text-slate-600 leading-tight mt-0.5 line-clamp-1">
-                        {slot.kontingen}
-                      </p>
-
-                      <div className="mt-1.5">
-                        <span className="text-white font-bold text-[9px] print:text-[8.5px] px-2.5 py-0.5 rounded-full uppercase inline-block bg-red-600">
-                          {currentCategory?.name}
+                        <span>{isPicked ? "Cetak Card Ini" : "Dilewati (Skip)"}</span>
+                      </label>
+                      {slot.fotoUrl ? (
+                        <span className="text-[10px] text-purple-400 font-bold bg-purple-950/60 px-1.5 py-0.5 rounded border border-purple-800/40">
+                          ✓ ADA FOTO
                         </span>
-                      </div>
+                      ) : (
+                        <span className="text-[10px] text-rose-400 font-bold bg-rose-950/60 px-1.5 py-0.5 rounded border border-rose-800/40">
+                          NO FOTO
+                        </span>
+                      )}
                     </div>
 
-                    {/* Bottom Footer Info */}
-                    <div className="bg-gray-100 border-t border-gray-200 px-3 py-1.5 print:py-1 text-[9px] print:text-[8.5px] flex justify-between text-center font-mono font-bold">
-                      <div>
-                        <span className="text-gray-500 block text-[7.5px]">GEL</span>
-                        <span className="text-slate-900 text-[10px]">{slot.gelombang}</span>
+                    <div
+                      className="bg-white text-slate-900 rounded-xl shadow-md border-2 border-red-600 overflow-hidden flex flex-col justify-between mx-auto w-full max-w-[260px] h-[420px] print:max-w-none print:w-[67mm] print:h-[108mm] print:border-[1.5pt] print:rounded-lg print:shadow-none print:m-0"
+                      style={{ breakInside: "avoid", pageBreakInside: "avoid" }}
+                    >
+                      {/* Header Badge */}
+                      <div className="text-center py-2.5 px-3 text-white bg-red-600">
+                        <span className="text-[9.5px] print:text-[9px] font-black tracking-widest uppercase block">
+                          OFFICIAL ATHLETE PASS
+                        </span>
+                        <h3 className="text-xs print:text-[11px] font-extrabold tracking-tight leading-tight mt-0.5">
+                          INDONESIA HORSEBOW COMPETITION 2026
+                        </h3>
                       </div>
-                      <div>
-                        <span className="text-gray-500 block text-[7.5px]">BTL</span>
-                        <span className="text-slate-900 text-[10px]">{slot.bantalan}</span>
+
+                      {/* Body Content */}
+                      <div className="p-3 print:p-2.5 flex-1 flex flex-col items-center justify-center text-center">
+                        <div className="w-28 h-28 print:w-[32mm] print:h-[32mm] bg-gray-50 border border-gray-200 rounded-xl p-1 flex items-center justify-center my-1 mx-auto shadow-sm">
+                          <img
+                            src={qrIdUrl}
+                            alt={slot.uniqueId}
+                            className="w-full h-full object-contain"
+                          />
+                        </div>
+
+                        {/* Nama & Identitas */}
+                        <span className="font-mono text-[10px] print:text-[9.5px] font-bold text-red-600 leading-none mt-1">
+                          {slot.uniqueId}
+                        </span>
+                        <h4 className="text-base print:text-[13px] font-extrabold text-slate-900 leading-tight mt-1 line-clamp-2 px-1">
+                          {slot.name}
+                        </h4>
+                        <p className="text-xs print:text-[10px] font-semibold text-slate-600 leading-tight mt-0.5 line-clamp-1">
+                          {slot.kontingen}
+                        </p>
+
+                        <div className="mt-1.5">
+                          <span className="text-white font-bold text-[9px] print:text-[8.5px] px-2.5 py-0.5 rounded-full uppercase inline-block bg-red-600">
+                            {currentCategory?.name}
+                          </span>
+                        </div>
                       </div>
-                      <div>
-                        <span className="text-gray-500 block text-[7.5px]">TGT</span>
-                        <span className="text-red-600 text-[10px]">{slot.target}</span>
-                      </div>
-                      <div>
-                        <span className="text-gray-500 block text-[7.5px]">SLOT</span>
-                        <span className="text-slate-900 text-[10px]">{slot.label}</span>
+
+                      {/* Bottom Footer Info */}
+                      <div className="bg-gray-100 border-t border-gray-200 px-3 py-1.5 print:py-1 text-[9px] print:text-[8.5px] flex justify-between text-center font-mono font-bold">
+                        <div>
+                          <span className="text-gray-500 block text-[7.5px]">GEL</span>
+                          <span className="text-slate-900 text-[10px]">{slot.gelombang}</span>
+                        </div>
+                        <div>
+                          <span className="text-gray-500 block text-[7.5px]">BTL</span>
+                          <span className="text-slate-900 text-[10px]">{slot.bantalan}</span>
+                        </div>
+                        <div>
+                          <span className="text-gray-500 block text-[7.5px]">TGT</span>
+                          <span className="text-red-600 text-[10px]">{slot.target}</span>
+                        </div>
+                        <div>
+                          <span className="text-gray-500 block text-[7.5px]">SLOT</span>
+                          <span className="text-slate-900 text-[10px]">{slot.label}</span>
+                        </div>
                       </div>
                     </div>
                   </div>

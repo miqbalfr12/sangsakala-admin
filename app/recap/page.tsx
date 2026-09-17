@@ -22,10 +22,11 @@ import {
   Gift,
   History,
   ShieldAlert,
+  FileX,
 } from "lucide-react";
 import { toast } from "sonner";
 
-type TabType = "sebaran" | "pelajar" | "dewasa" | "official" | "freepass";
+type TabType = "sebaran" | "pelajar" | "dewasa" | "official" | "lunas_no_proof" | "freepass";
 type PelajarFilter = "ALL" | "NO_NISN_NO_WILAYAH" | "NO_NISN_HAS_WILAYAH" | "HAS_NISN_NO_WILAYAH";
 type FreePassView = "LIST" | "LOGS";
 
@@ -103,11 +104,13 @@ export default function RecapPage() {
       totalOfficial: number;
       officialNoPhotoCount: number;
       totalFreePass?: number;
+      totalLunasNoProof?: number;
     };
     provinces?: any[];
     pelajarIncomplete?: any[];
     dewasaIncomplete?: any[];
     officialNoPhoto?: any[];
+    lunasNoProof?: any[];
     freePassList?: any[];
     freePassLogs?: any[];
   } | null>(null);
@@ -222,6 +225,31 @@ export default function RecapPage() {
 
     return list;
   }, [data?.officialNoPhoto, search]);
+
+  // Filtered Lunas Tanpa Bukti Bayar
+  const filteredLunasNoProof = useMemo(() => {
+    if (!data?.lunasNoProof) return [];
+    let list = data.lunasNoProof;
+
+    if (selectedCategory) {
+      list = list.filter((p) => p.kategori && p.kategori.toLowerCase().includes(selectedCategory.toLowerCase()));
+    }
+
+    if (search.trim()) {
+      const q = search.toLowerCase();
+      list = list.filter(
+        (p) =>
+          p.name.toLowerCase().includes(q) ||
+          p.uniqueId.toLowerCase().includes(q) ||
+          p.orderId.toLowerCase().includes(q) ||
+          (p.kontingen && p.kontingen.toLowerCase().includes(q)) ||
+          (p.koordinatorName && p.koordinatorName.toLowerCase().includes(q)) ||
+          (p.contactWa && p.contactWa.includes(q))
+      );
+    }
+
+    return list;
+  }, [data?.lunasNoProof, selectedCategory, search]);
 
   // Filtered Free Pass List
   const filteredFreePassList = useMemo(() => {
@@ -388,6 +416,40 @@ export default function RecapPage() {
     ]);
     exportToCsv("rekap_official_belum_upload_foto", headers, rows);
     toast.success("File CSV Official Belum Upload Foto berhasil diunduh");
+  };
+
+  const handleExportLunasNoProof = () => {
+    if (!filteredLunasNoProof.length) return;
+    const headers = [
+      "No",
+      "ID Peserta",
+      "Order ID",
+      "Nama Peserta",
+      "Kategori",
+      "Kontingen",
+      "Provinsi",
+      "Kabupaten/Kota",
+      "Koordinator",
+      "No Kontak WA",
+      "Status Bayar",
+      "Bukti Pembayaran",
+    ];
+    const rows = filteredLunasNoProof.map((p, idx) => [
+      idx + 1,
+      p.uniqueId,
+      p.orderId,
+      p.name,
+      p.kategori,
+      p.kontingen,
+      p.provinsi,
+      p.kabupatenKota,
+      p.koordinatorName,
+      p.contactWa,
+      p.paymentStatus,
+      "Tanpa Bukti Transfer",
+    ]);
+    exportToCsv("rekap_lunas_tanpa_bukti_pembayaran", headers, rows);
+    toast.success("File CSV Peserta Lunas Tanpa Bukti Pembayaran berhasil diunduh");
   };
 
   const handleExportFreePassList = () => {
@@ -601,7 +663,32 @@ export default function RecapPage() {
           <p className="text-xs text-slate-500 mt-1">Belum ada pasfoto ID Card</p>
         </div>
 
-        {/* 5. Free Pass Audit */}
+        {/* 5. Lunas Tanpa Bukti Bayar */}
+        <div
+          onClick={() => {
+            setActiveTab("lunas_no_proof");
+            setSearch("");
+          }}
+          className={`cursor-pointer bg-slate-900 border rounded-xl p-4 transition-all ${
+            activeTab === "lunas_no_proof"
+              ? "border-purple-500/60 ring-1 ring-purple-500/40 bg-purple-950/10"
+              : "border-slate-800 hover:border-slate-700"
+          }`}
+        >
+          <div className="flex items-center justify-between">
+            <span className="text-xs font-semibold text-purple-400 uppercase tracking-wider">Lunas Tanpa Bukti</span>
+            <div className="w-8 h-8 rounded-lg bg-purple-500/10 text-purple-400 flex items-center justify-center">
+              <FileX className="w-4 h-4" />
+            </div>
+          </div>
+          <div className="text-2xl font-bold text-purple-400 mt-2">
+            {summary?.totalLunasNoProof || data?.lunasNoProof?.length || 0}{" "}
+            <span className="text-sm font-normal text-slate-400">Peserta</span>
+          </div>
+          <p className="text-xs text-slate-500 mt-1">Status LUNAS, Bukti Kosong</p>
+        </div>
+
+        {/* 6. Free Pass Audit */}
         <div
           onClick={() => {
             setActiveTab("freepass");
@@ -700,6 +787,24 @@ export default function RecapPage() {
           <span>Official Tanpa Foto</span>
           <span className="ml-1 px-1.5 py-0.5 rounded-full text-[10px] bg-rose-900/60 text-rose-200">
             {data?.officialNoPhoto?.length || 0}
+          </span>
+        </button>
+
+        <button
+          onClick={() => {
+            setActiveTab("lunas_no_proof");
+            setSearch("");
+          }}
+          className={`flex items-center gap-2 px-4 py-2.5 rounded-lg text-xs font-semibold whitespace-nowrap transition-all ${
+            activeTab === "lunas_no_proof"
+              ? "bg-purple-600 text-white shadow-md shadow-purple-600/20"
+              : "text-slate-400 hover:text-white hover:bg-slate-800/60"
+          }`}
+        >
+          <FileX className="w-4 h-4" />
+          <span>Lunas Tanpa Bukti Bayar</span>
+          <span className="ml-1 px-1.5 py-0.5 rounded-full text-[10px] bg-purple-900/60 text-purple-200">
+            {data?.lunasNoProof?.length || 0}
           </span>
         </button>
 
@@ -1364,6 +1469,160 @@ export default function RecapPage() {
                             className="inline-flex items-center gap-1 px-2 py-1 bg-slate-800 hover:bg-slate-700 text-slate-200 rounded text-[11px] border border-slate-700 transition-all"
                           >
                             <span>Upload</span>
+                            <ExternalLink className="w-3 h-3 text-slate-400" />
+                          </Link>
+                        </td>
+                      </tr>
+                    ))
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ======================================================== */}
+      {/* TAB 5: LUNAS TANPA BUKTI PEMBAYARAN */}
+      {/* ======================================================== */}
+      {activeTab === "lunas_no_proof" && (
+        <div className="space-y-4">
+          <div className="flex flex-col sm:flex-row items-center justify-between gap-3 bg-slate-900/60 p-3 rounded-xl border border-slate-800">
+            <div className="flex flex-col sm:flex-row items-center gap-3 w-full sm:w-auto">
+              <div className="relative w-full sm:w-72">
+                <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                <input
+                  type="text"
+                  placeholder="Cari nama, ID, order, klub..."
+                  value={search}
+                  onChange={(e) => setSearch(e.target.value)}
+                  className="w-full bg-slate-800 border border-slate-700 text-slate-200 pl-9 pr-3 py-2 rounded-lg text-xs focus:outline-none focus:border-purple-500"
+                />
+              </div>
+
+              <select
+                value={selectedCategory}
+                onChange={(e) => setSelectedCategory(e.target.value)}
+                className="w-full sm:w-48 bg-slate-800 border border-slate-700 text-slate-200 px-3 py-2 rounded-lg text-xs focus:outline-none focus:border-purple-500"
+              >
+                <option value="">Semua Kategori</option>
+                <option value="U9">Kategori U9</option>
+                <option value="U12">Kategori U12</option>
+                <option value="U15">Kategori U15</option>
+                <option value="Dewasa">Kategori Dewasa</option>
+                <option value="Official">Official / Pendamping</option>
+              </select>
+            </div>
+
+            <div className="flex items-center gap-2 w-full sm:w-auto justify-between sm:justify-end">
+              <span className="text-xs text-slate-400">
+                Menampilkan <strong className="text-white">{filteredLunasNoProof.length}</strong> peserta
+              </span>
+              <button
+                onClick={handleExportLunasNoProof}
+                className="flex items-center gap-1.5 bg-slate-800 hover:bg-slate-700 text-slate-200 px-3 py-2 rounded-lg text-xs font-semibold border border-slate-700 transition-all"
+              >
+                <Download className="w-3.5 h-3.5 text-purple-400" />
+                <span>Export CSV</span>
+              </button>
+            </div>
+          </div>
+
+          <div className="bg-slate-900 border border-slate-800 rounded-xl overflow-hidden shadow-sm">
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-xs border-collapse">
+                <thead>
+                  <tr className="bg-slate-950/70 border-b border-slate-800 text-slate-400 font-semibold uppercase tracking-wider">
+                    <th className="py-3 px-3 w-10 text-center">No</th>
+                    <th className="py-3 px-3">ID & Order</th>
+                    <th className="py-3 px-3">Nama Peserta</th>
+                    <th className="py-3 px-3">Kategori</th>
+                    <th className="py-3 px-3">Kontingen / Klub</th>
+                    <th className="py-3 px-3">Wilayah (Prov / Kab)</th>
+                    <th className="py-3 px-3">Kontak & WA</th>
+                    <th className="py-3 px-3 text-center">Bukti Bayar</th>
+                    <th className="py-3 px-3 text-center">Status</th>
+                    <th className="py-3 px-3 text-center">Aksi</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-800/60">
+                  {loading ? (
+                    <tr>
+                      <td colSpan={10} className="text-center py-12 text-slate-400">
+                        <RefreshCw className="w-5 h-5 animate-spin mx-auto mb-2 text-purple-400" />
+                        <span>Memuat data peserta lunas tanpa bukti...</span>
+                      </td>
+                    </tr>
+                  ) : filteredLunasNoProof.length === 0 ? (
+                    <tr>
+                      <td colSpan={10} className="text-center py-12 text-slate-400">
+                        Tidak ada peserta dengan status LUNAS tanpa bukti pembayaran
+                      </td>
+                    </tr>
+                  ) : (
+                    filteredLunasNoProof.map((p, idx) => (
+                      <tr key={p.id || p.uniqueId} className="hover:bg-slate-800/40 transition-colors">
+                        <td className="py-3 px-3 text-center text-slate-500 font-mono">{idx + 1}</td>
+                        <td className="py-3 px-3">
+                          <span className="font-mono font-bold text-purple-400">{p.uniqueId}</span>
+                          <div className="text-[10px] text-slate-500 font-mono">{p.orderId}</div>
+                        </td>
+                        <td className="py-3 px-3 font-semibold text-white">{p.name}</td>
+                        <td className="py-3 px-3 text-slate-300">
+                          <span className="px-1.5 py-0.5 rounded bg-slate-800 border border-slate-700 text-slate-300 text-[10px]">
+                            {p.kategori || "-"}
+                          </span>
+                        </td>
+                        <td className="py-3 px-3 text-slate-300">{p.kontingen}</td>
+                        <td className="py-3 px-3 text-slate-400 text-[11px]">
+                          <div>{p.provinsi}</div>
+                          <div className="text-[10px] text-slate-500">{p.kabupatenKota}</div>
+                        </td>
+                        <td className="py-3 px-3">
+                          <div className="flex items-center gap-1.5">
+                            <div>
+                              <div className="text-[11px] text-slate-300 font-mono">{p.contactWa}</div>
+                              {p.koordinatorName && p.koordinatorName !== "-" && (
+                                <div className="text-[10px] text-slate-500 truncate max-w-[120px]">
+                                  Koor: {p.koordinatorName}
+                                </div>
+                              )}
+                            </div>
+                            {p.contactWa && p.contactWa !== "-" && (
+                              <button
+                                onClick={() =>
+                                  openWaChat(
+                                    p.name,
+                                    p.uniqueId,
+                                    p.contactWa,
+                                    "Status Pendaftaran LUNAS tetapi Bukti Pembayaran Belum Terunggah"
+                                  )
+                                }
+                                title="Kirim Pesan WhatsApp Pengingat"
+                                className="p-1 rounded bg-emerald-600/20 text-emerald-400 hover:bg-emerald-600 hover:text-white transition-all border border-emerald-600/30 flex-shrink-0"
+                              >
+                                <MessageCircle className="w-3.5 h-3.5" />
+                              </button>
+                            )}
+                          </div>
+                        </td>
+                        <td className="py-3 px-3 text-center">
+                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-purple-500/10 text-purple-400 border border-purple-500/20 text-[11px]">
+                            <FileX className="w-3 h-3" />
+                            Tanpa Bukti
+                          </span>
+                        </td>
+                        <td className="py-3 px-3 text-center">
+                          <span className="inline-block px-2 py-0.5 rounded text-[10px] font-semibold bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">
+                            {p.paymentStatus}
+                          </span>
+                        </td>
+                        <td className="py-3 px-3 text-center">
+                          <Link
+                            href={`/participants?q=${encodeURIComponent(p.uniqueId)}`}
+                            className="inline-flex items-center gap-1 px-2 py-1 bg-slate-800 hover:bg-slate-700 text-slate-200 rounded text-[11px] border border-slate-700 transition-all"
+                          >
+                            <span>Kelola</span>
                             <ExternalLink className="w-3 h-3 text-slate-400" />
                           </Link>
                         </td>

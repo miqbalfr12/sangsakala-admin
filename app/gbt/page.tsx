@@ -13,13 +13,15 @@ import {
   ShieldAlert,
   Settings,
   RotateCcw,
+  MessageSquare,
+  Swords,
 } from "lucide-react";
 import { toast } from "sonner";
 import ShootoffModal from "./components/ShootoffModal";
 import GbtEliminasi from "./components/GbtEliminasi";
 import GbtAduan from "./components/GbtAduan";
-import { Swords } from "lucide-react";
 import { sortCategoriesCanonical } from "@/lib/categoryOrder";
+import BroadcastConfirmModal from "@/components/BroadcastConfirmModal";
 
 export default function GbtManagerPage() {
   const [categories, setCategories] = useState<any[]>([]);
@@ -30,6 +32,17 @@ export default function GbtManagerPage() {
   const [packing, setPacking] = useState(false);
   const [stageTab, setStageTab] = useState<"KUALIFIKASI" | "ELIMINASI" | "ADUAN">("KUALIFIKASI");
   const [shootoffModalOpen, setShootoffModalOpen] = useState(false);
+
+  // WhatsApp Broadcast Modal State
+  const [broadcastModal, setBroadcastModal] = useState<{
+    isOpen: boolean;
+    categoryId?: string;
+    categoryName?: string;
+    categorySlug?: string;
+    stage?: "KUALIFIKASI" | "ELIMINASI" | "ADUAN";
+    actionType: string;
+    actionTitle?: string;
+  } | null>(null);
 
   // 3-Stage Format Configuration Modal State
   const [configModalOpen, setConfigModalOpen] = useState(false);
@@ -296,14 +309,36 @@ export default function GbtManagerPage() {
 
         <div className="flex items-center gap-2">
           {stageTab === "KUALIFIKASI" && (
-          <button
-            onClick={handleAutoPack}
-            disabled={packing || loading}
-            className="flex items-center gap-2 bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white px-4 py-2 rounded-lg text-xs font-semibold shadow-md shadow-emerald-600/20 transition-all disabled:opacity-50"
-          >
-            <Wand2 className={`w-3.5 h-3.5 ${packing ? "animate-spin" : ""}`} />
-            <span>{packing ? "Menyusun..." : "Auto-Pack Padat 1-Klik"}</span>
-          </button>
+            <>
+              <button
+                onClick={() =>
+                  setBroadcastModal({
+                    isOpen: true,
+                    categoryId: selectedCatId,
+                    categoryName: categoryData?.name,
+                    categorySlug: categoryData?.slug,
+                    stage: "KUALIFIKASI",
+                    actionType: "gbt_kualifikasi",
+                    actionTitle: "🎯 Broadcast G-BT Kualifikasi",
+                  })
+                }
+                disabled={!categoryData}
+                className="flex items-center gap-2 bg-emerald-700/80 hover:bg-emerald-600 text-white px-3.5 py-2 rounded-lg text-xs font-semibold shadow-md shadow-emerald-700/20 transition-all border border-emerald-600/50 disabled:opacity-50"
+                title="Kirim pengumuman alokasi gelombang & bantalan kualifikasi ke WhatsApp"
+              >
+                <MessageSquare className="w-3.5 h-3.5 text-emerald-300" />
+                <span>Broadcast G-BT Kualifikasi</span>
+              </button>
+
+              <button
+                onClick={handleAutoPack}
+                disabled={packing || loading}
+                className="flex items-center gap-2 bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white px-4 py-2 rounded-lg text-xs font-semibold shadow-md shadow-emerald-600/20 transition-all disabled:opacity-50"
+              >
+                <Wand2 className={`w-3.5 h-3.5 ${packing ? "animate-spin" : ""}`} />
+                <span>{packing ? "Menyusun..." : "Auto-Pack Padat 1-Klik"}</span>
+              </button>
+            </>
           )}
 
           <button
@@ -999,6 +1034,20 @@ export default function GbtManagerPage() {
             </form>
           </div>
         </div>
+      )}
+
+      {/* WhatsApp Broadcast Preview & Confirmation Modal */}
+      {broadcastModal && (
+        <BroadcastConfirmModal
+          isOpen={broadcastModal.isOpen}
+          onClose={() => setBroadcastModal(null)}
+          categoryId={broadcastModal.categoryId}
+          categoryName={broadcastModal.categoryName}
+          categorySlug={broadcastModal.categorySlug}
+          stage={broadcastModal.stage}
+          actionType={broadcastModal.actionType}
+          actionTitle={broadcastModal.actionTitle}
+        />
       )}
     </div>
   );

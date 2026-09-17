@@ -17,10 +17,12 @@ import {
   Layers,
   Trophy,
   Medal,
+  MessageSquare,
 } from "lucide-react";
 import { toast } from "sonner";
 import FieldMinimap50 from "./FieldMinimap50";
 import { sortCategoriesCanonical } from "@/lib/categoryOrder";
+import BroadcastConfirmModal from "@/components/BroadcastConfirmModal";
 
 interface GbtAduanProps {
   categories: any[];
@@ -52,6 +54,17 @@ export default function GbtAduan({
   const [savingDraft, setSavingDraft] = useState(false);
   const [publishing, setPublishing] = useState(false);
   const [locking, setLocking] = useState(false);
+
+  // WhatsApp Broadcast Modal State
+  const [broadcastModal, setBroadcastModal] = useState<{
+    isOpen: boolean;
+    categoryId?: string;
+    categoryName?: string;
+    categorySlug?: string;
+    stage?: "KUALIFIKASI" | "ELIMINASI" | "ADUAN";
+    actionType: string;
+    actionTitle?: string;
+  } | null>(null);
 
   // Fetch Preview
   const loadPreview = async (
@@ -468,6 +481,38 @@ export default function GbtAduan({
                   <span>{savingDraft ? "Menyimpan..." : "Simpan Draft"}</span>
                 </button>
 
+                <button
+                  type="button"
+                  onClick={() => {
+                    let actionType = "gbt_aduan_r16";
+                    let title = "🏹 Broadcast Babak 1/8 (16 Besar)";
+                    if (activeRoundTab === "r8") {
+                      actionType = "gbt_aduan_r8";
+                      title = "⚔️ Broadcast Perempat Final (8 Besar)";
+                    } else if (activeRoundTab === "r4") {
+                      actionType = "gbt_aduan_r4";
+                      title = "🥉 Broadcast Semifinal (4 Besar)";
+                    } else if (activeRoundTab === "final") {
+                      actionType = "gbt_aduan_final";
+                      title = "🏆 Broadcast Babak Final & Juara 3";
+                    }
+                    setBroadcastModal({
+                      isOpen: true,
+                      categoryId: selectedCatId,
+                      categoryName: activeCategory?.name,
+                      categorySlug: activeCategory?.slug,
+                      stage: "ADUAN",
+                      actionType,
+                      actionTitle: title,
+                    });
+                  }}
+                  className="flex items-center gap-1.5 px-3.5 py-2 bg-emerald-600/20 hover:bg-emerald-600 border border-emerald-500/40 text-emerald-300 hover:text-white rounded-lg text-xs font-semibold transition-all shadow-sm"
+                  title={`Kirim broadcast panggilan ${activeRound ? activeRound.title : "Babak Aduan"} ke WhatsApp`}
+                >
+                  <MessageSquare className="w-3.5 h-3.5 text-emerald-400" />
+                  <span>Broadcast {activeRound ? activeRound.shortTitle : "16 Besar"}</span>
+                </button>
+
                 {isLocked ? (
                   <button
                     type="button"
@@ -722,9 +767,43 @@ export default function GbtAduan({
                   {activeRound ? activeRound.title : "Bagan Aduan 16 Besar (Seluruh Babak)"}
                 </h3>
               </div>
-              <span className="text-xs text-slate-400 font-mono">
-                {activeRound ? `${activeRound.matchesCount} Match • ${activeRound.buttsCount} Bantalan` : `${matches.length} Match • Kapasitas ${maxButtsCapacity} Bantalan`}
-              </span>
+              <div className="flex items-center gap-3">
+                <span className="text-xs text-slate-400 font-mono">
+                  {activeRound ? `${activeRound.matchesCount} Match • ${activeRound.buttsCount} Bantalan` : `${matches.length} Match • Kapasitas ${maxButtsCapacity} Bantalan`}
+                </span>
+                {activeRound && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      let actionType = "gbt_aduan_r16";
+                      let title = `🏹 Broadcast Panggilan ${activeRound.title}`;
+                      if (activeRound.id === "r8") {
+                        actionType = "gbt_aduan_r8";
+                        title = `⚔️ Broadcast Panggilan ${activeRound.title}`;
+                      } else if (activeRound.id === "r4") {
+                        actionType = "gbt_aduan_r4";
+                        title = `🥉 Broadcast Panggilan ${activeRound.title}`;
+                      } else if (activeRound.id === "final") {
+                        actionType = "gbt_aduan_final";
+                        title = `🏆 Broadcast Panggilan ${activeRound.title}`;
+                      }
+                      setBroadcastModal({
+                        isOpen: true,
+                        categoryId: selectedCatId,
+                        categoryName: activeCategory?.name,
+                        categorySlug: activeCategory?.slug,
+                        stage: "ADUAN",
+                        actionType,
+                        actionTitle: title,
+                      });
+                    }}
+                    className="flex items-center gap-1.5 px-3 py-1 bg-emerald-950/80 hover:bg-emerald-900 border border-emerald-800 text-emerald-300 text-xs font-semibold rounded-lg transition-all shadow-sm"
+                  >
+                    <MessageSquare className="w-3.5 h-3.5 text-emerald-400" />
+                    <span>Broadcast {activeRound.shortTitle}</span>
+                  </button>
+                )}
+              </div>
             </div>
 
             {loading ? (
@@ -749,9 +828,42 @@ export default function GbtAduan({
                           {r.matchesCount} Match &bull; {r.buttsCount} Bantalan (Bt {r.startBantalan}-{r.endBantalan})
                         </span>
                       </div>
-                      <span className="text-[11px] text-slate-400 font-mono">
-                        Gelombang {r.gelombang}
-                      </span>
+                      <div className="flex items-center gap-2.5">
+                        <span className="text-[11px] text-slate-400 font-mono">
+                          Gelombang {r.gelombang}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            let actionType = "gbt_aduan_r16";
+                            let title = `🏹 Broadcast Panggilan ${r.title}`;
+                            if (r.id === "r8") {
+                              actionType = "gbt_aduan_r8";
+                              title = `⚔️ Broadcast Panggilan ${r.title}`;
+                            } else if (r.id === "r4") {
+                              actionType = "gbt_aduan_r4";
+                              title = `🥉 Broadcast Panggilan ${r.title}`;
+                            } else if (r.id === "final") {
+                              actionType = "gbt_aduan_final";
+                              title = `🏆 Broadcast Panggilan ${r.title}`;
+                            }
+                            setBroadcastModal({
+                              isOpen: true,
+                              categoryId: selectedCatId,
+                              categoryName: activeCategory?.name,
+                              categorySlug: activeCategory?.slug,
+                              stage: "ADUAN",
+                              actionType,
+                              actionTitle: title,
+                            });
+                          }}
+                          className="flex items-center gap-1 px-2.5 py-1 bg-emerald-950/80 hover:bg-emerald-900 border border-emerald-800 text-emerald-300 text-[11px] font-semibold rounded-md transition-all shadow-sm"
+                          title={`Broadcast ${r.title} ke WhatsApp`}
+                        >
+                          <MessageSquare className="w-3 h-3 text-emerald-400" />
+                          <span>Broadcast {r.shortTitle}</span>
+                        </button>
+                      </div>
                     </div>
                     <div className="divide-y divide-slate-800/50">
                       {r.matches.map((m: any) => renderMatchCard(m))}
@@ -767,6 +879,20 @@ export default function GbtAduan({
             )}
           </div>
         </>
+      )}
+
+      {/* WhatsApp Broadcast Preview & Confirmation Modal */}
+      {broadcastModal && (
+        <BroadcastConfirmModal
+          isOpen={broadcastModal.isOpen}
+          onClose={() => setBroadcastModal(null)}
+          categoryId={broadcastModal.categoryId}
+          categoryName={broadcastModal.categoryName}
+          categorySlug={broadcastModal.categorySlug}
+          stage={broadcastModal.stage}
+          actionType={broadcastModal.actionType}
+          actionTitle={broadcastModal.actionTitle}
+        />
       )}
     </div>
   );

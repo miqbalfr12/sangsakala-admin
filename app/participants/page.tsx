@@ -407,12 +407,28 @@ export default function ParticipantsPage() {
     setUploadingBukti(true);
     const toastId = toast.loading("Mengunggah bukti pembayaran...");
     try {
-      const formData = new FormData();
-      formData.append("bukti", file);
+      // Baca file sebagai base64 string
+      const reader = new FileReader();
+      const base64Promise = new Promise<string>((resolve, reject) => {
+        reader.onload = () => {
+          const result = reader.result as string;
+          resolve(result);
+        };
+        reader.onerror = (error) => reject(error);
+      });
+      reader.readAsDataURL(file);
+
+      const base64Data = await base64Promise;
+
       const res = await fetchApi(`/admin/participants/${buktiModal.participant.id}/payment-proof`, {
         method: "POST",
-        body: formData,
+        body: JSON.stringify({
+          fileBase64: base64Data,
+          mimeType: file.type || "image/jpeg",
+          fileName: file.name || `Bukti_${buktiModal.participant.orderId}_${Date.now()}.jpg`,
+        }),
       });
+
       if (res.success) {
         toast.success(res.message || "Bukti pembayaran berhasil diunggah!", { id: toastId });
         setBuktiModal((prev) => ({

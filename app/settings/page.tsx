@@ -27,9 +27,12 @@ import {
   ShieldCheck,
   Clock,
   KeyRound,
+  MessageSquare,
+  Send,
 } from "lucide-react";
 import { toast } from "sonner";
 import { sortCategoriesCanonical } from "@/lib/categoryOrder";
+import BroadcastConfirmModal from "@/components/BroadcastConfirmModal";
 
 interface StageCategory {
   id: string;
@@ -73,6 +76,66 @@ export default function SettingsPage() {
   const [savingMaintenance, setSavingMaintenance] = useState(false);
   const [copiedBypass, setCopiedBypass] = useState(false);
 
+  // WhatsApp Broadcast Config State
+  const [broadcastConfig, setBroadcastConfig] = useState({
+    whatsappBroadcastTarget: "120363427406135898@g.us",
+    whatsappScoreViewerBaseUrl: "https://indonesia-horsebow-competition-2026.sangsakala.com",
+  });
+  const [loadingBroadcastConfig, setLoadingBroadcastConfig] = useState(true);
+  const [savingBroadcastConfig, setSavingBroadcastConfig] = useState(false);
+
+  // Modal Broadcast & Menu Dropdown State
+  const [broadcastModal, setBroadcastModal] = useState<{
+    isOpen: boolean;
+    categoryId?: string;
+    categoryName?: string;
+    categorySlug?: string;
+    stage?: "KUALIFIKASI" | "ELIMINASI" | "ADUAN";
+    actionType: string;
+    actionTitle?: string;
+  } | null>(null);
+  const [activeMenuKey, setActiveMenuKey] = useState<string | null>(null);
+
+  const loadBroadcastConfig = async () => {
+    setLoadingBroadcastConfig(true);
+    try {
+      const res = await fetchApi("/admin/broadcast/config");
+      if (res.success && res.config) {
+        setBroadcastConfig({
+          whatsappBroadcastTarget: res.config.whatsappBroadcastTarget || "120363427406135898@g.us",
+          whatsappScoreViewerBaseUrl: res.config.whatsappScoreViewerBaseUrl || "https://indonesia-horsebow-competition-2026.sangsakala.com",
+        });
+      }
+    } catch (err: any) {
+      console.error("Gagal memuat broadcast config", err);
+    } finally {
+      setLoadingBroadcastConfig(false);
+    }
+  };
+
+  const handleSaveBroadcastConfig = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setSavingBroadcastConfig(true);
+    try {
+      const res = await fetchApi("/admin/broadcast/config", {
+        method: "PATCH",
+        body: JSON.stringify(broadcastConfig),
+      });
+      if (res.success) {
+        toast.success(res.message || "Konfigurasi WhatsApp berhasil disimpan!");
+        if (res.config) {
+          setBroadcastConfig(res.config);
+        }
+      } else {
+        toast.error(res.message || "Gagal menyimpan konfigurasi WhatsApp");
+      }
+    } catch (err: any) {
+      toast.error("Terjadi kesalahan jaringan");
+    } finally {
+      setSavingBroadcastConfig(false);
+    }
+  };
+
   const loadMaintenance = async () => {
     setLoadingMaintenance(true);
     try {
@@ -104,6 +167,7 @@ export default function SettingsPage() {
   useEffect(() => {
     loadStages();
     loadMaintenance();
+    loadBroadcastConfig();
   }, []);
 
   const handleToggleStage = async (
@@ -491,6 +555,91 @@ export default function SettingsPage() {
       </div>
 
       {/* ========================================== */}
+      {/* WHATSAPP BROADCAST GLOBAL CONFIGURATION */}
+      {/* ========================================== */}
+      <div className="bg-slate-900 border border-slate-800 rounded-2xl p-6 space-y-6 shadow-xl">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-slate-800 pb-5">
+          <div className="flex items-center gap-3">
+            <div className="w-10 h-10 rounded-xl bg-emerald-500/10 text-emerald-400 flex items-center justify-center border border-emerald-500/20">
+              <MessageSquare className="w-5 h-5" />
+            </div>
+            <div>
+              <h2 className="font-bold text-white text-base">
+                Konfigurasi WhatsApp Target Broadcast Event
+              </h2>
+              <p className="text-xs text-slate-400">
+                Tentukan nomor WhatsApp atau ID Grup resmi untuk menerima notifikasi otomatis tahapan pertandingan & G-BT.
+              </p>
+            </div>
+          </div>
+        </div>
+
+        <form onSubmit={handleSaveBroadcastConfig} className="space-y-4">
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div className="space-y-1.5">
+              <label className="text-xs font-bold text-slate-300 flex items-center gap-2">
+                <span>🎯 ID Grup / Nomor WhatsApp Tujuan Broadcast</span>
+                <span className="text-[10px] text-emerald-400 font-mono bg-emerald-950/80 px-2 py-0.5 rounded border border-emerald-800/60">
+                  Global
+                </span>
+              </label>
+              <input
+                type="text"
+                value={broadcastConfig.whatsappBroadcastTarget}
+                onChange={(e) =>
+                  setBroadcastConfig({
+                    ...broadcastConfig,
+                    whatsappBroadcastTarget: e.target.value,
+                  })
+                }
+                placeholder="Contoh: 120363427406135898@g.us atau 08123456789"
+                className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3.5 py-2.5 text-xs text-white font-mono focus:outline-none focus:border-emerald-500"
+              />
+              <p className="text-[11px] text-slate-500">
+                Gunakan ID grup berakhiran <code>@g.us</code> untuk broadcast grup (contoh: <code>120363427406135898@g.us</code>)
+              </p>
+            </div>
+
+            <div className="space-y-1.5">
+              <label className="text-xs font-bold text-slate-300">
+                🔗 Base URL Score Viewer
+              </label>
+              <input
+                type="text"
+                value={broadcastConfig.whatsappScoreViewerBaseUrl}
+                onChange={(e) =>
+                  setBroadcastConfig({
+                    ...broadcastConfig,
+                    whatsappScoreViewerBaseUrl: e.target.value,
+                  })
+                }
+                placeholder="https://indonesia-horsebow-competition-2026.sangsakala.com"
+                className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3.5 py-2.5 text-xs text-white font-mono focus:outline-none focus:border-emerald-500"
+              />
+              <p className="text-[11px] text-slate-500">
+                Tautan penonton yang otomatis disematkan di akhir setiap broadcast (Lokal: <code>http://localhost:3000</code>).
+              </p>
+            </div>
+          </div>
+
+          <div className="flex justify-end">
+            <button
+              type="submit"
+              disabled={savingBroadcastConfig}
+              className="flex items-center gap-2 px-4 py-2 bg-emerald-600 hover:bg-emerald-500 text-white rounded-xl text-xs font-semibold shadow-md shadow-emerald-600/20 transition-all disabled:opacity-50"
+            >
+              {savingBroadcastConfig ? (
+                <RefreshCw className="w-3.5 h-3.5 animate-spin" />
+              ) : (
+                <CheckCircle className="w-3.5 h-3.5" />
+              )}
+              <span>Simpan Konfigurasi WhatsApp</span>
+            </button>
+          </div>
+        </form>
+      </div>
+
+      {/* ========================================== */}
       {/* STAGE & TAB VISIBILITY CONTROLLER */}
       {/* ========================================== */}
       <div className="bg-slate-900 border border-slate-800 rounded-2xl p-6 space-y-6 shadow-xl">
@@ -592,68 +741,298 @@ export default function SettingsPage() {
                       <div className="text-[11px] font-mono text-slate-500">{cat.slug}</div>
                     </td>
 
-                    {/* Toggle Kualifikasi */}
+                    {/* Toggle Kualifikasi + Bot Trigger */}
                     <td className="py-3 px-4 text-center">
-                      <button
-                        onClick={() =>
-                          handleToggleStage(cat.id, "showKualifikasi", cat.showKualifikasi)
-                        }
-                        disabled={togglingKey === `${cat.id}-showKualifikasi`}
-                        className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-all border ${
-                          cat.showKualifikasi
-                            ? "bg-emerald-600/20 border-emerald-500/50 text-emerald-300 shadow-sm shadow-emerald-600/10 hover:bg-emerald-600/30"
-                            : "bg-slate-900 border-slate-700 text-slate-400 hover:bg-slate-800"
-                        }`}
-                        title={
-                          cat.showKualifikasi
-                            ? "Kualifikasi Terbuka (Klik untuk Kunci)"
-                            : "Kualifikasi Terkunci / Menampilkan Daftar Peserta (Klik untuk Buka)"
-                        }
-                      >
-                        {cat.showKualifikasi ? (
-                          <>
-                            <Unlock className="w-3.5 h-3.5 text-emerald-400" />
-                            <span>Terbuka</span>
-                          </>
-                        ) : (
-                          <>
-                            <Lock className="w-3.5 h-3.5 text-slate-500" />
-                            <span>Gembok</span>
-                          </>
-                        )}
-                      </button>
+                      <div className="inline-flex items-center justify-center gap-1.5 relative">
+                        <button
+                          onClick={() =>
+                            handleToggleStage(cat.id, "showKualifikasi", cat.showKualifikasi)
+                          }
+                          disabled={togglingKey === `${cat.id}-showKualifikasi`}
+                          className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-all border ${
+                            cat.showKualifikasi
+                              ? "bg-emerald-600/20 border-emerald-500/50 text-emerald-300 shadow-sm shadow-emerald-600/10 hover:bg-emerald-600/30"
+                              : "bg-slate-900 border-slate-700 text-slate-400 hover:bg-slate-800"
+                          }`}
+                          title={
+                            cat.showKualifikasi
+                              ? "Kualifikasi Terbuka (Klik untuk Kunci)"
+                              : "Kualifikasi Terkunci / Menampilkan Daftar Peserta (Klik untuk Buka)"
+                          }
+                        >
+                          {cat.showKualifikasi ? (
+                            <>
+                              <Unlock className="w-3.5 h-3.5 text-emerald-400" />
+                              <span>Terbuka</span>
+                            </>
+                          ) : (
+                            <>
+                              <Lock className="w-3.5 h-3.5 text-slate-500" />
+                              <span>Gembok</span>
+                            </>
+                          )}
+                        </button>
+
+                        {/* WhatsApp Bot Trigger Dropdown */}
+                        <div className="relative">
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setActiveMenuKey(
+                                activeMenuKey === `${cat.id}-KUALIFIKASI`
+                                  ? null
+                                  : `${cat.id}-KUALIFIKASI`
+                              )
+                            }
+                            className={`p-1.5 rounded-lg border transition-all ${
+                              activeMenuKey === `${cat.id}-KUALIFIKASI`
+                                ? "bg-emerald-600 text-white border-emerald-500 shadow-sm"
+                                : "bg-slate-900 hover:bg-emerald-950/80 border-slate-700 hover:border-emerald-600/60 text-slate-400 hover:text-emerald-400"
+                            }`}
+                            title="Trigger Bot WhatsApp (Kualifikasi)"
+                          >
+                            <MessageSquare className="w-3.5 h-3.5" />
+                          </button>
+
+                          {activeMenuKey === `${cat.id}-KUALIFIKASI` && (
+                            <>
+                              <div
+                                className="fixed inset-0 z-20"
+                                onClick={() => setActiveMenuKey(null)}
+                              />
+                              <div className="absolute right-0 mt-1 w-64 bg-slate-900 border border-slate-700 rounded-xl shadow-2xl p-1.5 z-30 space-y-1 text-left">
+                                <div className="px-2.5 py-1 text-[10px] font-bold text-slate-400 uppercase tracking-wider border-b border-slate-800 flex items-center justify-between">
+                                  <span>🤖 Trigger: Kualifikasi</span>
+                                  <span className="text-emerald-400 font-mono">WA Bot</span>
+                                </div>
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setActiveMenuKey(null);
+                                    setBroadcastModal({
+                                      isOpen: true,
+                                      categoryId: cat.id,
+                                      categoryName: cat.name,
+                                      categorySlug: cat.slug,
+                                      stage: "KUALIFIKASI",
+                                      actionType: "start_kategori",
+                                      actionTitle: "📢 Start Kategori Kualifikasi",
+                                    });
+                                  }}
+                                  className="w-full text-left px-2.5 py-1.5 rounded-lg hover:bg-slate-800 text-xs text-slate-200 hover:text-white flex items-center gap-2 transition-colors"
+                                >
+                                  <span>📢</span>
+                                  <span>Start Kategori</span>
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setActiveMenuKey(null);
+                                    setBroadcastModal({
+                                      isOpen: true,
+                                      categoryId: cat.id,
+                                      categoryName: cat.name,
+                                      categorySlug: cat.slug,
+                                      stage: "KUALIFIKASI",
+                                      actionType: "final_rank",
+                                      actionTitle: "🏆 Final Rank Release",
+                                    });
+                                  }}
+                                  className="w-full text-left px-2.5 py-1.5 rounded-lg hover:bg-slate-800 text-xs text-slate-200 hover:text-white flex items-center gap-2 transition-colors"
+                                >
+                                  <span>📊</span>
+                                  <span>Final Rank Release</span>
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setActiveMenuKey(null);
+                                    setBroadcastModal({
+                                      isOpen: true,
+                                      categoryId: cat.id,
+                                      categoryName: cat.name,
+                                      categorySlug: cat.slug,
+                                      stage: "KUALIFIKASI",
+                                      actionType: "open_sanggah",
+                                      actionTitle: "⏳ Open Masa Sanggah (20 Mnt)",
+                                    });
+                                  }}
+                                  className="w-full text-left px-2.5 py-1.5 rounded-lg hover:bg-slate-800 text-xs text-amber-300 hover:text-amber-200 flex items-center gap-2 transition-colors"
+                                >
+                                  <span>⏳</span>
+                                  <span>Open Masa Sanggah (20 Mnt)</span>
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setActiveMenuKey(null);
+                                    setBroadcastModal({
+                                      isOpen: true,
+                                      categoryId: cat.id,
+                                      categoryName: cat.name,
+                                      categorySlug: cat.slug,
+                                      stage: "KUALIFIKASI",
+                                      actionType: "close_sanggah",
+                                      actionTitle: "🔒 Close Masa Sanggah",
+                                    });
+                                  }}
+                                  className="w-full text-left px-2.5 py-1.5 rounded-lg hover:bg-slate-800 text-xs text-slate-300 hover:text-white flex items-center gap-2 transition-colors"
+                                >
+                                  <span>🔒</span>
+                                  <span>Close Masa Sanggah</span>
+                                </button>
+                              </div>
+                            </>
+                          )}
+                        </div>
+                      </div>
                     </td>
 
-                    {/* Toggle Eliminasi */}
+                    {/* Toggle Eliminasi + Bot Trigger */}
                     <td className="py-3 px-4 text-center">
-                      <button
-                        onClick={() =>
-                          handleToggleStage(cat.id, "showEliminasi", cat.showEliminasi)
-                        }
-                        disabled={togglingKey === `${cat.id}-showEliminasi`}
-                        className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-all border ${
-                          cat.showEliminasi
-                            ? "bg-amber-600/20 border-amber-500/50 text-amber-300 shadow-sm shadow-amber-600/10 hover:bg-amber-600/30"
-                            : "bg-slate-900 border-slate-700 text-slate-400 hover:bg-slate-800"
-                        }`}
-                        title={
-                          cat.showEliminasi
-                            ? "Eliminasi Terbuka (Klik untuk Kunci)"
-                            : "Eliminasi Terkunci (Klik untuk Buka)"
-                        }
-                      >
-                        {cat.showEliminasi ? (
-                          <>
-                            <Unlock className="w-3.5 h-3.5 text-amber-400" />
-                            <span>Terbuka</span>
-                          </>
-                        ) : (
-                          <>
-                            <Lock className="w-3.5 h-3.5 text-slate-500" />
-                            <span>Gembok</span>
-                          </>
-                        )}
-                      </button>
+                      <div className="inline-flex items-center justify-center gap-1.5 relative">
+                        <button
+                          onClick={() =>
+                            handleToggleStage(cat.id, "showEliminasi", cat.showEliminasi)
+                          }
+                          disabled={togglingKey === `${cat.id}-showEliminasi`}
+                          className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-all border ${
+                            cat.showEliminasi
+                              ? "bg-amber-600/20 border-amber-500/50 text-amber-300 shadow-sm shadow-amber-600/10 hover:bg-amber-600/30"
+                              : "bg-slate-900 border-slate-700 text-slate-400 hover:bg-slate-800"
+                          }`}
+                          title={
+                            cat.showEliminasi
+                              ? "Eliminasi Terbuka (Klik untuk Kunci)"
+                              : "Eliminasi Terkunci (Klik untuk Buka)"
+                          }
+                        >
+                          {cat.showEliminasi ? (
+                            <>
+                              <Unlock className="w-3.5 h-3.5 text-amber-400" />
+                              <span>Terbuka</span>
+                            </>
+                          ) : (
+                            <>
+                              <Lock className="w-3.5 h-3.5 text-slate-500" />
+                              <span>Gembok</span>
+                            </>
+                          )}
+                        </button>
+
+                        {/* WhatsApp Bot Trigger Dropdown */}
+                        <div className="relative">
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setActiveMenuKey(
+                                activeMenuKey === `${cat.id}-ELIMINASI`
+                                  ? null
+                                  : `${cat.id}-ELIMINASI`
+                              )
+                            }
+                            className={`p-1.5 rounded-lg border transition-all ${
+                              activeMenuKey === `${cat.id}-ELIMINASI`
+                                ? "bg-amber-600 text-white border-amber-500 shadow-sm"
+                                : "bg-slate-900 hover:bg-amber-950/80 border-slate-700 hover:border-amber-600/60 text-slate-400 hover:text-amber-400"
+                            }`}
+                            title="Trigger Bot WhatsApp (Eliminasi)"
+                          >
+                            <MessageSquare className="w-3.5 h-3.5" />
+                          </button>
+
+                          {activeMenuKey === `${cat.id}-ELIMINASI` && (
+                            <>
+                              <div
+                                className="fixed inset-0 z-20"
+                                onClick={() => setActiveMenuKey(null)}
+                              />
+                              <div className="absolute right-0 mt-1 w-64 bg-slate-900 border border-slate-700 rounded-xl shadow-2xl p-1.5 z-30 space-y-1 text-left">
+                                <div className="px-2.5 py-1 text-[10px] font-bold text-slate-400 uppercase tracking-wider border-b border-slate-800 flex items-center justify-between">
+                                  <span>🤖 Trigger: Eliminasi</span>
+                                  <span className="text-amber-400 font-mono">WA Bot</span>
+                                </div>
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setActiveMenuKey(null);
+                                    setBroadcastModal({
+                                      isOpen: true,
+                                      categoryId: cat.id,
+                                      categoryName: cat.name,
+                                      categorySlug: cat.slug,
+                                      stage: "ELIMINASI",
+                                      actionType: "start_kategori",
+                                      actionTitle: "📢 Start Kategori Eliminasi",
+                                    });
+                                  }}
+                                  className="w-full text-left px-2.5 py-1.5 rounded-lg hover:bg-slate-800 text-xs text-slate-200 hover:text-white flex items-center gap-2 transition-colors"
+                                >
+                                  <span>📢</span>
+                                  <span>Start Kategori</span>
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setActiveMenuKey(null);
+                                    setBroadcastModal({
+                                      isOpen: true,
+                                      categoryId: cat.id,
+                                      categoryName: cat.name,
+                                      categorySlug: cat.slug,
+                                      stage: "ELIMINASI",
+                                      actionType: "final_rank",
+                                      actionTitle: "🏆 Final Rank Release Eliminasi",
+                                    });
+                                  }}
+                                  className="w-full text-left px-2.5 py-1.5 rounded-lg hover:bg-slate-800 text-xs text-slate-200 hover:text-white flex items-center gap-2 transition-colors"
+                                >
+                                  <span>📊</span>
+                                  <span>Final Rank Release</span>
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setActiveMenuKey(null);
+                                    setBroadcastModal({
+                                      isOpen: true,
+                                      categoryId: cat.id,
+                                      categoryName: cat.name,
+                                      categorySlug: cat.slug,
+                                      stage: "ELIMINASI",
+                                      actionType: "open_sanggah",
+                                      actionTitle: "⏳ Open Masa Sanggah Eliminasi",
+                                    });
+                                  }}
+                                  className="w-full text-left px-2.5 py-1.5 rounded-lg hover:bg-slate-800 text-xs text-amber-300 hover:text-amber-200 flex items-center gap-2 transition-colors"
+                                >
+                                  <span>⏳</span>
+                                  <span>Open Masa Sanggah (20 Mnt)</span>
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setActiveMenuKey(null);
+                                    setBroadcastModal({
+                                      isOpen: true,
+                                      categoryId: cat.id,
+                                      categoryName: cat.name,
+                                      categorySlug: cat.slug,
+                                      stage: "ELIMINASI",
+                                      actionType: "close_sanggah",
+                                      actionTitle: "🔒 Close Masa Sanggah Eliminasi",
+                                    });
+                                  }}
+                                  className="w-full text-left px-2.5 py-1.5 rounded-lg hover:bg-slate-800 text-xs text-slate-300 hover:text-white flex items-center gap-2 transition-colors"
+                                >
+                                  <span>🔒</span>
+                                  <span>Close Masa Sanggah</span>
+                                </button>
+                              </div>
+                            </>
+                          )}
+                        </div>
+                      </div>
                     </td>
 
                     {/* Toggle Aduan */}
@@ -815,6 +1194,22 @@ export default function SettingsPage() {
           </div>
         </div>
       </div>
+
+      {/* WhatsApp Broadcast Preview & Confirmation Modal */}
+      {broadcastModal && (
+        <BroadcastConfirmModal
+          isOpen={broadcastModal.isOpen}
+          onClose={() => setBroadcastModal(null)}
+          categoryId={broadcastModal.categoryId}
+          categoryName={broadcastModal.categoryName}
+          categorySlug={broadcastModal.categorySlug}
+          stage={broadcastModal.stage}
+          actionType={broadcastModal.actionType}
+          actionTitle={broadcastModal.actionTitle}
+          defaultTarget={broadcastConfig.whatsappBroadcastTarget}
+          scoreViewerBaseUrl={broadcastConfig.whatsappScoreViewerBaseUrl}
+        />
+      )}
     </div>
   );
 }
