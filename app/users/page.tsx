@@ -51,6 +51,12 @@ const ROLE_CONFIG: Record<
     desc: "Manajemen peserta, skor, & monitoring",
     icon: Shield,
   },
+  runner_admin: {
+    label: "Runner Admin (Koreksi)",
+    badge: "bg-amber-900/60 text-amber-200 border-amber-500/80 animate-pulse font-bold",
+    desc: "Petugas koreksi rambahan khusus (Bypass controller)",
+    icon: ShieldAlert,
+  },
   runner: {
     label: "Runner Lapangan",
     badge: "bg-blue-900/40 text-blue-300 border-blue-700/60",
@@ -77,7 +83,7 @@ const ROLE_CONFIG: Record<
   },
 };
 
-const ALL_ROLES = ["master", "admin", "runner", "data-entry", "absen", "validasi"];
+const ALL_ROLES = ["master", "admin", "runner_admin", "runner", "data-entry", "absen", "validasi"];
 
 export default function PanitiaUsersPage() {
   const [users, setUsers] = useState<PanitiaUser[]>([]);

@@ -247,10 +247,10 @@ export default function ShootoffModal({
                     <select
                       value={scoreA}
                       onChange={(e) => handleScoreChange("A", e.target.value)}
-                      className="w-full text-xs font-semibold p-2 rounded-lg border border-slate-300 bg-white"
+                      className="w-full text-xs font-semibold p-2 rounded-lg border border-slate-300 bg-white text-slate-900"
                     >
                       {SCORE_OPTIONS.map((opt) => (
-                        <option key={opt} value={opt}>
+                        <option key={opt} value={opt} className="bg-white text-slate-900">
                           {opt}
                         </option>
                       ))}
@@ -284,10 +284,10 @@ export default function ShootoffModal({
                     <select
                       value={scoreB}
                       onChange={(e) => handleScoreChange("B", e.target.value)}
-                      className="w-full text-xs font-semibold p-2 rounded-lg border border-slate-300 bg-white"
+                      className="w-full text-xs font-semibold p-2 rounded-lg border border-slate-300 bg-white text-slate-900"
                     >
                       {SCORE_OPTIONS.map((opt) => (
-                        <option key={opt} value={opt}>
+                        <option key={opt} value={opt} className="bg-white text-slate-900">
                           {opt}
                         </option>
                       ))}
