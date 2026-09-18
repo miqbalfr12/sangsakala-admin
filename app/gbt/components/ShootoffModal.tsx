@@ -274,7 +274,59 @@ export default function ShootoffModal({
   };
 
   const handlePrint = () => {
-    window.print();
+    const printContent = document.getElementById("shootoff-print-area")?.innerHTML;
+    if (!printContent) {
+      window.print();
+      return;
+    }
+
+    const iframe = document.createElement("iframe");
+    iframe.style.position = "fixed";
+    iframe.style.right = "0";
+    iframe.style.bottom = "0";
+    iframe.style.width = "0";
+    iframe.style.height = "0";
+    iframe.style.border = "0";
+    document.body.appendChild(iframe);
+
+    const iframeDoc = iframe.contentWindow?.document;
+    if (!iframeDoc) {
+      window.print();
+      return;
+    }
+
+    const styles = Array.from(document.querySelectorAll("style, link[rel='stylesheet']"))
+      .map((tag) => tag.outerHTML)
+      .join("\n");
+
+    iframeDoc.open();
+    iframeDoc.write(`
+      <html>
+        <head>
+          <title>Cetak Formulir Shoot-Off</title>
+          ${styles}
+          <style>
+            @media print {
+              body { background: white; margin: 0; padding: 0; }
+              @page { margin: 15mm; }
+              .page-break { break-before: page !important; page-break-before: always !important; display: block; width: 100%; height: 1px; }
+            }
+          </style>
+        </head>
+        <body class="bg-white text-black font-sans text-sm">
+          ${printContent}
+        </body>
+      </html>
+    `);
+    iframeDoc.close();
+
+    iframe.contentWindow?.focus();
+    setTimeout(() => {
+      iframe.contentWindow?.print();
+      setTimeout(() => {
+        document.body.removeChild(iframe);
+      }, 1000);
+    }, 500);
   };
 
   if (!isOpen) return null;
@@ -657,14 +709,6 @@ export default function ShootoffModal({
         
         {/* Print Area */}
         <div id="shootoff-print-area" className="hidden print:block bg-white text-black font-sans text-sm">
-          <style dangerouslySetInnerHTML={{ __html: `
-            @media print {
-              body * { visibility: hidden !important; }
-              #shootoff-print-area, #shootoff-print-area * { visibility: visible !important; }
-              #shootoff-print-area { position: absolute; left: 0; top: 0; width: 100%; }
-              .page-break { page-break-before: always; }
-            }
-          `}} />
           
           {activeTahap === "ADUAN" ? (
             <div className="p-8">
