@@ -42,7 +42,26 @@ export default function GbtAduan({
   refreshKey = 0,
 }: GbtAduanProps) {
   const [loading, setLoading] = useState(false);
+  const [releasingU9, setReleasingU9] = useState(false);
   const [data, setData] = useState<any>(null);
+
+  const handleReleaseJuaraU9 = async () => {
+    if (!selectedCatId) return;
+    if (!window.confirm("Tetapkan Juara 1, 2, 3 (dan Peringkat) untuk U9 secara langsung dari hasil Kualifikasi?")) return;
+    setReleasingU9(true);
+    try {
+      const res = await fetchApi(`/api/admin/gbt/release-juara-kualifikasi/${selectedCatId}`, { method: "POST" });
+      if (res.success) {
+        toast.success(res.message);
+      } else {
+        toast.error(res.message || "Gagal merilis juara");
+      }
+    } catch {
+      toast.error("Terjadi kesalahan jaringan");
+    } finally {
+      setReleasingU9(false);
+    }
+  };
 
   // Local Form Controls
   const [roundsConfig, setRoundsConfig] = useState<Record<string, { gelombang: number; startBantalan: number; isPublished?: boolean }>>({});
@@ -477,6 +496,16 @@ export default function GbtAduan({
           <p className="text-sm text-slate-300 max-w-xl mx-auto">
             Sesuai regulasi penyelenggara, kategori <strong>{activeCategory?.name}</strong> langsung menentukan juara pada Babak Kualifikasi. Tidak ada eliminasi maupun bagan aduan gugur.
           </p>
+          <div className="flex items-center justify-center gap-3 mt-4">
+            <button
+              onClick={handleReleaseJuaraU9}
+              disabled={releasingU9}
+              className="inline-flex items-center gap-2 px-4 py-2 bg-emerald-600 hover:bg-emerald-500 text-white rounded-lg text-xs font-semibold shadow-md shadow-emerald-600/20 transition-all disabled:opacity-50"
+            >
+              <ShieldCheck className="w-4 h-4" />
+              <span>{releasingU9 ? "Memproses..." : "Release Sertifikat Juara U9"}</span>
+            </button>
+          </div>
         </div>
       ) : (
         <>

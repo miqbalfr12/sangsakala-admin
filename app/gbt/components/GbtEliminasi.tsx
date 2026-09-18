@@ -229,6 +229,24 @@ export default function GbtEliminasi({
   };
 
   // Save Draft (Simpan Konfigurasi Tanpa Merilis/Buka Gembok)
+  const handleReleaseJuaraU9 = async () => {
+    if (!selectedCatId) return;
+    if (!window.confirm("Tetapkan Juara 1, 2, 3 (dan Peringkat) untuk U9 secara langsung dari hasil Kualifikasi?")) return;
+    setReleasingU9(true);
+    try {
+      const res = await fetchApi(`/api/admin/gbt/release-juara-kualifikasi/${selectedCatId}`, { method: "POST" });
+      if (res.success) {
+        toast.success(res.message);
+      } else {
+        toast.error(res.message || "Gagal merilis juara");
+      }
+    } catch {
+      toast.error("Terjadi kesalahan jaringan");
+    } finally {
+      setReleasingU9(false);
+    }
+  };
+
   const handleSaveDraft = async () => {
     if (!selectedCatId) return;
 
@@ -257,6 +275,10 @@ export default function GbtEliminasi({
       setSavingDraft(false);
     }
   };
+
+  const [editingDraft, setEditingDraft] = useState(false);
+  const [savingDraft, setSavingDraft] = useState(false);
+  const [releasingU9, setReleasingU9] = useState(false);
 
   const activeCategory = categories.find((c) => c.id === selectedCatId);
   const isU9 = activeCategory?.slug?.toLowerCase()?.includes("u9") || activeCategory?.name?.toLowerCase()?.includes("u9");
@@ -304,15 +326,25 @@ export default function GbtEliminasi({
           <p className="text-sm text-slate-300 max-w-xl mx-auto">
             Sesuai regulasi penyelenggara, kategori <strong>{activeCategory?.name}</strong> langsung menentukan juara pada Babak Kualifikasi. Tidak ada eliminasi maupun bagan aduan gugur.
           </p>
-          {onOpenShootoff && (
+          <div className="flex flex-col sm:flex-row items-center justify-center gap-3 mt-4">
+            {onOpenShootoff && (
+              <button
+                onClick={onOpenShootoff}
+                className="inline-flex items-center gap-2 px-4 py-2 bg-amber-600 hover:bg-amber-500 text-white rounded-lg text-xs font-semibold shadow-md shadow-amber-600/20 transition-all"
+              >
+                <Target className="w-4 h-4" />
+                <span>Periksa / Input Shoot-Off Kualifikasi</span>
+              </button>
+            )}
             <button
-              onClick={onOpenShootoff}
-              className="mt-2 inline-flex items-center gap-2 px-4 py-2 bg-amber-600 hover:bg-amber-500 text-white rounded-lg text-xs font-semibold shadow-md shadow-amber-600/20 transition-all"
+              onClick={handleReleaseJuaraU9}
+              disabled={releasingU9}
+              className="inline-flex items-center gap-2 px-4 py-2 bg-emerald-600 hover:bg-emerald-500 text-white rounded-lg text-xs font-semibold shadow-md shadow-emerald-600/20 transition-all disabled:opacity-50"
             >
-              <Target className="w-4 h-4" />
-              <span>Periksa / Input Shoot-Off Kualifikasi</span>
+              <ShieldCheck className="w-4 h-4" />
+              <span>{releasingU9 ? "Memproses..." : "Release Sertifikat Juara U9"}</span>
             </button>
-          )}
+          </div>
         </div>
       ) : (
         <>
