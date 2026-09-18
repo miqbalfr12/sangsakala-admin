@@ -50,7 +50,7 @@ export default function GbtAduan({
     if (!window.confirm("Tetapkan Juara 1, 2, 3 (dan Peringkat) untuk U9 secara langsung dari hasil Kualifikasi?")) return;
     setReleasingU9(true);
     try {
-      const res = await fetchApi(`/api/admin/gbt/release-juara-kualifikasi/${selectedCatId}`, { method: "POST" });
+      const res = await fetchApi(`/admin/gbt/release-juara-kualifikasi/${selectedCatId}`, { method: "POST" });
       if (res.success) {
         toast.success(res.message);
       } else {
