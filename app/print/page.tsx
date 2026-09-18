@@ -254,7 +254,7 @@ export default function PrintCenterPage() {
     </div>
    );
 
-  const qrPayload = `${participant.uniqueId}*${participant.name}*${currentCategory?.slug || "kat"}*aduan*${arrowCount}`;
+  const qrPayload = `${participant.uniqueId}*${participant.name}*${currentCategory?.slug || "kat"}*aduan - ${match.round || ""}*${arrowCount}`;
   const qrEncrypted = encryptQRText(qrPayload);
   const qrIdUrl = `https://quickchart.io/qr?text=${encodeURIComponent(participant.uniqueId)}&size=200&margin=1`;
   const qrRunnerUrl = `https://quickchart.io/qr?text=${encodeURIComponent(qrEncrypted)}&size=200&margin=1`;
