@@ -615,7 +615,7 @@ export default function ShootoffModal({
                   placeholder="Misal: Keputusan Wasit Lapangan Berdasarkan Pengukuran Jarak Terdekat"
                   value={notes}
                   onChange={(e) => setNotes(e.target.value)}
-                  className="w-full text-xs p-2.5 rounded-lg border border-slate-300 focus:ring-2 focus:ring-amber-500"
+                  className="w-full text-xs p-2.5 rounded-lg border border-slate-300 focus:ring-2 focus:ring-amber-500 text-black"
                 />
               </div>
             </>
@@ -656,103 +656,149 @@ export default function ShootoffModal({
         </div>
         
         {/* Print Area */}
-        <div className="hidden print:block p-8 bg-white text-black font-sans text-sm">
-          <div className="text-center mb-6 border-b-2 border-black pb-4">
-            <h1 className="text-xl font-bold uppercase">FORMULIR SHOOT-OFF / TIE-BREAK RESMI</h1>
-            <p className="text-sm font-semibold uppercase">INDONESIA HORSEBOW COMPETITION 2026</p>
-          </div>
+        <div id="shootoff-print-area" className="hidden print:block bg-white text-black font-sans text-sm">
+          <style dangerouslySetInnerHTML={{ __html: `
+            @media print {
+              body * { visibility: hidden !important; }
+              #shootoff-print-area, #shootoff-print-area * { visibility: visible !important; }
+              #shootoff-print-area { position: absolute; left: 0; top: 0; width: 100%; }
+              .page-break { page-break-before: always; }
+            }
+          `}} />
           
-          <div className="grid grid-cols-2 gap-4 mb-6 text-sm font-semibold">
-            <div>
-              <p>KATEGORI: <span className="font-normal">{categoryName}</span></p>
-              <p>BABAK/TAHAP: <span className="font-normal">{activeTahap} {activeTahap === "ADUAN" ? `(${activeRound})` : ""}</span></p>
-            </div>
-            <div>
-              <p>TANGGAL: <span className="font-normal">___________________________</span></p>
-              <p>GELOMBANG / BANTALAN: <span className="font-normal">___________________________</span></p>
-            </div>
-          </div>
+          {activeTahap === "ADUAN" ? (
+            <div className="p-8">
+              <div className="text-center mb-6 border-b-2 border-black pb-4">
+                <h1 className="text-xl font-bold uppercase">FORMULIR SHOOT-OFF / TIE-BREAK RESMI</h1>
+                <p className="text-sm font-semibold uppercase">INDONESIA HORSEBOW COMPETITION 2026</p>
+              </div>
+              
+              <div className="grid grid-cols-2 gap-4 mb-6 text-sm font-semibold">
+                <div>
+                  <p>KATEGATEGORI: <span className="font-normal">{categoryName}</span></p>
+                  <p>BABAK/TAHAP: <span className="font-normal">ADUAN ({activeRound})</span></p>
+                </div>
+                <div>
+                  <p>TANGGAL: <span className="font-normal">___________________________</span></p>
+                  <p>GELOMBANG / BANTALAN: <span className="font-normal">___________________________</span></p>
+                </div>
+              </div>
 
-          <table className="w-full border-collapse border border-black text-xs mb-8">
-            <thead>
-              <tr className="bg-gray-100">
-                {activeTahap === "ADUAN" ? (
-                  <>
+              <table className="w-full border-collapse border border-black text-xs mb-8">
+                <thead>
+                  <tr className="bg-gray-100">
                     <th className="border border-black p-2">No</th>
                     <th className="border border-black p-2">Atlet A vs Atlet B</th>
                     <th className="border border-black p-2">Skor Reguler A|B</th>
                     <th className="border border-black p-2">Nilai Panah SO A|B</th>
                     <th className="border border-black p-2">Closest (A/B)</th>
                     <th className="border border-black p-2">Pemenang</th>
-                  </>
-                ) : (
-                  <>
-                    <th className="border border-black p-2">No</th>
-                    <th className="border border-black p-2">Nama Atlet</th>
-                    <th className="border border-black p-2">ID</th>
-                    <th className="border border-black p-2">Kontingen</th>
-                    <th className="border border-black p-2">Skor Reguler</th>
-                    <th className="border border-black p-2">Nilai Panah SO</th>
-                    <th className="border border-black p-2">Closest to Center (✓/✗)</th>
-                    <th className="border border-black p-2">Rank Definitif</th>
-                  </>
-                )}
-              </tr>
-            </thead>
-            <tbody>
-              {activeTahap === "ADUAN" ? (
-                aduanMatches.map((m: any, i: number) => (
-                  <tr key={m.matchId || i}>
-                    <td className="border border-black p-2 text-center">{i + 1}</td>
-                    <td className="border border-black p-2">
-                      <div className="font-bold">A: {m.participantA?.name || "Target A"}</div>
-                      <div className="font-bold mt-1 border-t border-dashed border-gray-400 pt-1">B: {m.participantB?.name || "Target B"}</div>
-                    </td>
-                    <td className="border border-black p-2 text-center font-mono">
-                      <div>{m.scoreA}</div>
-                      <div className="mt-1 border-t border-dashed border-gray-400 pt-1">{m.scoreB}</div>
-                    </td>
-                    <td className="border border-black p-2 text-center">
-                      <div className="h-4"></div>
-                      <div className="mt-1 border-t border-dashed border-gray-400 pt-1 h-4"></div>
-                    </td>
-                    <td className="border border-black p-2 text-center"></td>
-                    <td className="border border-black p-2 text-center"></td>
                   </tr>
-                ))
-              ) : (
-                currentGroup.map((a: any, i: number) => (
-                  <tr key={a.participantId || i}>
-                    <td className="border border-black p-2 text-center">{i + 1}</td>
-                    <td className="border border-black p-2 font-bold">{a.participantName}</td>
-                    <td className="border border-black p-2 text-center font-mono">{a.uniqueId}</td>
-                    <td className="border border-black p-2">{a.kontingen}</td>
-                    <td className="border border-black p-2 text-center">{a.totalSkor}</td>
-                    <td className="border border-black p-2 text-center"></td>
-                    <td className="border border-black p-2 text-center"></td>
-                    <td className="border border-black p-2 text-center"></td>
-                  </tr>
-                ))
-              )}
-            </tbody>
-          </table>
+                </thead>
+                <tbody>
+                  {aduanMatches.map((m: any, i: number) => (
+                    <tr key={m.matchId || i}>
+                      <td className="border border-black p-2 text-center">{i + 1}</td>
+                      <td className="border border-black p-2">
+                        <div className="font-bold">A: {m.participantA?.name || "Target A"}</div>
+                        <div className="font-bold mt-1 border-t border-dashed border-gray-400 pt-1">B: {m.participantB?.name || "Target B"}</div>
+                      </td>
+                      <td className="border border-black p-2 text-center font-mono">
+                        <div>{m.scoreA}</div>
+                        <div className="mt-1 border-t border-dashed border-gray-400 pt-1">{m.scoreB}</div>
+                      </td>
+                      <td className="border border-black p-2 text-center">
+                        <div className="h-4"></div>
+                        <div className="mt-1 border-t border-dashed border-gray-400 pt-1 h-4"></div>
+                      </td>
+                      <td className="border border-black p-2 text-center"></td>
+                      <td className="border border-black p-2 text-center"></td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
 
-          <div className="grid grid-cols-3 gap-8 text-center mt-12 text-sm">
-            <div>
-              <p className="mb-16">Wasit Lapangan,</p>
-              <p className="font-bold underline">(_________________________)</p>
+              <div className="grid grid-cols-3 gap-8 text-center mt-12 text-sm">
+                <div>
+                  <p className="mb-16">Wasit Lapangan,</p>
+                  <p className="font-bold underline">(_________________________)</p>
+                </div>
+                <div>
+                  <p className="mb-16">Technical Delegate,</p>
+                  <p className="font-bold underline">(_________________________)</p>
+                </div>
+                <div>
+                  <p className="mb-16">Panitia Penyelenggara,</p>
+                  <p className="font-bold underline">(_________________________)</p>
+                </div>
+              </div>
             </div>
-            <div>
-              <p className="mb-16">Technical Delegate,</p>
-              <p className="font-bold underline">(_________________________)</p>
-            </div>
-            <div>
-              <p className="mb-16">Panitia Penyelenggara,</p>
-              <p className="font-bold underline">(_________________________)</p>
-            </div>
-          </div>
+          ) : (
+            tiedGroups.map((group: any[], groupIdx: number) => (
+              <div key={groupIdx} className={`p-8 ${groupIdx > 0 ? "page-break" : ""}`}>
+                <div className="text-center mb-6 border-b-2 border-black pb-4">
+                  <h1 className="text-xl font-bold uppercase">FORMULIR SHOOT-OFF / TIE-BREAK RESMI</h1>
+                  <p className="text-sm font-semibold uppercase">INDONESIA HORSEBOW COMPETITION 2026</p>
+                </div>
+                
+                <div className="grid grid-cols-2 gap-4 mb-6 text-sm font-semibold">
+                  <div>
+                    <p>KATEGORI: <span className="font-normal">{categoryName}</span></p>
+                    <p>BABAK/TAHAP: <span className="font-normal">{activeTahap}</span></p>
+                  </div>
+                  <div>
+                    <p>TANGGAL: <span className="font-normal">___________________________</span></p>
+                    <p>GELOMBANG / BANTALAN: <span className="font-normal">___________________________</span></p>
+                  </div>
+                </div>
+
+                <table className="w-full border-collapse border border-black text-xs mb-8">
+                  <thead>
+                    <tr className="bg-gray-100">
+                      <th className="border border-black p-2">No</th>
+                      <th className="border border-black p-2">Nama Atlet</th>
+                      <th className="border border-black p-2">ID</th>
+                      <th className="border border-black p-2">Kontingen</th>
+                      <th className="border border-black p-2">Skor Reguler</th>
+                      <th className="border border-black p-2">Nilai Panah SO</th>
+                      <th className="border border-black p-2">Closest to Center (✓/✗)</th>
+                      <th className="border border-black p-2">Rank Definitif</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {group.map((a: any, i: number) => (
+                      <tr key={a.participantId || i}>
+                        <td className="border border-black p-2 text-center">{i + 1}</td>
+                        <td className="border border-black p-2 font-bold">{a.participantName}</td>
+                        <td className="border border-black p-2 text-center font-mono">{a.uniqueId}</td>
+                        <td className="border border-black p-2">{a.kontingen}</td>
+                        <td className="border border-black p-2 text-center">{a.totalSkor}</td>
+                        <td className="border border-black p-2 text-center"></td>
+                        <td className="border border-black p-2 text-center"></td>
+                        <td className="border border-black p-2 text-center"></td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+
+                <div className="grid grid-cols-3 gap-8 text-center mt-12 text-sm">
+                  <div>
+                    <p className="mb-16">Wasit Lapangan,</p>
+                    <p className="font-bold underline">(_________________________)</p>
+                  </div>
+                  <div>
+                    <p className="mb-16">Technical Delegate,</p>
+                    <p className="font-bold underline">(_________________________)</p>
+                  </div>
+                  <div>
+                    <p className="mb-16">Panitia Penyelenggara,</p>
+                    <p className="font-bold underline">(_________________________)</p>
+                  </div>
+                </div>
+              </div>
+            ))
+          )}
         </div>
-
       </div>
     </div>
   );
