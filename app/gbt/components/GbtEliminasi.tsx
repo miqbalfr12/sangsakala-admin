@@ -277,7 +277,6 @@ export default function GbtEliminasi({
   };
 
   const [editingDraft, setEditingDraft] = useState(false);
-  const [savingDraft, setSavingDraft] = useState(false);
   const [releasingU9, setReleasingU9] = useState(false);
 
   const activeCategory = categories.find((c) => c.id === selectedCatId);
