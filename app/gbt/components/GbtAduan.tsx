@@ -572,6 +572,30 @@ export default function GbtAduan({
                   <span>Broadcast {activeRound ? activeRound.shortTitle : "16 Besar"}</span>
                 </button>
 
+                {activeRoundTab === "final" && (
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      if (!confirm("Rilis Sertifikat Juara 1, 2, & 3? Tindakan ini akan meng-update label juara untuk pemenang di Pusat Cetak Dokumen secara otomatis!")) return;
+                      try {
+                        const res = await fetchApi(`/admin/gbt/aduan/release-juara/${selectedCatId}`, { method: "POST" });
+                        if (res.success) {
+                          toast.success(res.message || "Sertifikat Juara Berhasil Dirilis!");
+                        } else {
+                          toast.error(res.message || "Gagal merilis sertifikat juara");
+                        }
+                      } catch (err: any) {
+                        toast.error(err.message || "Terjadi kesalahan");
+                      }
+                    }}
+                    className="flex items-center gap-1.5 px-3.5 py-2 bg-purple-600/20 hover:bg-purple-600 border border-purple-500/40 text-purple-300 hover:text-white rounded-lg text-xs font-semibold transition-all shadow-sm"
+                    title="Otomatis tentukan Juara 1, 2, 3 berdasarkan hasil Aduan Final dan setel label sertifikat"
+                  >
+                    <Trophy className="w-3.5 h-3.5" />
+                    <span>Release Sertifikat Juara</span>
+                  </button>
+                )}
+
                 {!isCurrentRoundPublished ? (
                   <button
                     type="button"
