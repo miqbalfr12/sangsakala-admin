@@ -669,15 +669,6 @@ export default function ParticipantsPage() {
             <span>Sheet per Kategori</span>
           </Link>
 
-          <button
-            onClick={handleSyncSpreadsheet}
-            disabled={syncing || loading}
-            className="flex items-center gap-2 bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white px-3.5 py-2 rounded-lg text-xs font-semibold shadow-lg shadow-emerald-950/30 transition-all cursor-pointer"
-            title="Tarik pendaftar baru dari Google Spreadsheet Master ke Database"
-          >
-            <FileSpreadsheet className={`w-3.5 h-3.5 ${syncing ? "animate-spin" : ""}`} />
-            <span>{syncing ? "Menyinkronkan..." : "Sync Spreadsheet"}</span>
-          </button>
 
           <button
             onClick={loadData}
