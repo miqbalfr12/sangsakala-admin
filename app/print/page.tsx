@@ -1276,7 +1276,7 @@ export default function PrintCenterPage() {
            fontSize: "43.715pt",
            letterSpacing: "2px",
            lineHeight: 1.1,
-           maxWidth: "60%",
+           maxWidth: "100%",
           }}>
           {juaraLabel}
          </div>
