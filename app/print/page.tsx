@@ -1239,7 +1239,8 @@ export default function PrintCenterPage() {
          <div
           className="absolute text-black"
           style={{
-           top: "6.4%",
+           top: "4.4%",
+           //  top: "6.4%",
            left: "7%",
            fontFamily: "'Poppins', sans-serif",
            fontWeight: 600,
@@ -1252,7 +1253,8 @@ export default function PrintCenterPage() {
          <div
           className="absolute text-slate-800"
           style={{
-           top: "17%",
+           top: "15%",
+           //  top: "17%",
            left: "7%",
            fontFamily: "'Poppins', sans-serif",
            fontWeight: 300,
