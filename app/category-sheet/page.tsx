@@ -101,6 +101,7 @@ export default function CategorySheetPage() {
           r.kontingen.toLowerCase().includes(q) ||
           r.gbt.toLowerCase().includes(q) ||
           r.sekolah.toLowerCase().includes(q) ||
+          (r.nisn && r.nisn.toLowerCase().includes(q)) ||
           (r.provinsi && r.provinsi.toLowerCase().includes(q)) ||
           (r.kabupatenKota && r.kabupatenKota.toLowerCase().includes(q))
       );
@@ -167,6 +168,7 @@ export default function CategorySheetPage() {
       "Umur",
       "Klub / Kontingen",
       "Asal Sekolah",
+      "NISN",
       "Kabupaten/Kota",
       "Provinsi",
       "Gelombang",
@@ -219,6 +221,7 @@ export default function CategorySheetPage() {
         r.age,
         `"${r.kontingen}"`,
         `"${r.sekolah}"`,
+        r.nisn && r.nisn !== "-" ? `'${r.nisn}` : `"-"`,
         `"${r.kabupatenKota || "-"}"`,
         `"${r.provinsi || "-"}"`,
         r.gelombang,
@@ -288,7 +291,7 @@ export default function CategorySheetPage() {
 
   // Hitung total kolom untuk membuat Header Huruf Excel (A, B, C...)
   const totalColsCount =
-    9 + // Identitas & Wilayah (Row, No. Urut, ID, Nama, Gender, Klub, Sekolah, Kab/Kota, Provinsi)
+    10 + // Identitas & Wilayah (Row, No. Urut, ID, Nama, Gender, Klub, Sekolah, NISN, Kab/Kota, Provinsi)
     (showGBT ? 4 : 0) + // G-BT (Gel, Btl, Tgt, Slot)
     (showKual ? numRambahanKual + 5 : 0) + // Kual (R1..RN, Total, Jml 5, 6, +, Rank)
     (showElim ? numRambahanElim + 3 : 0) + // Elim (R1..RN, Total, Rank, Lolos)
@@ -519,7 +522,7 @@ export default function CategorySheetPage() {
             {/* Row 1: Merged Stage Group Headers */}
             <thead className="sticky top-6 z-20 font-bold uppercase tracking-wider text-[11px] border-b border-slate-800">
               <tr>
-                <th className="bg-slate-950 border-r border-slate-800 py-2.5 px-2 text-center" colSpan={9}>
+                <th className="bg-slate-950 border-r border-slate-800 py-2.5 px-2 text-center" colSpan={10}>
                   IDENTITAS ATLET, SEKOLAH & WILAYAH
                 </th>
 
@@ -569,6 +572,7 @@ export default function CategorySheetPage() {
                 <th className="py-2 px-2 text-center border-r border-slate-800">L/P</th>
                 <th className="py-2 px-3 border-r border-slate-800">Klub / Kontingen</th>
                 <th className="py-2 px-3 border-r border-slate-800">Asal Sekolah</th>
+                <th className="py-2 px-3 border-r border-slate-800 text-slate-300 font-mono whitespace-nowrap">NISN</th>
                 <th className="py-2 px-3 border-r border-slate-800 text-slate-300 font-medium whitespace-nowrap">Kabupaten / Kota</th>
                 <th className="py-2 px-3 border-r border-slate-800 text-slate-300 font-medium whitespace-nowrap">Provinsi</th>
 
@@ -728,6 +732,15 @@ export default function CategorySheetPage() {
                       {/* Asal Sekolah */}
                       <td className="py-1.5 px-3 font-sans text-slate-400 border-r border-slate-800/80 whitespace-nowrap">
                         {r.sekolah}
+                      </td>
+
+                      {/* NISN */}
+                      <td className="py-1.5 px-3 font-mono text-slate-300 border-r border-slate-800/80 whitespace-nowrap text-[11px]">
+                        {r.nisn && r.nisn !== "-" ? (
+                          r.nisn
+                        ) : (
+                          <span className="text-slate-600">-</span>
+                        )}
                       </td>
 
                       {/* Kabupaten / Kota */}
