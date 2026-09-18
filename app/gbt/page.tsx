@@ -32,6 +32,7 @@ export default function GbtManagerPage() {
   const [packing, setPacking] = useState(false);
   const [stageTab, setStageTab] = useState<"KUALIFIKASI" | "ELIMINASI" | "ADUAN">("KUALIFIKASI");
   const [shootoffModalOpen, setShootoffModalOpen] = useState(false);
+  const [shootoffTahap, setShootoffTahap] = useState<"KUALIFIKASI" | "ELIMINASI" | "ADUAN">("KUALIFIKASI");
 
   // WhatsApp Broadcast Modal State
   const [broadcastModal, setBroadcastModal] = useState<{
@@ -398,11 +399,14 @@ export default function GbtManagerPage() {
         {/* Global Shoot-off Button */}
         <button
           type="button"
-          onClick={() => setShootoffModalOpen(true)}
+          onClick={() => {
+            setShootoffTahap(stageTab === "ELIMINASI" ? "ELIMINASI" : stageTab === "ADUAN" ? "ADUAN" : "KUALIFIKASI");
+            setShootoffModalOpen(true);
+          }}
           className="flex items-center gap-2 px-4 py-2 bg-gradient-to-r from-amber-500 to-orange-600 hover:from-amber-400 hover:to-orange-500 text-white rounded-xl text-xs font-bold shadow-md shadow-orange-500/20 transition-all"
         >
           <Target className="w-4 h-4" />
-          <span>🎯 Input Shoot-Off</span>
+          <span>🎯 Input Shoot-Off {stageTab === "ELIMINASI" ? "Eliminasi" : stageTab === "ADUAN" ? "Aduan" : "Kualifikasi"}</span>
         </button>
       </div>
 
@@ -567,7 +571,10 @@ export default function GbtManagerPage() {
           categories={categories}
           selectedCatId={selectedCatId}
           onSelectCategory={setSelectedCatId}
-          onOpenShootoff={() => setShootoffModalOpen(true)}
+          onOpenShootoff={() => {
+            setShootoffTahap("ELIMINASI");
+            setShootoffModalOpen(true);
+          }}
           onDraftSaved={() => {
             loadCategories();
             setRefreshKey((prev) => prev + 1);
@@ -582,7 +589,10 @@ export default function GbtManagerPage() {
           categories={categories}
           selectedCatId={selectedCatId}
           onSelectCategory={setSelectedCatId}
-          onOpenShootoff={() => setShootoffModalOpen(true)}
+          onOpenShootoff={() => {
+            setShootoffTahap("ADUAN");
+            setShootoffModalOpen(true);
+          }}
           onDraftSaved={() => {
             loadCategories();
             setRefreshKey((prev) => prev + 1);
@@ -597,8 +607,10 @@ export default function GbtManagerPage() {
         onClose={() => setShootoffModalOpen(false)}
         categoryId={selectedCatId}
         categoryName={categories.find((c) => c.id === selectedCatId)?.name || "Kategori"}
+        defaultTahap={shootoffTahap}
         onSaved={() => {
           loadGbtData();
+          setRefreshKey((prev) => prev + 1);
         }}
       />
 

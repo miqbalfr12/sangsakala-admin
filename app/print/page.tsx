@@ -50,6 +50,8 @@ export default function PrintCenterPage() {
   const [photoFilter, setPhotoFilter] = useState<"has_photo" | "all">("all");
   const [selectedEtiketIds, setSelectedEtiketIds] = useState<Set<string>>(new Set());
   const [selectedGelombang, setSelectedGelombang] = useState("all");
+  const [selectedAduanRound, setSelectedAduanRound] = useState<"all" | "r16" | "r8" | "r4" | "final">("all");
+  const [aduanMatches, setAduanMatches] = useState<any[]>([]);
   const [namaWasit, setNamaWasit] = useState("");
   const [slots, setSlots] = useState<any[]>([]);
   const [loading, setLoading] = useState(false);
@@ -93,20 +95,31 @@ export default function PrintCenterPage() {
     }
   };
 
-  const loadSlots = async () => {
-    if (!selectedCatId) return;
+  const loadSlots = async (catId = selectedCatId, tahap = selectedTahap, type = docType) => {
+    if (!catId) return;
     setLoading(true);
     try {
-      const res = await fetchApi(`/admin/gbt/${selectedCatId}`);
-      if (res.success) {
-        const fetchedSlots = res.slots || [];
-        setSlots(fetchedSlots);
-        // Default: pilih semua slot untuk e-tiket
-        const initialPick = new Set<string>();
-        fetchedSlots.forEach((s: any, idx: number) => {
-          initialPick.add(s.pCatId || s.uniqueId || String(idx));
-        });
-        setSelectedEtiketIds(initialPick);
+      if (type === "scoring" && tahap === "aduan") {
+        const roundParam = selectedAduanRound !== "all" ? `&round=${selectedAduanRound}` : "";
+        const res = await fetchApi(`/admin/gbt/aduan/preview/${catId}?targetRound=${selectedAduanRound === 'all' ? '' : selectedAduanRound}`);
+        if (res.success) {
+          const matches = res.matches || [];
+          setAduanMatches(matches);
+          setSlots([]);
+        }
+      } else {
+        const queryTahap = type === "scoring" ? tahap : "kualifikasi";
+        const res = await fetchApi(`/admin/gbt/${catId}?tahap=${queryTahap}`);
+        if (res.success) {
+          const fetchedSlots = res.slots || [];
+          setSlots(fetchedSlots);
+          const initialPick = new Set<string>();
+          fetchedSlots.forEach((s: any, idx: number) => {
+            initialPick.add(s.pCatId || s.uniqueId || String(idx));
+          });
+          setSelectedEtiketIds(initialPick);
+          setAduanMatches([]);
+        }
       }
     } catch (err: any) {
       toast.error("Gagal memuat data atlet");
@@ -120,8 +133,10 @@ export default function PrintCenterPage() {
   }, []);
 
   useEffect(() => {
-    if (selectedCatId) loadSlots();
-  }, [selectedCatId]);
+    if (selectedCatId) {
+      loadSlots(selectedCatId, selectedTahap, docType);
+    }
+  }, [selectedCatId, selectedTahap, docType, selectedAduanRound]);
 
   const handlePrint = () => {
     window.print();
@@ -150,6 +165,11 @@ export default function PrintCenterPage() {
     else next.add(id);
     setSelectedEtiketIds(next);
   };
+
+  // Daftar gelombang unik yang tersedia di data slot aktif
+  const availableGelombang = Array.from(
+    new Set(slots.map((s) => s.gelombang).filter((g) => g !== undefined && g !== null))
+  ).sort((a, b) => Number(a) - Number(b));
 
   // 1. Filter Gelombang
   const gelombangFilteredSlots =
@@ -195,6 +215,123 @@ export default function PrintCenterPage() {
       : selectedTahap === "eliminasi"
       ? currentCategory?.arrowEliminasi || 6
       : currentCategory?.arrowAduan || 3;
+
+  const renderCompactScoringSheet = (participant: any, match: any, face: string) => {
+    if (!participant) return <div className="h-[47%] flex items-center justify-center text-gray-400 text-sm">BYE</div>;
+
+    const qrPayload = `${participant.uniqueId}*${participant.name}*${currentCategory?.slug || "kat"}*aduan*${arrowCount}`;
+    const qrEncrypted = encryptQRText(qrPayload);
+    const qrIdUrl = `https://quickchart.io/qr?text=${encodeURIComponent(participant.uniqueId)}&size=200&margin=1`;
+    const qrRunnerUrl = `https://quickchart.io/qr?text=${encodeURIComponent(qrEncrypted)}&size=200&margin=1`;
+
+    return (
+      <div className="p-3 print:p-2 sm:p-4 h-[47%] flex flex-col justify-between">
+        {/* Header / Biodata Compact */}
+        <div className="flex items-center gap-2 mb-2">
+          {/* QR ID on the left */}
+          <div className="flex flex-col items-center bg-gray-50 p-1 rounded border border-gray-300">
+            <img src={qrIdUrl} alt="ID" className="w-20 h-20 print:w-20 print:h-20 object-contain" />
+            <span className="text-[10px] font-mono font-bold mt-0.5">ID QR</span>
+          </div>
+
+          {/* Target Face & Posisi */}
+          <div className="flex flex-col items-center justify-center gap-1">
+            <div className="text-[9px] font-bold bg-slate-200 px-1.5 py-0.5 rounded text-slate-700 whitespace-nowrap border border-slate-300">
+              G{match.gelombang || "-"} - B{match.bantalan || "-"}
+            </div>
+            <div className="w-10 h-10 print:w-10 print:h-10 flex-shrink-0 bg-red-600 text-white flex items-center justify-center font-black text-xl rounded shadow-sm border border-red-800">
+              {face}
+            </div>
+          </div>
+          
+          {/* Biodata */}
+          <div className="flex-1 bg-gray-50 p-2 rounded border border-gray-300 flex items-center justify-between text-xs self-stretch">
+            <div className="flex flex-col justify-center">
+              <div className="font-mono font-bold text-sm tracking-wide">{participant.uniqueId}</div>
+              <div className="font-bold text-sm whitespace-nowrap overflow-hidden text-ellipsis max-w-[150px]">{participant.name}</div>
+            </div>
+            <div className="text-right flex flex-col justify-center">
+              <div className="text-[10px] text-gray-500 font-bold">KONTINGEN</div>
+              <div className="font-bold whitespace-nowrap overflow-hidden text-ellipsis max-w-[120px]">{participant.kontingen || "-"}</div>
+            </div>
+          </div>
+
+          {/* QR Runner */}
+          <div className="flex flex-col items-center bg-red-50 p-1 rounded border border-red-300">
+            <img src={qrRunnerUrl} alt="Runner" className="w-20 h-20 print:w-20 print:h-20 object-contain" />
+            <span className="text-[10px] font-mono font-bold text-red-700 mt-0.5">RUNNER</span>
+          </div>
+        </div>
+
+        {/* Score Table Compact */}
+        <table className="w-full table-fixed text-center border-collapse border border-black text-[10px] print:text-[10px]">
+          <thead>
+            <tr className="bg-gray-200">
+              <th className="border border-black p-0.5 w-8" rowSpan={2}>Rmb.</th>
+              <th className="border border-black p-0.5" colSpan={arrowCount}>Anak Panah (1-{arrowCount})</th>
+              <th className="border border-black p-0.5 w-8" rowSpan={2}>Jml 5</th>
+              <th className="border border-black p-0.5 w-8" rowSpan={2}>Jml 6</th>
+              <th className="border border-black p-0.5 w-8 text-red-600 font-bold" rowSpan={2}>+</th>
+              <th className="border border-black p-0.5 w-10" rowSpan={2}>Total</th>
+              <th className="border border-black p-0.5 w-12" rowSpan={2}>Kumulatif</th>
+            </tr>
+            <tr className="bg-gray-100">
+              {Array.from({ length: arrowCount }, (_, i) => (
+                <th key={i + 1} className="border border-black font-mono text-[9px]">{i + 1}</th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {Array.from({ length: rambahanCount }, (_, r) => (
+              <tr key={r + 1} className="h-6 print:h-5">
+                <td className="border border-black font-bold font-mono bg-gray-50">{r + 1}</td>
+                {Array.from({ length: arrowCount }, (_, a) => (
+                  <td key={a + 1} className="border border-black"></td>
+                ))}
+                <td className="border border-black"></td>
+                <td className="border border-black"></td>
+                <td className="border border-black bg-red-50/40"></td>
+                <td className="border border-black font-mono font-bold bg-gray-50"></td>
+                <td className="border border-black font-mono font-bold bg-gray-100"></td>
+              </tr>
+            ))}
+            {/* Shoot Off Row */}
+            <tr className="h-6 print:h-5 bg-yellow-50">
+              <td className="border border-black font-bold text-[9px]">S.O.</td>
+              {Array.from({ length: arrowCount }, (_, a) => (
+                <td key={a + 1} className="border border-black text-[9px] text-gray-400">
+                  
+                </td>
+              ))}
+              <td className="border border-black bg-gray-200" colSpan={2}>Jarak Pusat</td>
+              <td className="border border-black text-red-600 bg-red-50/40"></td>
+              <td className="border border-black bg-gray-200" colSpan={2}>Menang: Y / N</td>
+            </tr>
+            <tr className="h-7 print:h-6 bg-gray-200 font-bold">
+              <td className="border border-black" colSpan={arrowCount + 1}>TOTAL SKOR AKHIR</td>
+              <td className="border border-black"></td>
+              <td className="border border-black"></td>
+              <td className="border border-black text-red-600"></td>
+              <td className="border border-black font-mono text-xs"></td>
+              <td className="border border-black font-mono text-xs bg-gray-300"></td>
+            </tr>
+          </tbody>
+        </table>
+
+        {/* Tanda Tangan Compact */}
+        <div className="flex justify-between items-end text-[10px] mt-1 print:mt-1 pt-1 border-t border-gray-300">
+          <div className="w-1/3 text-center">
+            <p className="font-semibold text-gray-700 mb-6">Pemanah</p>
+            <p className="text-gray-900 font-bold border-b border-black inline-block min-w-[100px]">{participant.name}</p>
+          </div>
+          <div className="w-1/3 text-center">
+            <p className="font-semibold text-gray-700 mb-6">Wasit / Pencatat</p>
+            <p className="text-gray-900 font-bold border-b border-black inline-block min-w-[100px]">{namaWasit.trim() || "\u00A0"}</p>
+          </div>
+        </div>
+      </div>
+    );
+  };
 
   return (
     <div className="space-y-6">
@@ -264,7 +401,10 @@ export default function PrintCenterPage() {
               <label className="block text-xs font-medium text-slate-400 mb-1.5">Kategori Turnamen</label>
               <select
                 value={selectedCatId}
-                onChange={(e) => setSelectedCatId(e.target.value)}
+                onChange={(e) => {
+                  setSelectedCatId(e.target.value);
+                  setSelectedGelombang("all");
+                }}
                 className="w-full bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-sm text-white focus:outline-none focus:border-red-500"
               >
                 {categories.map((c) => (
@@ -284,9 +424,19 @@ export default function PrintCenterPage() {
                 className="w-full bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-sm text-white focus:outline-none focus:border-red-500"
               >
                 <option value="all">Semua Gelombang ({slots.length} Atlet)</option>
-                <option value="1">Gelombang 1</option>
-                <option value="2">Gelombang 2</option>
-                <option value="3">Gelombang 3</option>
+                {availableGelombang.length > 0 ? (
+                  availableGelombang.map((g) => (
+                    <option key={String(g)} value={String(g)}>
+                      Gelombang {g} ({slots.filter((s) => String(s.gelombang) === String(g)).length} Atlet)
+                    </option>
+                  ))
+                ) : (
+                  <>
+                    <option value="1">Gelombang 1</option>
+                    <option value="2">Gelombang 2</option>
+                    <option value="3">Gelombang 3</option>
+                  </>
+                )}
               </select>
             </div>
           </div>
@@ -302,7 +452,10 @@ export default function PrintCenterPage() {
                 <div className="grid grid-cols-3 gap-1 bg-slate-950 p-1 rounded-lg border border-slate-800">
                   <button
                     type="button"
-                    onClick={() => setSelectedTahap("kualifikasi")}
+                    onClick={() => {
+                      setSelectedTahap("kualifikasi");
+                      setSelectedGelombang("all");
+                    }}
                     className={`py-1.5 px-2 rounded-md text-xs font-semibold flex items-center justify-center gap-1 transition-all ${
                       selectedTahap === "kualifikasi"
                         ? "bg-emerald-600 text-white shadow-md shadow-emerald-600/20"
@@ -314,7 +467,10 @@ export default function PrintCenterPage() {
                   </button>
                   <button
                     type="button"
-                    onClick={() => setSelectedTahap("eliminasi")}
+                    onClick={() => {
+                      setSelectedTahap("eliminasi");
+                      setSelectedGelombang("all");
+                    }}
                     className={`py-1.5 px-2 rounded-md text-xs font-semibold flex items-center justify-center gap-1 transition-all ${
                       selectedTahap === "eliminasi"
                         ? "bg-amber-600 text-white shadow-md shadow-amber-600/20"
@@ -326,7 +482,10 @@ export default function PrintCenterPage() {
                   </button>
                   <button
                     type="button"
-                    onClick={() => setSelectedTahap("aduan")}
+                    onClick={() => {
+                      setSelectedTahap("aduan");
+                      setSelectedGelombang("all");
+                    }}
                     className={`py-1.5 px-2 rounded-md text-xs font-semibold flex items-center justify-center gap-1 transition-all ${
                       selectedTahap === "aduan"
                         ? "bg-blue-600 text-white shadow-md shadow-blue-600/20"
@@ -339,7 +498,7 @@ export default function PrintCenterPage() {
                 </div>
               </div>
 
-              {/* Filter Kehadiran (Khusus Scoring Kualifikasi) */}
+              {/* Filter Kehadiran (Scoring Kualifikasi) / Info Kelolosan (Eliminasi & Aduan) */}
               {selectedTahap === "kualifikasi" ? (
                 <div>
                   <div className="flex items-center justify-between mb-1.5">
@@ -379,8 +538,65 @@ export default function PrintCenterPage() {
                     </button>
                   </div>
                 </div>
+              ) : selectedTahap === "eliminasi" ? (
+                <div>
+                  <div className="flex items-center justify-between mb-1.5">
+                    <label className="block text-xs font-medium text-slate-400">
+                      Info Kelolosan Eliminasi
+                    </label>
+                    <span className="text-[10px] text-amber-400 font-semibold">
+                      Kuota {currentCategory?.kuotaEliminasi ?? 32} Atlet
+                    </span>
+                  </div>
+                  <div className="bg-slate-950 border border-slate-800 rounded-lg p-2 text-xs text-slate-300 flex items-center gap-2">
+                    <Swords className="w-4 h-4 text-amber-400 shrink-0" />
+                    <span>
+                      <strong className="text-white">{slots.length} Atlet Lolos</strong> siap cetak lembar eliminasi.
+                    </span>
+                  </div>
+                </div>
               ) : (
-                <div className="hidden sm:block" />
+                <div className="space-y-3">
+                  <div>
+                    <div className="flex items-center justify-between mb-1.5">
+                      <label className="block text-xs font-medium text-slate-400">
+                        Info Kelolosan Aduan
+                      </label>
+                      <span className="text-[10px] text-blue-400 font-semibold">
+                        Kuota {currentCategory?.quotaAduan ?? 16} Atlet
+                      </span>
+                    </div>
+                    <div className="bg-slate-950 border border-slate-800 rounded-lg p-2 text-xs text-slate-300 flex items-center gap-2">
+                      <Award className="w-4 h-4 text-blue-400 shrink-0" />
+                      <span>
+                        <strong className="text-white">{aduanMatches.length} Pertandingan</strong> siap cetak.
+                      </span>
+                    </div>
+                  </div>
+                  <div>
+                    <label className="block text-xs font-medium text-slate-400 mb-1.5">Tahapan Babak Aduan</label>
+                    <div className="flex flex-wrap gap-1 bg-slate-950 p-1 rounded-lg border border-slate-800">
+                      {[
+                        { id: "all", label: "📋 Semua Babak" },
+                        { id: "r16", label: "🏹 Babak 1/8 (16 Besar)" },
+                        { id: "r8", label: "⚔️ Quarter Final (1/4)" },
+                        { id: "r4", label: "🥉 Semi Final (1/2)" },
+                        { id: "final", label: "🏆 Final & Juara 3" },
+                      ].map((r) => (
+                        <button
+                          key={r.id}
+                          type="button"
+                          onClick={() => {
+                            setSelectedAduanRound(r.id as any);
+                          }}
+                          className={`py-1.5 px-3 rounded-md text-xs font-semibold transition-all ${selectedAduanRound === r.id ? "bg-blue-600 text-white shadow-md" : "text-slate-400 hover:text-white"}`}
+                        >
+                          {r.label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                </div>
               )}
 
               {/* Nama Wasit / Pencatat */}
@@ -473,17 +689,35 @@ export default function PrintCenterPage() {
         </div>
 
         {/* Informational Banner di atas lembar preview */}
-        {docType === "scoring" && selectedTahap === "kualifikasi" && (
+        {docType === "scoring" && (
           <div className="flex items-center justify-between px-4 py-2.5 rounded-xl bg-slate-900 border border-slate-800 text-xs text-slate-300">
             <div className="flex items-center gap-2">
-              <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
+              <span
+                className={`w-2 h-2 rounded-full animate-pulse ${
+                  selectedTahap === "kualifikasi"
+                    ? "bg-emerald-500"
+                    : selectedTahap === "eliminasi"
+                    ? "bg-amber-500"
+                    : "bg-blue-500"
+                }`}
+              />
               <span>
-                Menampilkan <strong className="text-white">{filteredSlots.length}</strong> lembar Scoring Kualifikasi siap cetak.
+                Menampilkan <strong className="text-white">{filteredSlots.length}</strong> lembar Scoring {selectedTahap.toUpperCase()} siap cetak.
               </span>
             </div>
-            {attendanceFilter === "hadir" && totalTidakHadir > 0 && (
+            {selectedTahap === "kualifikasi" && attendanceFilter === "hadir" && totalTidakHadir > 0 && (
               <span className="text-amber-400 font-medium">
                 {totalTidakHadir} atlet tidak hadir otomatis di-skip.
+              </span>
+            )}
+            {selectedTahap === "eliminasi" && (
+              <span className="text-amber-400 font-medium">
+                Babak Eliminasi (Kuota {currentCategory?.kuotaEliminasi ?? 32} Atlet).
+              </span>
+            )}
+            {selectedTahap === "aduan" && (
+              <span className="text-blue-400 font-medium">
+                Babak Aduan 1v1 (Kuota {currentCategory?.quotaAduan ?? 16} Atlet).
               </span>
             )}
           </div>
@@ -517,17 +751,58 @@ export default function PrintCenterPage() {
           <div className="bg-slate-900 border border-slate-800 rounded-xl p-16 text-center text-slate-500">
             Menyiapkan lembar cetak...
           </div>
-        ) : filteredSlots.length === 0 ? (
+        ) : (filteredSlots.length === 0 && aduanMatches.length === 0) ? (
           <div className="bg-slate-900 border border-slate-800 rounded-xl p-16 text-center text-slate-400 space-y-2">
             <p className="text-base font-semibold text-white">Tidak ada lembar cetak untuk filter ini</p>
             {docType === "scoring" && selectedTahap === "kualifikasi" && attendanceFilter === "hadir" ? (
               <p className="text-xs text-slate-500 max-w-md mx-auto">
                 Belum ada atlet yang berstatus <span className="text-emerald-400 font-semibold">HADIR (Daftar Ulang)</span> pada kategori atau gelombang ini ({totalTidakHadir} atlet belum hadir). Ubah pilihan filter kehadiran ke <span className="text-slate-300 font-semibold">"Semua ({totalInScope})"</span> jika ingin tetap mencetak lembar scoring kosong.
               </p>
+            ) : docType === "scoring" && selectedTahap !== "kualifikasi" && (currentCategory?.slug?.includes("u9") || currentCategory?.name?.toLowerCase().includes("u9")) ? (
+              <p className="text-xs text-amber-400 max-w-md mx-auto">
+                Kategori U9 hanya memainkan babak Kualifikasi. Juara ditentukan langsung dari hasil Kualifikasi tanpa babak {selectedTahap.toUpperCase()}.
+              </p>
             ) : (
-              <p className="text-xs text-slate-500">Tidak ada data atlet yang sesuai dengan pilihan kategori/gelombang saat ini.</p>
+              <p className="text-xs text-slate-500">
+                Tidak ada data atlet yang sesuai dengan pilihan kategori/gelombang/tahap saat ini.
+              </p>
             )}
           </div>
+        ) : docType === "scoring" && selectedTahap === "aduan" && !currentCategory?.isOfficial ? (
+          // ==========================================
+          // TEMPLATE: SCORING SHEET ADUAN (2 per A4)
+          // ==========================================
+          aduanMatches.map((match, matchIdx) => {
+            const pA = match.participantA;
+            const pB = match.participantB;
+            if (!pA && !pB) return null;
+
+            return (
+              <div key={match.matchId || matchIdx} className="bg-white text-black max-w-3xl mx-auto font-sans border border-slate-300 print:border-none print:m-0 print:p-0 mb-8 print-page h-[1050px] flex flex-col justify-between overflow-hidden">
+                {/* Match Header (shared) */}
+                <div className="text-center border-b-2 border-black py-1.5 print:py-1 bg-gray-100 print:bg-gray-100 shrink-0">
+                  <div className="text-[10px] font-bold text-gray-600 uppercase tracking-widest">
+                    INDONESIA HORSEBOW COMPETITION 2026 • SCORING SHEET ADUAN
+                  </div>
+                  <div className="text-sm font-black mt-0.5">
+                    {match.round} — Match #{match.matchNumber}
+                  </div>
+                  <div className="text-[11px] font-semibold mt-0.5">
+                    Kategori: {currentCategory?.name} • Gelombang {match.gelombang || "-"} • Bantalan {match.bantalan || "-"}
+                  </div>
+                </div>
+
+                {/* TOP HALF: Target A Scoring Sheet */}
+                {renderCompactScoringSheet(pA, match, "A")}
+
+                {/* Separator */}
+                <div className="border-t-2 border-dashed border-gray-400 my-0 print:my-0 shrink-0" />
+
+                {/* BOTTOM HALF: Target B Scoring Sheet */}
+                {renderCompactScoringSheet(pB, match, "B")}
+              </div>
+            );
+          })
         ) : docType === "scoring" && !currentCategory?.isOfficial ? (
           // ==========================================
           // TEMPLATE 1: SCORING SHEET DUAL-QR FESPATI

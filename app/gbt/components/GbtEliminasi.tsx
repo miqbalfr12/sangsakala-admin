@@ -343,6 +343,18 @@ export default function GbtEliminasi({
 
               {/* Action Buttons */}
               <div className="flex flex-wrap items-center gap-2.5">
+                {onOpenShootoff && (
+                  <button
+                    type="button"
+                    onClick={onOpenShootoff}
+                    className="flex items-center gap-1.5 px-3.5 py-2 bg-gradient-to-r from-amber-500 to-orange-600 hover:from-amber-400 hover:to-orange-500 text-white rounded-lg text-xs font-bold shadow-md shadow-orange-500/20 transition-all active:scale-95"
+                    title="Input & Kelola Hasil Shoot-Off Babak Eliminasi"
+                  >
+                    <Target className="w-3.5 h-3.5" />
+                    <span>🎯 Input Shoot-Off Eliminasi</span>
+                  </button>
+                )}
+
                 <button
                   type="button"
                   onClick={handleApplyPreset}
@@ -585,10 +597,10 @@ export default function GbtEliminasi({
                   <button
                     type="button"
                     onClick={onOpenShootoff}
-                    className="ml-2 flex items-center gap-1.5 px-3 py-1.5 bg-slate-800 hover:bg-slate-700 text-slate-300 rounded-lg text-xs font-semibold border border-slate-700 transition-all"
+                    className="ml-2 flex items-center gap-1.5 px-3 py-1.5 bg-amber-500/10 hover:bg-amber-500/20 text-amber-300 hover:text-amber-200 rounded-lg text-xs font-semibold border border-amber-500/30 transition-all"
                   >
                     <Target className="w-3.5 h-3.5 text-amber-400" />
-                    <span>Shoot-Off Modal</span>
+                    <span>Input Shoot-Off Eliminasi</span>
                   </button>
                 )}
               </div>
@@ -613,6 +625,7 @@ export default function GbtEliminasi({
                       <th className="py-3 px-4 font-semibold">Nama Atlet</th>
                       <th className="py-3 px-4 font-semibold">Kontingen / Klub</th>
                       <th className="py-3 px-4 font-semibold text-right">Skor Kualifikasi</th>
+                      <th className="py-3 px-4 font-semibold text-center">Nilai SO</th>
                       <th className="py-3 px-4 font-semibold text-center">Status</th>
                     </tr>
                   </thead>
@@ -627,7 +640,17 @@ export default function GbtEliminasi({
                           }`}
                         >
                           <td className="py-3 px-4 font-mono text-slate-400">
-                            #{slot.rank || idx + 1}
+                            <div className="flex items-center gap-1.5">
+                              <span>#{slot.rank || idx + 1}</span>
+                              {slot.isShootoffDone && slot.shootoffScore && (
+                                <span
+                                  title={`Nilai Shoot-Off: ${slot.shootoffScore}${slot.shootoffClosest ? ' (Closest to Center)' : ''}`}
+                                  className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-300 border border-amber-500/30"
+                                >
+                                  SO: {slot.shootoffScore}{slot.shootoffClosest ? "*" : ""}
+                                </span>
+                              )}
+                            </div>
                           </td>
                           <td className="py-3 px-4">
                             <span className="font-mono font-bold text-amber-400 bg-amber-950/40 border border-amber-800/50 px-2 py-0.5 rounded text-[11px]">
@@ -654,11 +677,38 @@ export default function GbtEliminasi({
                           <td className="py-3 px-4 text-right font-mono font-bold text-slate-200">
                             {slot.totalSkor || 0}
                           </td>
-                          <td className="py-3 px-4 text-center">
-                            {slot.needsShootoff ? (
-                              <span className="inline-flex items-center gap-1 text-[10px] text-amber-400 bg-amber-950/50 border border-amber-700/60 px-2 py-0.5 rounded-full font-bold">
-                                ⚠️ Seri (Shoot-Off)
+                          <td className="py-3 px-4 text-center font-mono">
+                            {slot.isShootoffDone && slot.shootoffScore ? (
+                              <span className="inline-flex items-center gap-1 bg-amber-500/20 text-amber-300 border border-amber-500/40 px-2 py-0.5 rounded text-[11px] font-bold">
+                                <span>🎯 {slot.shootoffScore}</span>
+                                {slot.shootoffClosest && (
+                                  <span className="text-[9px] bg-amber-500/40 text-amber-100 px-1 rounded font-sans font-semibold">
+                                    Closest
+                                  </span>
+                                )}
                               </span>
+                            ) : slot.needsShootoff ? (
+                              <span className="text-[10px] text-amber-400 font-sans italic bg-amber-950/40 border border-amber-800/50 px-1.5 py-0.5 rounded">
+                                Menunggu SO
+                              </span>
+                            ) : (
+                              <span className="text-slate-600">-</span>
+                            )}
+                          </td>
+                          <td className="py-3 px-4 text-center">
+                            {slot.isShootoffDone && slot.shootoffScore ? (
+                              <span className="inline-flex items-center gap-1 text-[10px] text-emerald-400 bg-emerald-950/40 border border-emerald-800/40 px-2.5 py-0.5 rounded-full font-semibold">
+                                Terkonfirmasi (SO: {slot.shootoffScore}{slot.shootoffClosest ? "*" : ""})
+                              </span>
+                            ) : slot.needsShootoff ? (
+                              <button
+                                type="button"
+                                onClick={onOpenShootoff}
+                                title="Klik untuk membuka Input Shoot-Off Eliminasi"
+                                className="inline-flex items-center gap-1 text-[10px] text-amber-400 hover:text-amber-300 bg-amber-950/50 hover:bg-amber-900/60 border border-amber-700/60 px-2.5 py-0.5 rounded-full font-bold transition-all cursor-pointer shadow-sm"
+                              >
+                                ⚠️ Seri (Klik Input SO)
+                              </button>
                             ) : (
                               <span className="text-[10px] text-emerald-400 bg-emerald-950/40 border border-emerald-800/40 px-2 py-0.5 rounded-full font-semibold">
                                 Terkonfirmasi

@@ -45,7 +45,7 @@ export default function GbtAduan({
   const [data, setData] = useState<any>(null);
 
   // Local Form Controls
-  const [roundsConfig, setRoundsConfig] = useState<Record<string, { gelombang: number; startBantalan: number }>>({});
+  const [roundsConfig, setRoundsConfig] = useState<Record<string, { gelombang: number; startBantalan: number; isPublished?: boolean }>>({});
   const [activeRoundTab, setActiveRoundTab] = useState<string>("all");
   const [gelombang, setGelombang] = useState<number>(1);
   const [startBantalan, setStartBantalan] = useState<number>(5);
@@ -72,7 +72,7 @@ export default function GbtAduan({
     targetRound = activeRoundTab,
     g?: number,
     sb?: number,
-    cfg?: Record<string, { gelombang: number; startBantalan: number }>
+    cfg?: Record<string, { gelombang: number; startBantalan: number; isPublished?: boolean }>
   ) => {
     if (!catId) return;
     setLoading(true);
@@ -141,6 +141,7 @@ export default function GbtAduan({
     const nextConfig = { ...roundsConfig };
     if (activeRoundTab !== "all") {
       nextConfig[activeRoundTab] = {
+        ...nextConfig[activeRoundTab],
         gelombang: val,
         startBantalan: startBantalan,
       };
@@ -158,6 +159,7 @@ export default function GbtAduan({
     const nextConfig = { ...roundsConfig };
     if (activeRoundTab !== "all") {
       nextConfig[activeRoundTab] = {
+        ...nextConfig[activeRoundTab],
         gelombang: gelombang,
         startBantalan: val,
       };
@@ -181,7 +183,8 @@ export default function GbtAduan({
       return;
     }
 
-    if (!window.confirm("Buka Gembok Aduan? Seluruh bagan 1v1 dan alokasi bantalan aduan akan resmi dirilis ke score-viewer.")) {
+    const roundTitle = activeRound ? activeRound.title : "Semua Babak Aduan";
+    if (!window.confirm(`Rilis Resmi G-BT untuk ${roundTitle}? Alokasi bantalan babak ini akan resmi dirilis dan tampil di score-viewer.`)) {
       return;
     }
 
@@ -217,7 +220,8 @@ export default function GbtAduan({
   // Lock / Kunci Kembali (Draft)
   const handleLock = async () => {
     if (!selectedCatId) return;
-    if (!window.confirm("Kunci kembali Babak Aduan? Status kembali menjadi DRAFT dan disembunyikan dari penampil publik.")) {
+    const roundTitle = activeRound ? activeRound.title : "Semua Babak Aduan";
+    if (!window.confirm(`Kunci kembali ${roundTitle}? Alokasi G-BT babak ini akan kembali berstatus DRAFT dan disembunyikan dari penampil publik.`)) {
       return;
     }
 
@@ -225,12 +229,17 @@ export default function GbtAduan({
     try {
       const res = await fetchApi("/admin/gbt/aduan/lock", {
         method: "POST",
-        body: JSON.stringify({ categoryId: selectedCatId }),
+        body: JSON.stringify({
+          categoryId: selectedCatId,
+          targetRound: activeRoundTab !== "all" ? activeRoundTab : undefined,
+        }),
       });
 
       if (res.success) {
         toast.success(res.message);
-        loadPreview(selectedCatId, activeRoundTab, gelombang, startBantalan, roundsConfig);
+        const updatedCfg = res.roundsConfig || roundsConfig;
+        setRoundsConfig(updatedCfg);
+        loadPreview(selectedCatId, activeRoundTab, gelombang, startBantalan, updatedCfg);
         onDraftSaved?.();
       } else {
         toast.error(res.message || "Gagal mengunci babak aduan");
@@ -277,7 +286,7 @@ export default function GbtAduan({
 
   const activeCategory = categories.find((c) => c.id === selectedCatId);
   const isU9 = activeCategory?.slug?.toLowerCase()?.includes("u9") || activeCategory?.name?.toLowerCase()?.includes("u9");
-  const isLocked = data?.category?.isAduanLocked !== false;
+  const isCategoryLocked = data?.category?.isAduanLocked !== false;
   const collisions = data?.collisions || {};
   const matches = data?.matches || [];
   const rounds = data?.rounds || [];
@@ -287,6 +296,10 @@ export default function GbtAduan({
     ? activeRound.buttsCount
     : (data?.activeButts || Math.ceil((data?.category?.quotaAduan || 16) / 2));
   const maxButtsCapacity = data?.activeButts || 8;
+
+  const isCurrentRoundPublished = activeRoundTab !== "all"
+    ? Boolean((roundsConfig[activeRoundTab] as any)?.isPublished)
+    : (!isCategoryLocked && Object.values(roundsConfig).some((c: any) => c?.isPublished));
 
   // Render individual match card
   const renderMatchCard = (m: any) => {
@@ -349,8 +362,25 @@ export default function GbtAduan({
               </div>
             </div>
             {m.scoreA !== null && m.scoreA !== undefined && (
-              <div className="text-sm font-bold font-mono text-white px-2 py-1 bg-slate-900 rounded border border-slate-800">
-                {m.scoreA}
+              <div className="flex flex-col items-end gap-1">
+                <div className="text-sm font-bold font-mono text-white px-2 py-1 bg-slate-900 rounded border border-slate-800">
+                  {m.scoreA}
+                </div>
+                {m.scoreA === m.scoreB && !m.winnerId && onOpenShootoff && (
+                  <button
+                    type="button"
+                    onClick={onOpenShootoff}
+                    className="inline-flex items-center gap-1 text-[10px] text-amber-400 hover:text-amber-300 bg-amber-950/50 hover:bg-amber-900/60 border border-amber-700/60 px-2 py-0.5 rounded font-bold transition-all cursor-pointer shadow-sm"
+                    title="Match Seri! Klik untuk Input Shoot-Off"
+                  >
+                    🎯 Input SO
+                  </button>
+                )}
+                {m.shootoffScoreA !== undefined && m.shootoffScoreA !== null && (
+                  <div className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-300 border border-amber-500/30 whitespace-nowrap">
+                    SO: {m.shootoffScoreA} {m.shootoffClosest === "A" && "(Closest)"}
+                  </div>
+                )}
               </div>
             )}
           </div>
@@ -380,8 +410,25 @@ export default function GbtAduan({
               </div>
             </div>
             {m.scoreB !== null && m.scoreB !== undefined && (
-              <div className="text-sm font-bold font-mono text-white px-2 py-1 bg-slate-900 rounded border border-slate-800">
-                {m.scoreB}
+              <div className="flex flex-col items-end gap-1">
+                <div className="text-sm font-bold font-mono text-white px-2 py-1 bg-slate-900 rounded border border-slate-800">
+                  {m.scoreB}
+                </div>
+                {m.scoreA === m.scoreB && !m.winnerId && onOpenShootoff && (
+                  <button
+                    type="button"
+                    onClick={onOpenShootoff}
+                    className="inline-flex items-center gap-1 text-[10px] text-amber-400 hover:text-amber-300 bg-amber-950/50 hover:bg-amber-900/60 border border-amber-700/60 px-2 py-0.5 rounded font-bold transition-all cursor-pointer shadow-sm"
+                    title="Match Seri! Klik untuk Input Shoot-Off"
+                  >
+                    🎯 Input SO
+                  </button>
+                )}
+                {m.shootoffScoreB !== undefined && m.shootoffScoreB !== null && (
+                  <div className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-300 border border-amber-500/30 whitespace-nowrap">
+                    SO: {m.shootoffScoreB} {m.shootoffClosest === "B" && "(Closest)"}
+                  </div>
+                )}
               </div>
             )}
           </div>
@@ -439,27 +486,39 @@ export default function GbtAduan({
               <div className="space-y-1">
                 <div className="flex items-center gap-2">
                   <span className="text-xs font-bold uppercase tracking-wider text-slate-400">
-                    Status Babak Aduan (Format 16 Besar):
+                    Status G-BT {activeRound ? `(${activeRound.title})` : "(Semua Babak)"}:
                   </span>
-                  {isLocked ? (
+                  {!isCurrentRoundPublished ? (
                     <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-amber-500/10 text-amber-400 border border-amber-500/30">
                       <Lock className="w-3.5 h-3.5" />
-                      DRAFT / TERKUNCI (Disembunyikan dari Publik)
+                      DRAFT / BELUM DIRILIS
                     </span>
                   ) : (
                     <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-emerald-500/10 text-emerald-400 border border-emerald-500/30">
                       <Unlock className="w-3.5 h-3.5" />
-                      TERBUKA / RESMI DIRILIS (Bagan Live Aktif di Score-Viewer)
+                      RESMI DIRILIS (Tampil di Score-Viewer)
                     </span>
                   )}
                 </div>
                 <p className="text-xs text-slate-400">
-                  Head-to-head 1v1 match per bantalan (Target A vs Target B) mulai dari Babak 1/8 (16 Besar) s.d. Final & Perebutan Juara 3.
+                  Head-to-head 1v1 match per bantalan. Rilis G-BT dapat dilakukan bertahap per babak untuk mencegah tabrakan jadwal atlet.
                 </p>
               </div>
 
               {/* Action Buttons */}
               <div className="flex flex-wrap items-center gap-2.5">
+                {onOpenShootoff && (
+                  <button
+                    type="button"
+                    onClick={onOpenShootoff}
+                    className="flex items-center gap-1.5 px-3.5 py-2 bg-gradient-to-r from-amber-500 to-orange-600 hover:from-amber-400 hover:to-orange-500 text-white rounded-lg text-xs font-bold shadow-md shadow-orange-500/20 transition-all active:scale-95"
+                    title="Input & Kelola Hasil Shoot-Off Babak Aduan (Bagan)"
+                  >
+                    <Target className="w-3.5 h-3.5" />
+                    <span>🎯 Input Shoot-Off Aduan</span>
+                  </button>
+                )}
+
                 <button
                   type="button"
                   onClick={() => loadPreview()}
@@ -475,7 +534,7 @@ export default function GbtAduan({
                   onClick={handleSaveDraft}
                   disabled={savingDraft}
                   className="flex items-center gap-1.5 px-3.5 py-2 bg-blue-600/20 hover:bg-blue-600 border border-blue-500/40 text-blue-300 hover:text-white rounded-lg text-xs font-semibold transition-all shadow-sm disabled:opacity-50"
-                  title="Simpan pengaturan gelombang dan bantalan aduan 16 besar sebagai Draft (belum dirilis ke publik)"
+                  title="Simpan pengaturan gelombang dan bantalan aduan sebagai Draft (belum dirilis ke publik)"
                 >
                   <Save className={`w-3.5 h-3.5 ${savingDraft ? "animate-spin" : ""}`} />
                   <span>{savingDraft ? "Menyimpan..." : "Simpan Draft"}</span>
@@ -513,15 +572,16 @@ export default function GbtAduan({
                   <span>Broadcast {activeRound ? activeRound.shortTitle : "16 Besar"}</span>
                 </button>
 
-                {isLocked ? (
+                {!isCurrentRoundPublished ? (
                   <button
                     type="button"
                     onClick={handlePublish}
                     disabled={publishing || collisions.hasAthleteCollision || matches.length === 0}
                     className="flex items-center gap-1.5 px-4 py-2 bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white rounded-lg text-xs font-semibold shadow-md shadow-emerald-600/20 transition-all disabled:opacity-50 disabled:cursor-not-allowed"
+                    title={`Rilis resmi pembagian G-BT ${activeRound ? activeRound.title : "Semua Babak"} ke publik`}
                   >
                     <Unlock className={`w-3.5 h-3.5 ${publishing ? "animate-spin" : ""}`} />
-                    <span>{publishing ? "Membuka..." : "Buka Gembok & Rilis Resmi"}</span>
+                    <span>{publishing ? "Merilis..." : `Rilis G-BT ${activeRound ? activeRound.shortTitle : "Semua"}`}</span>
                   </button>
                 ) : (
                   <button
@@ -529,9 +589,10 @@ export default function GbtAduan({
                     onClick={handleLock}
                     disabled={locking}
                     className="flex items-center gap-1.5 px-4 py-2 bg-amber-600/20 hover:bg-amber-600 border border-amber-500/40 text-amber-300 hover:text-white rounded-lg text-xs font-semibold transition-all disabled:opacity-50"
+                    title={`Kunci kembali pembagian G-BT ${activeRound ? activeRound.title : "Semua Babak"} ke status draft`}
                   >
                     <Lock className={`w-3.5 h-3.5 ${locking ? "animate-spin" : ""}`} />
-                    <span>{locking ? "Mengunci..." : "Kunci Kembali (Draft)"}</span>
+                    <span>{locking ? "Mengunci..." : `Kunci G-BT ${activeRound ? activeRound.shortTitle : "Semua"}`}</span>
                   </button>
                 )}
               </div>
@@ -671,6 +732,7 @@ export default function GbtAduan({
               const rG = r.gelombang ?? roundsConfig[r.id]?.gelombang ?? gelombang;
               const rStart = r.startBantalan ?? roundsConfig[r.id]?.startBantalan ?? startBantalan;
               const rEnd = rStart + r.buttsCount - 1;
+              const isRoundPub = Boolean((roundsConfig[r.id] as any)?.isPublished);
 
               return (
                 <button
@@ -687,6 +749,15 @@ export default function GbtAduan({
                   <span className="text-[10px] bg-black/30 px-1.5 py-0.5 rounded font-mono">
                     G{rG} &bull; {r.buttsCount} Bt ({rStart}-{rEnd})
                   </span>
+                  {isRoundPub ? (
+                    <span className="text-[9px] font-bold bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 px-1.5 py-0.2 rounded font-mono">
+                      🟢 Rilis
+                    </span>
+                  ) : (
+                    <span className="text-[9px] font-bold bg-amber-500/20 text-amber-300 border border-amber-500/40 px-1.5 py-0.2 rounded font-mono">
+                      🟡 Draft
+                    </span>
+                  )}
                 </button>
               );
             })}
@@ -757,6 +828,124 @@ export default function GbtAduan({
                     })
             }
           />
+
+          {/* Daftar Peserta Lolos Aduan */}
+          {((data?.sourceParticipants && data.sourceParticipants.length > 0) || (rounds[0]?.matches && rounds[0]?.matches.length > 0)) && (
+            <div className="bg-slate-900 border border-slate-800 rounded-2xl overflow-hidden shadow-sm">
+              <div className="px-5 py-4 border-b border-slate-800 flex flex-col sm:flex-row sm:items-center justify-between gap-2 bg-slate-950/40">
+                <div className="flex items-center gap-2.5">
+                  <Users className="w-4 h-4 text-rose-400" />
+                  <div>
+                    <h3 className="text-sm font-bold text-white flex items-center gap-2">
+                      <span>Daftar Peserta Lolos Aduan</span>
+                      <span className="text-[11px] font-normal text-slate-400">
+                        (2 Face Target per Bantalan &bull; 1v1 Head-to-Head)
+                      </span>
+                    </h3>
+                  </div>
+                </div>
+                <div className="flex items-center gap-2">
+                  <span className="text-xs text-slate-400">
+                    Total Kuota Aduan: <strong className="text-rose-300 font-mono">{
+                      (data?.sourceParticipants && data.sourceParticipants.length > 0)
+                        ? data.sourceParticipants.length
+                        : rounds[0]?.matches?.reduce((acc: number, m: any) => acc + (m.participantA ? 1 : 0) + (m.participantB ? 1 : 0), 0) || 0
+                    } Atlet</strong>
+                  </span>
+                </div>
+              </div>
+
+              <div className="overflow-x-auto">
+                <table className="w-full text-left text-xs">
+                  <thead className="bg-slate-950/60 text-slate-400 uppercase tracking-wider text-[10px] border-b border-slate-800">
+                    <tr>
+                      <th className="py-3 px-4 font-semibold">Seed / Rank</th>
+                      <th className="py-3 px-4 font-semibold">Alokasi Bantalan</th>
+                      <th className="py-3 px-4 font-semibold">Face Target</th>
+                      <th className="py-3 px-4 font-semibold">Nama Atlet</th>
+                      <th className="py-3 px-4 font-semibold">Kontingen / Klub</th>
+                      <th className="py-3 px-4 font-semibold text-right">Skor Eliminasi</th>
+                      <th className="py-3 px-4 font-semibold text-center">Nilai SO</th>
+                      <th className="py-3 px-4 font-semibold text-center">Status</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-800/60 text-slate-200 font-medium">
+                    {(() => {
+                      const participantsList = (data?.sourceParticipants && data.sourceParticipants.length > 0)
+                        ? data.sourceParticipants
+                        : rounds[0]?.matches?.flatMap((m: any) => [
+                            m.participantA ? { ...m.participantA, seed: m.seedA, gelombang: m.gelombang, bantalan: m.bantalan, target: m.targetFaceA } : null,
+                            m.participantB ? { ...m.participantB, seed: m.seedB, gelombang: m.gelombang, bantalan: m.bantalan, target: m.targetFaceB } : null
+                          ]).filter(Boolean) || [];
+
+                      return participantsList
+                        .sort((a: any, b: any) => (a.seed || 999) - (b.seed || 999))
+                        .map((slot: any, idx: number) => {
+                          const isTargetA = slot.target === "A";
+                          const targetLabel = slot.bantalan && slot.bantalan !== "-" && slot.target && slot.target !== "-"
+                            ? `${slot.gelombang || gelombang}-${slot.bantalan}${slot.target}`
+                            : "-";
+
+                          return (
+                            <tr
+                              key={slot.id || idx}
+                              className={`hover:bg-slate-800/40 transition-colors ${
+                                idx % 2 === 0 ? "bg-slate-900/30" : "bg-slate-900/70"
+                              }`}
+                            >
+                              <td className="py-2.5 px-4">
+                                <div className="inline-flex items-center justify-center min-w-[28px] px-1.5 h-6 bg-rose-950/60 border border-rose-800/50 rounded font-mono font-bold text-[11px] text-rose-300">
+                                  #{slot.seed || idx + 1}
+                                </div>
+                              </td>
+                              <td className="py-2.5 px-4 whitespace-nowrap">
+                                <div className="flex items-center gap-1.5">
+                                  <span className="text-slate-400 text-[10px] uppercase font-mono">G{slot.gelombang || gelombang}</span>
+                                  <span className="text-slate-600">&bull;</span>
+                                  <span className="font-bold text-amber-300 font-mono bg-amber-950/40 border border-amber-800/50 px-2 py-0.5 rounded text-[11px]">
+                                    Bantalan {slot.bantalan || "-"}
+                                  </span>
+                                </div>
+                              </td>
+                              <td className="py-2.5 px-4">
+                                <span
+                                  className={`font-mono font-bold px-2 py-0.5 rounded text-[11px] ${
+                                    isTargetA
+                                      ? "bg-rose-500/20 text-rose-300 border border-rose-500/40"
+                                      : "bg-sky-500/20 text-sky-300 border border-sky-500/40"
+                                  }`}
+                                >
+                                  Target {slot.target || "-"} {targetLabel !== "-" ? `(${targetLabel})` : ""}
+                                </span>
+                              </td>
+                              <td className="py-2.5 px-4 font-bold text-white max-w-[200px] truncate">{slot.name || "-"}</td>
+                              <td className="py-2.5 px-4 text-slate-300 max-w-[150px] truncate">{slot.kontingen || "-"}</td>
+                              <td className="py-2.5 px-4 text-right font-mono font-bold text-emerald-400">
+                                {slot.score || "-"}
+                              </td>
+                              <td className="py-2.5 px-4 text-center font-mono">
+                                {slot.soScore && slot.soScore !== "-" ? (
+                                  <span className="inline-flex items-center gap-1 bg-amber-500/20 text-amber-300 border border-amber-500/40 px-2 py-0.5 rounded text-[11px] font-bold">
+                                    🎯 {slot.soScore}
+                                  </span>
+                                ) : (
+                                  <span className="text-slate-600">-</span>
+                                )}
+                              </td>
+                              <td className="py-2.5 px-4 text-center">
+                                <span className="inline-flex items-center justify-center px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">
+                                  Lolos Aduan
+                                </span>
+                              </td>
+                            </tr>
+                          );
+                        });
+                    })()}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          )}
 
           {/* Matches List (Bagan Seeding 1v1) */}
           <div className="bg-slate-900 border border-slate-800 rounded-2xl overflow-hidden shadow-sm">

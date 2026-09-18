@@ -29,6 +29,7 @@ import {
   KeyRound,
   MessageSquare,
   Send,
+  Trash2,
 } from "lucide-react";
 import { toast } from "sonner";
 import { sortCategoriesCanonical } from "@/lib/categoryOrder";
@@ -95,6 +96,45 @@ export default function SettingsPage() {
     actionTitle?: string;
   } | null>(null);
   const [activeMenuKey, setActiveMenuKey] = useState<string | null>(null);
+
+  // Reset Aduan Modal State
+  const [resetAduanModal, setResetAduanModal] = useState(false);
+  const [selectedResetCat, setSelectedResetCat] = useState<string>("all");
+  const [resettingAduan, setResettingAduan] = useState(false);
+  const [confirmResetText, setConfirmResetText] = useState("");
+
+  const handleResetAduanSubmit = async () => {
+    if (confirmResetText.trim().toUpperCase() !== "RESET") {
+      toast.error("Ketik 'RESET' untuk mengonfirmasi pembersihan match aduan");
+      return;
+    }
+
+    setResettingAduan(true);
+    const toastId = toast.loading("Sedang membersihkan match aduan...");
+    try {
+      const isAll = selectedResetCat === "all";
+      const res = await fetchApi("/admin/settings/reset-aduan", {
+        method: "POST",
+        body: JSON.stringify({
+          categoryId: isAll ? undefined : selectedResetCat,
+          resetAll: isAll,
+        }),
+      });
+
+      if (res.success) {
+        toast.success(res.message, { id: toastId, duration: 5000 });
+        setResetAduanModal(false);
+        setConfirmResetText("");
+        await loadStages();
+      } else {
+        toast.error(res.message || "Gagal membersihkan match aduan", { id: toastId });
+      }
+    } catch {
+      toast.error("Terjadi kesalahan jaringan", { id: toastId });
+    } finally {
+      setResettingAduan(false);
+    }
+  };
 
   const loadBroadcastConfig = async () => {
     setLoadingBroadcastConfig(true);
@@ -1073,7 +1113,7 @@ export default function SettingsPage() {
       </div>
 
       {/* Grid Kartu Tindakan */}
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
         {/* Sinkronisasi Pendaftar Master Sheet */}
         <div className="bg-slate-900 border border-slate-800 rounded-2xl p-6 flex flex-col justify-between space-y-4 shadow-lg">
           <div>
@@ -1121,6 +1161,33 @@ export default function SettingsPage() {
           >
             <RefreshCw className={`w-4 h-4 ${syncingPanitia ? "animate-spin" : ""}`} />
             <span>{syncingPanitia ? "Menyinkronkan..." : "Sinkronkan Data Panitia (1-Klik)"}</span>
+          </button>
+        </div>
+
+        {/* Reset / Bersihkan Match Aduan Dummy */}
+        <div className="bg-slate-900 border border-slate-800 rounded-2xl p-6 flex flex-col justify-between space-y-4 shadow-lg">
+          <div>
+            <div className="flex items-center gap-3 mb-2">
+              <div className="w-10 h-10 rounded-xl bg-amber-600/10 text-amber-400 flex items-center justify-center">
+                <Trash2 className="w-5 h-5" />
+              </div>
+              <h3 className="font-bold text-white text-base">Bersihkan Match Aduan</h3>
+            </div>
+            <p className="text-xs text-slate-400 leading-relaxed">
+              Membersihkan match aduan (dummy/lama), mengunci kembali status aduan, dan mengembalikan bagan 1v1 ke status bersih awal.
+            </p>
+          </div>
+
+          <button
+            onClick={() => {
+              setSelectedResetCat("all");
+              setConfirmResetText("");
+              setResetAduanModal(true);
+            }}
+            className="flex items-center justify-center gap-2 bg-amber-600/20 hover:bg-amber-600 text-amber-400 hover:text-white border border-amber-500/40 active:scale-98 px-4 py-2.5 rounded-xl text-xs font-semibold transition-all shadow-sm"
+          >
+            <Trash2 className="w-4 h-4" />
+            <span>Buka Menu Reset Aduan</span>
           </button>
         </div>
 
@@ -1194,6 +1261,90 @@ export default function SettingsPage() {
           </div>
         </div>
       </div>
+
+      {/* Modal Dialog Reset / Bersihkan Match Aduan */}
+      {resetAduanModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-sm p-4 animate-in fade-in duration-200">
+          <div className="bg-slate-900 border border-slate-700 rounded-2xl max-w-lg w-full p-6 space-y-5 shadow-2xl">
+            <div className="flex items-center gap-3 border-b border-slate-800 pb-4">
+              <div className="w-10 h-10 rounded-xl bg-amber-500/10 text-amber-400 flex items-center justify-center">
+                <Trash2 className="w-5 h-5" />
+              </div>
+              <div>
+                <h3 className="font-bold text-white text-lg">Reset / Bersihkan Match Aduan</h3>
+                <p className="text-xs text-slate-400">Hapus data pertandingan bagan 1v1 dummy/lama</p>
+              </div>
+            </div>
+
+            <div className="space-y-4 text-xs">
+              <div className="space-y-1.5">
+                <label className="text-slate-300 font-semibold">Pilih Lingkup Pembersihan:</label>
+                <select
+                  value={selectedResetCat}
+                  onChange={(e) => setSelectedResetCat(e.target.value)}
+                  className="w-full bg-slate-950 border border-slate-700 text-slate-200 rounded-xl px-3.5 py-2.5 text-xs focus:ring-2 focus:ring-amber-500 focus:outline-none"
+                >
+                  <option value="all">🔥 SEMUA KATEGORI (Full Reset Seluruh Bagan Aduan)</option>
+                  {stages.map((cat) => (
+                    <option key={cat.id} value={cat.id}>
+                      🎯 Kategori: {cat.name} ({cat.slug})
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div className="bg-amber-950/20 border border-amber-800/40 rounded-xl p-4 text-slate-300 space-y-2 leading-relaxed">
+                <div className="flex items-center gap-2 font-bold text-amber-400 text-xs">
+                  <AlertTriangle className="w-4 h-4 shrink-0" />
+                  <span>Dampak Eksekusi:</span>
+                </div>
+                <ul className="list-disc pl-4 space-y-1 text-[11px] text-slate-400">
+                  <li>Seluruh record di tabel <code className="text-slate-300 bg-slate-800 px-1 rounded">aduan_matches</code> untuk target terpilih akan dihapus permanen.</li>
+                  <li>Status gembok aduan akan dikunci kembali (<code className="text-slate-300 bg-slate-800 px-1 rounded">isAduanLocked = true</code>).</li>
+                  <li>Status kelolosan aduan & label G-BT aduan atlet akan dinetralkan.</li>
+                  <li>Cache penampil publik score-viewer akan langsung di-refresh secara realtime.</li>
+                </ul>
+              </div>
+
+              <div className="space-y-1.5">
+                <label className="text-slate-300 font-semibold">
+                  Ketik <span className="font-mono text-amber-400 font-bold">RESET</span> untuk konfirmasi:
+                </label>
+                <input
+                  type="text"
+                  value={confirmResetText}
+                  onChange={(e) => setConfirmResetText(e.target.value)}
+                  placeholder="Ketik RESET"
+                  className="w-full bg-slate-950 border border-slate-700 text-white rounded-xl px-3.5 py-2.5 text-xs font-mono tracking-wider focus:ring-2 focus:ring-amber-500 focus:outline-none"
+                />
+              </div>
+            </div>
+
+            <div className="flex items-center justify-end gap-3 pt-2 border-t border-slate-800">
+              <button
+                type="button"
+                onClick={() => {
+                  setResetAduanModal(false);
+                  setConfirmResetText("");
+                }}
+                disabled={resettingAduan}
+                className="px-4 py-2 bg-slate-800 hover:bg-slate-700 text-slate-300 rounded-xl text-xs font-semibold transition-all disabled:opacity-50"
+              >
+                Batal
+              </button>
+              <button
+                type="button"
+                onClick={handleResetAduanSubmit}
+                disabled={resettingAduan || confirmResetText.trim().toUpperCase() !== "RESET"}
+                className="flex items-center gap-2 px-5 py-2 bg-amber-600 hover:bg-amber-500 active:scale-95 text-white rounded-xl text-xs font-bold shadow-lg shadow-amber-600/20 transition-all disabled:opacity-40 disabled:cursor-not-allowed"
+              >
+                <Trash2 className={`w-3.5 h-3.5 ${resettingAduan ? "animate-spin" : ""}`} />
+                <span>{resettingAduan ? "Sedang Membersihkan..." : "Ya, Bersihkan Match Aduan"}</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* WhatsApp Broadcast Preview & Confirmation Modal */}
       {broadcastModal && (
