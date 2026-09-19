@@ -442,7 +442,7 @@ export default function PrintCenterPage() {
      <div className="w-1/3 text-center">
       <p className="font-semibold text-gray-700 mb-6">Pemanah</p>
       <p className="text-gray-900 font-bold border-b border-black inline-block min-w-[100px]">
-       {participant.name}
+       {p.name}
       </p>
      </div>
      <div className="w-1/3 text-center">
