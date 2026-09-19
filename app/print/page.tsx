@@ -314,7 +314,7 @@ export default function PrintCenterPage() {
       <div className="text-right flex flex-col justify-center">
        <div className="text-[10px] text-gray-500 font-bold">KONTINGEN</div>
        <div className="font-bold whitespace-nowrap overflow-hidden text-ellipsis max-w-[120px]">
-        {participant.kontingen || "-"}
+        {p.kontingen || "-"}
        </div>
       </div>
      </div>
