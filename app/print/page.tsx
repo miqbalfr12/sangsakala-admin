@@ -247,17 +247,34 @@ export default function PrintCenterPage() {
   match: any,
   face: string,
  ) => {
-  if (!participant)
+  const feeder = face === "A" ? match.feederA : match.feederB;
+  const isTrueBye =
+   !participant && feeder && String(feeder).toUpperCase() === "BYE";
+
+  if (isTrueBye) {
    return (
     <div className="h-[47%] flex items-center justify-center text-gray-400 text-sm">
      BYE
     </div>
    );
+  }
 
-  const qrPayload = `${participant.uniqueId}*${participant.name}*${currentCategory?.slug || "kat"}*aduan - ${match.round || ""}*${arrowCount}`;
-  const qrEncrypted = encryptQRText(qrPayload);
-  const qrIdUrl = `https://quickchart.io/qr?text=${encodeURIComponent(participant.uniqueId)}&size=200&margin=1`;
-  const qrRunnerUrl = `https://quickchart.io/qr?text=${encodeURIComponent(qrEncrypted)}&size=200&margin=1`;
+  const p = participant || {
+   uniqueId: "-",
+   name: feeder || "Menunggu...",
+   kontingen: "-",
+  };
+
+  const qrPayload = participant
+   ? `${p.uniqueId}*${p.name}*${currentCategory?.slug || "kat"}*aduan - ${match.round || ""}*${arrowCount}`
+   : "UNDETERMINED";
+  const qrEncrypted = participant ? encryptQRText(qrPayload) : "UNDETERMINED";
+  const qrIdUrl = participant
+   ? `https://quickchart.io/qr?text=${encodeURIComponent(p.uniqueId)}&size=200&margin=1`
+   : `https://quickchart.io/qr?text=UNDETERMINED&size=200&margin=1`;
+  const qrRunnerUrl = participant
+   ? `https://quickchart.io/qr?text=${encodeURIComponent(qrEncrypted)}&size=200&margin=1`
+   : `https://quickchart.io/qr?text=UNDETERMINED&size=200&margin=1`;
 
   return (
    <div className="p-3 print:p-2 sm:p-4 h-[47%] flex flex-col justify-between">
@@ -268,7 +285,7 @@ export default function PrintCenterPage() {
       <img
        src={qrIdUrl}
        alt="ID"
-       className="w-20 h-20 print:w-20 print:h-20 object-contain"
+       className={`w-20 h-20 print:w-20 print:h-20 object-contain ${!participant ? "opacity-30" : ""}`}
       />
       <span className="text-[10px] font-mono font-bold mt-0.5">ID QR</span>
      </div>
@@ -287,10 +304,11 @@ export default function PrintCenterPage() {
      <div className="flex-1 bg-gray-50 p-2 rounded border border-gray-300 flex items-center justify-between text-xs self-stretch">
       <div className="flex flex-col justify-center">
        <div className="font-mono font-bold text-sm tracking-wide">
-        {participant.uniqueId}
+        {p.uniqueId}
        </div>
-       <div className="font-bold text-sm whitespace-nowrap overflow-hidden text-ellipsis max-w-[150px]">
-        {participant.name}
+       <div
+        className={`font-bold text-sm whitespace-nowrap overflow-hidden text-ellipsis max-w-[150px] ${!participant ? "text-red-500 italic" : ""}`}>
+        {p.name}
        </div>
       </div>
       <div className="text-right flex flex-col justify-center">
@@ -306,7 +324,7 @@ export default function PrintCenterPage() {
       <img
        src={qrRunnerUrl}
        alt="Runner"
-       className="w-20 h-20 print:w-20 print:h-20 object-contain"
+       className={`w-20 h-20 print:w-20 print:h-20 object-contain ${!participant ? "opacity-30" : ""}`}
       />
       <span className="text-[10px] font-mono font-bold text-red-700 mt-0.5">
        RUNNER
@@ -931,7 +949,10 @@ export default function PrintCenterPage() {
      aduanMatches.map((match, matchIdx) => {
       const pA = match.participantA;
       const pB = match.participantB;
-      if (!pA && !pB) return null;
+      
+      const isTrueByeA = !pA && match.feederA && String(match.feederA).toUpperCase() === "BYE";
+      const isTrueByeB = !pB && match.feederB && String(match.feederB).toUpperCase() === "BYE";
+      if (isTrueByeA && isTrueByeB) return null;
 
       return (
        <div
