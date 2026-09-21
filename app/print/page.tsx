@@ -1280,6 +1280,15 @@ export default function PrintCenterPage() {
       // Use custom juaraLabel if available, otherwise fallback to "Peserta {Kategori}"
       const juaraLabel = slot.juaraLabel || `PESERTA ${catName.toUpperCase()}`;
 
+      // Format nama peserta menjadi Title Case (bukan UPPERCASE semua)
+      const participantName = slot.name
+        ? slot.name
+            .toLowerCase()
+            .split(" ")
+            .map((w: string) => w.charAt(0).toUpperCase() + w.slice(1))
+            .join(" ")
+        : "-";
+
       return (
        <div key={slot.pCatId || idx} className="flex gap-6 items-start mb-10 print:mb-0 print:block">
         {/* Edit Panel - Screen Only */}
@@ -1406,7 +1415,7 @@ export default function PrintCenterPage() {
            borderBottom: "1.5px solid #555",
            paddingBottom: "4px",
           }}>
-          {slot.name}
+          {participantName}
          </div>
 
          {/* INDONESIA HORSEBOW COMPETITION 2026 — Poppins Bold */}

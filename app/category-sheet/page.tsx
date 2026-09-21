@@ -49,9 +49,12 @@ export default function CategorySheetPage() {
         if (!selectedCatId && sorted.length > 0) {
           setSelectedCatId(sorted[0].id);
         }
+      } else if (res.message) {
+        toast.error(res.message);
       }
-    } catch {
-      toast.error("Gagal memuat kategori");
+    } catch (err: any) {
+      console.error("Gagal memuat kategori:", err);
+      toast.error(err?.message || "Gagal memuat kategori");
     }
   };
 
