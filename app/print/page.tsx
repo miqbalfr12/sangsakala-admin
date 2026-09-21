@@ -134,6 +134,9 @@ export default function PrintCenterPage() {
     const res = await fetchApi(`/admin/gbt/${catId}?tahap=${queryTahap}`);
     if (res.success) {
      const fetchedSlots = res.slots || [];
+     if (type === "certificate") {
+      fetchedSlots.sort((a: any, b: any) => (a.certificateNumber || "").localeCompare(b.certificateNumber || ""));
+     }
      setSlots(fetchedSlots);
      const initialPick = new Set<string>();
      fetchedSlots.forEach((s: any, idx: number) => {
@@ -1278,9 +1281,29 @@ export default function PrintCenterPage() {
       const juaraLabel = slot.juaraLabel || `PESERTA ${catName.toUpperCase()}`;
 
       return (
-       <div
-        key={slot.pCatId || idx}
-        className="relative bg-white w-[297mm] h-[210mm] overflow-hidden print:break-after-page shadow-2xl print:shadow-none mx-auto print:m-0 group">
+       <div key={slot.pCatId || idx} className="flex gap-6 items-start mb-10 print:mb-0 print:block">
+        {/* Edit Panel - Screen Only */}
+        <div className="print:hidden bg-slate-900 border border-slate-700 shadow-xl rounded-xl p-4 w-64 shrink-0 sticky top-10 flex flex-col gap-3">
+          <h3 className="text-white text-xs font-black uppercase tracking-wider border-b border-slate-700 pb-2">Edit Sertifikat</h3>
+          <div className="flex flex-col gap-1">
+            <label className="text-[10px] text-slate-400 uppercase font-semibold">No. Sertifikat:</label>
+            <p className="text-xs text-emerald-400 font-mono font-bold break-all">{slot.certificateNumber || 'Belum disinkron'}</p>
+          </div>
+          <div className="flex flex-col gap-1">
+            <label className="text-[10px] text-slate-400 uppercase font-semibold">Gelar Juara:</label>
+            <input type="text" value={editedJuara[slot.pCatId] ?? juaraLabel} onChange={(e) => setEditedJuara((prev: any) => ({ ...prev, [slot.pCatId]: e.target.value }))} className="w-full bg-slate-950 border border-slate-700 text-white rounded px-3 py-2 text-sm focus:outline-none focus:border-emerald-500" placeholder="Ex: JUARA 1 HORSEBOW" />
+          </div>
+          <button onClick={() => handleUpdateJuaraLabel(slot.pCatId)} disabled={isSavingJuara[slot.pCatId]} className="w-full bg-emerald-600 hover:bg-emerald-500 text-white font-bold rounded py-2 text-xs disabled:opacity-50">
+            {isSavingJuara[slot.pCatId] ? 'Menyimpan...' : 'Simpan Gelar'}
+          </button>
+          <div className="border-t border-slate-700 pt-2 flex flex-col gap-1">
+            <label className="text-[10px] text-slate-400 uppercase font-semibold">Nama:</label>
+            <p className="text-xs text-white font-semibold">{slot.name}</p>
+            <label className="text-[10px] text-slate-400 uppercase font-semibold mt-1">Kontingen:</label>
+            <p className="text-xs text-slate-300">{slot.kontingen}</p>
+          </div>
+        </div>
+        <div className="relative bg-white w-[297mm] h-[210mm] overflow-hidden print:break-after-page shadow-2xl print:shadow-none mx-auto print:m-0 shrink-0">
         {/* Font loading: Poppins (Google) + Adobe Handwriting Ernie (local .ttf) */}
         <style
          dangerouslySetInnerHTML={{
@@ -1476,6 +1499,7 @@ export default function PrintCenterPage() {
          </div>
         </div>
        </div>
+      </div>{/* end flex wrapper */}
       );
      })
     ) : (
