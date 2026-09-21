@@ -66,6 +66,8 @@ export default function PrintCenterPage() {
  const [showCertBg, setShowCertBg] = useState(true);
  const [slots, setSlots] = useState<any[]>([]);
  const [loading, setLoading] = useState(false);
+ const [editedJuara, setEditedJuara] = useState<Record<string, string>>({});
+ const [isSavingJuara, setIsSavingJuara] = useState<Record<string, boolean>>({});
  const [categoryOffsets, setCategoryOffsets] = useState<{
   [catId: string]: number;
  }>({});
@@ -173,6 +175,31 @@ export default function PrintCenterPage() {
       }
     } catch (err) {
       alert('Terjadi kesalahan jaringan.');
+    }
+  };
+
+  
+  const handleUpdateJuaraLabel = async (pCatId: string) => {
+    const newLabel = editedJuara[pCatId];
+    if (newLabel === undefined) return;
+    setIsSavingJuara(prev => ({ ...prev, [pCatId]: true }));
+    try {
+      const res = await fetch(`${process.env.NEXT_PUBLIC_API_URL}/admin/gbt/aduan/update-juara`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ pCatId, juaraLabel: newLabel })
+      });
+      const data = await res.json();
+      if (data.success) {
+        setSlots(prev => prev.map(s => s.pCatId === pCatId ? { ...s, juaraLabel: newLabel } : s));
+        alert('Berhasil disimpan & disinkronkan ke Dasbor!');
+      } else {
+        alert('Gagal: ' + data.message);
+      }
+    } catch (err) {
+      alert('Terjadi kesalahan jaringan.');
+    } finally {
+      setIsSavingJuara(prev => ({ ...prev, [pCatId]: false }));
     }
   };
 
@@ -593,6 +620,7 @@ export default function PrintCenterPage() {
            <button onClick={handleClearJuara} className="text-[10px] text-red-400 hover:text-red-300 underline font-bold px-2 py-0.5 border border-red-900 rounded bg-red-950/30">
           Reset Status Juara
          </button>
+          </div>
         )}
        </div>
        <select
