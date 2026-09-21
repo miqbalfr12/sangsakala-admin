@@ -150,6 +150,146 @@ export default function CategorySheetPage() {
     return list;
   }, [sheetData, search, filterStatus, sortBy]);
 
+  // Download as Excel (.xlsx) dengan SheetJS (xlsx)
+  const handleExportExcel = async () => {
+    if (!sheetData || !filteredRows.length) {
+      toast.error("Tidak ada data untuk diekspor");
+      return;
+    }
+
+    const cat = sheetData.category;
+    const headers = [
+      "No",
+      "No Urut Daftar",
+      "ID Peserta",
+      "Nama Atlet",
+      "Jenis Kelamin",
+      "Tanggal Lahir",
+      "Umur",
+      "Klub / Kontingen",
+      "Asal Sekolah",
+      "NISN",
+      "Kabupaten/Kota",
+      "Provinsi",
+      "Gelombang",
+      "No Bantalan",
+      "Face Target",
+      "Slot G-BT",
+    ];
+
+    // Tambah Rambahan Kualifikasi
+    for (let i = 1; i <= numRambahanKual; i++) {
+      headers.push(`R${i} (Kual)`);
+    }
+    headers.push(
+      "Total Kualifikasi",
+      "Jml 5 (Kual)",
+      "Jml 6 (Kual)",
+      "Jml + (Kual)",
+      "Rank Kualifikasi"
+    );
+
+    // Tambah Rambahan Eliminasi
+    for (let i = 1; i <= numRambahanElim; i++) {
+      headers.push(`R${i} (Elim)`);
+    }
+    headers.push("Total Eliminasi", "Rank Eliminasi", "Lolos Aduan");
+
+    // Tambah Babak Aduan Lengkap (5 Babak + Seed + Medali)
+    headers.push(
+      "Seed Aduan",
+      "Babak 1/16",
+      "Babak 1/8",
+      "Quarter Final (1/4)",
+      "Semi Final (1/2)",
+      "Final / Juara 3",
+      "Hasil Medali Aduan",
+      "Status Tagihan",
+      "Kehadiran",
+      "WhatsApp",
+      "Email",
+      "No. Surat",
+      "Gelar Juara"
+    );
+
+    const dataRows = filteredRows.map((r, i) => {
+      const row: (string | number)[] = [
+        i + 1,
+        r.regOrder ?? (i + 1),
+        r.uniqueId || "",
+        r.name || "",
+        r.gender || "",
+        r.birthDate || "",
+        r.age ?? "",
+        r.kontingen || "",
+        r.sekolah || "",
+        r.nisn && r.nisn !== "-" ? r.nisn : "-",
+        r.kabupatenKota || "-",
+        r.provinsi || "-",
+        r.gelombang ?? "",
+        r.bantalan ?? "",
+        r.target || "",
+        r.gbt || "",
+      ];
+
+      // Kualifikasi rambahan
+      for (let k = 0; k < numRambahanKual; k++) {
+        row.push(r.kualifikasi?.rambahanTotals?.[k] ?? "");
+      }
+      row.push(
+        r.kualifikasi?.total ?? "",
+        r.kualifikasi?.jml5 ?? "",
+        r.kualifikasi?.jml6 ?? "",
+        r.kualifikasi?.jmlPlus ?? "",
+        r.kualifikasi?.rank ?? ""
+      );
+
+      // Eliminasi rambahan
+      for (let e = 0; e < numRambahanElim; e++) {
+        row.push(r.eliminasi?.rambahanTotals?.[e] ?? "");
+      }
+      row.push(
+        r.eliminasi?.total ?? "",
+        r.eliminasi?.rank ?? "",
+        r.eliminasi?.isPass ? "YA" : "TIDAK"
+      );
+
+      // Aduan 5 Babak + Status
+      row.push(
+        r.aduan?.seed ?? "",
+        r.aduan?.r16 || "",
+        r.aduan?.r8 || "",
+        r.aduan?.r4 || "",
+        r.aduan?.r2 || "",
+        r.aduan?.finalJ3 || "",
+        r.aduan?.result || "",
+        r.status || "",
+        r.hadir ? "Hadir" : "Belum",
+        r.whatsapp ? String(r.whatsapp) : "",
+        r.email || "",
+        r.certificateNumber || "-",
+        r.juaraLabel || "-"
+      );
+
+      return row;
+    });
+
+    try {
+      const XLSX = await import("xlsx");
+      const worksheet = XLSX.utils.aoa_to_sheet([headers, ...dataRows]);
+      const workbook = XLSX.utils.book_new();
+      const sheetName = (cat.name || "Sheet").slice(0, 31).replace(/[:\\/?*\[\]]/g, " ");
+      XLSX.utils.book_append_sheet(workbook, worksheet, sheetName);
+      
+      const fileName = `Sheet_${cat.slug || "kategori"}_${new Date().toISOString().slice(0, 10)}.xlsx`;
+      XLSX.writeFile(workbook, fileName);
+      toast.success(`Berhasil mengunduh Excel (.xlsx) ${cat.name}`);
+    } catch (err) {
+      console.error("Gagal ekspor Excel:", err);
+      toast.error("Gagal membuat file Excel");
+    }
+  };
+
   // Download as CSV (Include all rambahan scores + 5 aduan rounds + global registration order)
   const handleExportCSV = () => {
     if (!sheetData || !filteredRows.length) {
@@ -207,10 +347,10 @@ export default function CategorySheetPage() {
       "Status Tagihan",
       "Kehadiran",
       "WhatsApp",
-        "Email",
-        "No. Surat",
-        "Gelar Juara"
-      );
+      "Email",
+      "No. Surat",
+      "Gelar Juara"
+    );
 
     const csvRows = filteredRows.map((r, i) => {
       const row: (string | number)[] = [
@@ -266,7 +406,9 @@ export default function CategorySheetPage() {
         r.status,
         r.hadir ? "Hadir" : "Belum",
         `'${r.whatsapp}`,
-        `"${r.email}"`
+        `"${r.email}"`,
+        `"${r.certificateNumber || "-"}"`,
+        `"${r.juaraLabel || "-"}"`
       );
 
       return row;
@@ -326,13 +468,23 @@ export default function CategorySheetPage() {
         {/* Action Controls */}
         <div className="flex flex-wrap items-center gap-2">
           <button
+            onClick={handleExportExcel}
+            disabled={loading || !filteredRows.length}
+            className="flex items-center gap-1.5 bg-emerald-600 hover:bg-emerald-500 active:scale-95 text-white px-3.5 py-2 rounded-lg text-xs font-bold shadow-md shadow-emerald-950/40 transition-all cursor-pointer disabled:opacity-50"
+            title="Download file Excel resmi (.xlsx)"
+          >
+            <FileSpreadsheet className="w-3.5 h-3.5" />
+            <span>Ekspor Excel (.xlsx)</span>
+          </button>
+
+          <button
             onClick={handleExportCSV}
             disabled={loading || !filteredRows.length}
-            className="flex items-center gap-1.5 bg-emerald-600 hover:bg-emerald-500 active:scale-95 text-white px-3.5 py-2 rounded-lg text-xs font-semibold shadow-md shadow-emerald-950/40 transition-all cursor-pointer disabled:opacity-50"
-            title="Download CSV untuk dibuka di Microsoft Excel atau Google Sheets"
+            className="flex items-center gap-1.5 bg-slate-800 hover:bg-slate-700 active:scale-95 text-slate-200 px-3 py-2 rounded-lg text-xs font-semibold border border-slate-700 transition-all cursor-pointer disabled:opacity-50"
+            title="Download CSV untuk dibuka di spreadsheet lain"
           >
             <Download className="w-3.5 h-3.5" />
-            <span>Ekspor CSV (Excel)</span>
+            <span>Ekspor CSV</span>
           </button>
 
           <button
