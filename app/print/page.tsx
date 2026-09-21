@@ -158,7 +158,25 @@ export default function PrintCenterPage() {
   }
  }, [selectedCatId, selectedTahap, docType, selectedAduanRound]);
 
-   const handleClearJuara = async () => {
+   
+  const handleSyncCert = async () => {
+    if (!confirm('Yakin ingin mensinkronkan semua Nomor Sertifikat ke Database? Proses ini memakan waktu beberapa detik.')) return;
+    try {
+      const res = await fetch(`${process.env.NEXT_PUBLIC_API_URL}/admin/gbt/aduan/sync-certificates`, {
+        method: 'POST'
+      });
+      const data = await res.json();
+      if (data.success) {
+        alert(`Berhasil mensinkronkan ${data.totalSynced} Sertifikat!`);
+      } else {
+        alert('Gagal: ' + data.message);
+      }
+    } catch (err) {
+      alert('Terjadi kesalahan jaringan.');
+    }
+  };
+
+  const handleClearJuara = async () => {
     if (!selectedCatId || selectedCatId === 'all') {
       alert('Pilih satu kategori spesifik (bukan Semua Kategori).');
       return;
@@ -568,7 +586,11 @@ export default function PrintCenterPage() {
          Kategori Turnamen
         </label>
         {selectedCatId && selectedCatId !== 'all' && (
-         <button onClick={handleClearJuara} className="text-[10px] text-red-400 hover:text-red-300 underline font-bold px-2 py-0.5 border border-red-900 rounded bg-red-950/30">
+         
+           <button onClick={handleSyncCert} className="text-[10px] text-blue-400 hover:text-blue-300 underline font-bold px-2 py-0.5 border border-blue-900 rounded bg-blue-950/30">
+            Sinkronkan No Surat
+           </button>
+           <button onClick={handleClearJuara} className="text-[10px] text-red-400 hover:text-red-300 underline font-bold px-2 py-0.5 border border-red-900 rounded bg-red-950/30">
           Reset Status Juara
          </button>
         )}
