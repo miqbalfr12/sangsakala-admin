@@ -1499,7 +1499,7 @@ export default function PrintCenterPage() {
          </div>
         </div>
        </div>
-      </div>{/* end flex wrapper */}
+      </div>
       );
      })
     ) : (
