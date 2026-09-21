@@ -1270,20 +1270,7 @@ export default function PrintCenterPage() {
      // Format Nomor: 001/IHC/P-XXXXXX/IX-2026 (Urutan berkelanjutan antar kategori)
      // ==========================================
      filteredSlots.map((slot, idx) => {
-      const catOffset = categoryOffsets[selectedCatId] || 0;
-      const slotIdxInCat = slots.findIndex(
-       (s) =>
-        (s.pCatId && s.pCatId === slot.pCatId) ||
-        (s.uniqueId && s.uniqueId === slot.uniqueId),
-      );
-      const realIdx = slotIdxInCat !== -1 ? slotIdxInCat : idx;
-      const seqNum = catOffset + realIdx + 1;
-      const formattedSeq = String(seqNum).padStart(3, "0");
-      const rawUniqueId = slot.uniqueId || "000000";
-      const formattedUniqueId = rawUniqueId.startsWith("P-")
-       ? rawUniqueId
-       : `P-${rawUniqueId}`;
-      const certNumber = `${formattedSeq}/IHC/${formattedUniqueId}/IX-2026`;
+      const certNumber = slot.certificateNumber || 'BELUM DISINKRON';
 
       // Build category display name for "JUARA X KATEGORI" line
       const catName = currentCategory?.name || "Horsebow";
