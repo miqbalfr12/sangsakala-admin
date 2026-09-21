@@ -586,7 +586,7 @@ export default function PrintCenterPage() {
          Kategori Turnamen
         </label>
         {selectedCatId && selectedCatId !== 'all' && (
-         
+          <div className="flex gap-2">
            <button onClick={handleSyncCert} className="text-[10px] text-blue-400 hover:text-blue-300 underline font-bold px-2 py-0.5 border border-blue-900 rounded bg-blue-950/30">
             Sinkronkan No Surat
            </button>
