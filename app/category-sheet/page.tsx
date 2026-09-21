@@ -207,8 +207,10 @@ export default function CategorySheetPage() {
       "Status Tagihan",
       "Kehadiran",
       "WhatsApp",
-      "Email"
-    );
+        "Email",
+        "No. Surat",
+        "Gelar Juara"
+      );
 
     const csvRows = filteredRows.map((r, i) => {
       const row: (string | number)[] = [
@@ -296,7 +298,7 @@ export default function CategorySheetPage() {
     (showKual ? numRambahanKual + 5 : 0) + // Kual (R1..RN, Total, Jml 5, 6, +, Rank)
     (showElim ? numRambahanElim + 3 : 0) + // Elim (R1..RN, Total, Rank, Lolos)
     (showAduan ? 7 : 0) + // Aduan (Seed, 1/16, 1/8, 1/4, 1/2, Final/J3, Medali)
-    3; // Status & Kontak (Tagihan, Absen, WA)
+    5; // Status & Kontak + Sertifikat (Tagihan, Absen, WA, No. Surat, Juara)
 
   return (
     <div className="space-y-4">
@@ -559,6 +561,9 @@ export default function CategorySheetPage() {
                 <th className="bg-slate-950 py-2.5 px-2 text-center text-slate-400" colSpan={3}>
                   STATUS & KONTAK
                 </th>
+                <th className="bg-slate-950 py-2.5 px-2 text-center text-slate-400" colSpan={2}>
+                  SERTIFIKAT
+                </th>
               </tr>
 
               {/* Row 2: Detailed Column Titles */}
@@ -661,8 +666,10 @@ export default function CategorySheetPage() {
 
                 {/* Status & Kontak Columns */}
                 <th className="py-2 px-2 text-center border-r border-slate-800">Tagihan</th>
-                <th className="py-2 px-2 text-center border-r border-slate-800">Absen</th>
-                <th className="py-2 px-2 border-r border-slate-800">WhatsApp</th>
+                  <th className="py-2 px-2 text-center border-r border-slate-800">Absen</th>
+                  <th className="py-2 px-2 border-r border-slate-800">WhatsApp</th>
+                  <th className="py-2 px-2 border-r border-slate-800">No. Surat</th>
+                  <th className="py-2 px-2 border-r border-slate-800">Gelar Juara</th>
               </tr>
             </thead>
 
@@ -935,6 +942,12 @@ export default function CategorySheetPage() {
                       {/* WhatsApp */}
                       <td className="py-1.5 px-2 text-slate-400 border-r border-slate-800/80 whitespace-nowrap font-mono text-[10px]">
                         {r.whatsapp}
+                      </td>
+                      <td className="py-1.5 px-2 text-amber-400 border-r border-slate-800/80 whitespace-nowrap font-mono text-[10px]">
+                        {r.certificateNumber || "-"}
+                      </td>
+                      <td className="py-1.5 px-2 text-emerald-400 border-r border-slate-800/80 whitespace-nowrap font-mono text-[10px]">
+                        {r.juaraLabel || "-"}
                       </td>
                     </tr>
                   );
