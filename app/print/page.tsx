@@ -164,10 +164,7 @@ export default function PrintCenterPage() {
   const handleSyncCert = async () => {
     if (!confirm('Yakin ingin mensinkronkan semua Nomor Sertifikat ke Database? Proses ini memakan waktu beberapa detik.')) return;
     try {
-      const res = await fetch(`${process.env.NEXT_PUBLIC_API_URL}/admin/gbt/aduan/sync-certificates`, {
-        method: 'POST'
-      });
-      const data = await res.json();
+      const data = await fetchApi('/admin/gbt/aduan/sync-certificates', { method: 'POST' });
       if (data.success) {
         alert(`Berhasil mensinkronkan ${data.totalSynced} Sertifikat!`);
       } else {
@@ -184,12 +181,7 @@ export default function PrintCenterPage() {
     if (newLabel === undefined) return;
     setIsSavingJuara(prev => ({ ...prev, [pCatId]: true }));
     try {
-      const res = await fetch(`${process.env.NEXT_PUBLIC_API_URL}/admin/gbt/aduan/update-juara`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ pCatId, juaraLabel: newLabel })
-      });
-      const data = await res.json();
+      const data = await fetchApi('/admin/gbt/aduan/update-juara', { method: 'POST', body: JSON.stringify({ pCatId, juaraLabel: newLabel }) });
       if (data.success) {
         setSlots(prev => prev.map(s => s.pCatId === pCatId ? { ...s, juaraLabel: newLabel } : s));
         alert('Berhasil disimpan & disinkronkan ke Dasbor!');
@@ -210,10 +202,7 @@ export default function PrintCenterPage() {
     }
     if (!confirm('Yakin ingin membersihkan semua status juara untuk kategori ini?')) return;
     try {
-      const res = await fetch(`${process.env.NEXT_PUBLIC_API_URL}/admin/gbt/aduan/clear-juara/${selectedCatId}`, {
-        method: 'POST'
-      });
-      const data = await res.json();
+      const data = await fetchApi(`/admin/gbt/aduan/clear-juara/${selectedCatId}`, { method: 'POST' });
       if (data.success) {
         alert('Berhasil membersihkan status juara!');
         loadSlots(selectedCatId, selectedTahap, docType);
