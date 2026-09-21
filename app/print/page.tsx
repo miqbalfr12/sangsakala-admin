@@ -1280,7 +1280,7 @@ export default function PrintCenterPage() {
       return (
        <div
         key={slot.pCatId || idx}
-        className="relative bg-white w-[297mm] h-[210mm] overflow-hidden print:break-after-page shadow-2xl print:shadow-none mx-auto print:m-0">
+        className="relative bg-white w-[297mm] h-[210mm] overflow-hidden print:break-after-page shadow-2xl print:shadow-none mx-auto print:m-0 group">
         {/* Font loading: Poppins (Google) + Adobe Handwriting Ernie (local .ttf) */}
         <style
          dangerouslySetInnerHTML={{
