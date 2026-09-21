@@ -87,7 +87,7 @@ export default function PrintCenterPage() {
    });
 
    setCategoryOffsets(offsetMap);
-  } catch (err) {
+  } catch (err: any) {
    console.error("Gagal menghitung offset sertifikat:", err);
   }
  };
@@ -158,7 +158,29 @@ export default function PrintCenterPage() {
   }
  }, [selectedCatId, selectedTahap, docType, selectedAduanRound]);
 
- const handlePrint = () => {
+   const handleClearJuara = async () => {
+    if (!selectedCatId || selectedCatId === 'all') {
+      alert('Pilih satu kategori spesifik (bukan Semua Kategori).');
+      return;
+    }
+    if (!confirm('Yakin ingin membersihkan semua status juara untuk kategori ini?')) return;
+    try {
+      const res = await fetch(`${process.env.NEXT_PUBLIC_API_URL}/admin/gbt/aduan/clear-juara/${selectedCatId}`, {
+        method: 'POST'
+      });
+      const data = await res.json();
+      if (data.success) {
+        alert('Berhasil membersihkan status juara!');
+        loadSlots(selectedCatId, selectedTahap, docType);
+      } else {
+        alert('Gagal: ' + data.message);
+      }
+    } catch (err) {
+      alert('Error: ' + (err as Error).message);
+    }
+  };
+
+  const handlePrint = () => {
   window.print();
  };
 
@@ -541,9 +563,16 @@ export default function PrintCenterPage() {
 
       {/* Kategori Turnamen */}
       <div>
-       <label className="block text-xs font-medium text-slate-400 mb-1.5">
-        Kategori Turnamen
-       </label>
+              <div className="flex items-center justify-between mb-1.5">
+        <label className="block text-xs font-medium text-slate-400">
+         Kategori Turnamen
+        </label>
+        {selectedCatId && selectedCatId !== 'all' && (
+         <button onClick={handleClearJuara} className="text-[10px] text-red-400 hover:text-red-300 underline font-bold px-2 py-0.5 border border-red-900 rounded bg-red-950/30">
+          Reset Status Juara
+         </button>
+        )}
+       </div>
        <select
         value={selectedCatId}
         onChange={(e) => {
