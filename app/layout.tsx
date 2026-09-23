@@ -8,6 +8,11 @@ import { Toaster } from "sonner";
 export const metadata: Metadata = {
   title: "Sangsakala IT Admin Dashboard",
   description: "Pusat Kontrol IT, G-BT, dan Scoring Panahan Sangsakala",
+  icons: {
+    icon: "/icon.png",
+    shortcut: "/icon.png",
+    apple: "/icon.png",
+  },
 };
 
 export default function RootLayout({
