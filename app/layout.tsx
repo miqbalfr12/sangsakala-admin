@@ -6,6 +6,7 @@ import AuthGuard from "@/components/AuthGuard";
 import { Toaster } from "sonner";
 
 export const metadata: Metadata = {
+  metadataBase: new URL("https://admin.sangsakala.com"),
   title: "Sangsakala IT Admin Dashboard",
   description: "Pusat Kontrol IT, G-BT, dan Scoring Panahan Sangsakala",
   icons: {
