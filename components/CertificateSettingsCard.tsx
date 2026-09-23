@@ -207,53 +207,97 @@ export default function CertificateSettingsCard({ activeEventSlug, eventName }: 
     }
 
     setUploadingField(field);
-    const toastId = toast.loading("Mengunggah gambar...");
+    const toastId = toast.loading("Mengunggah & menyimpan gambar ke database...");
 
     try {
       const reader = new FileReader();
       reader.onload = async () => {
-        const base64 = reader.result as string;
-        const res = await fetchApi("/admin/certificate-upload", {
-          method: "POST",
-          body: JSON.stringify({
-            fileBase64: base64,
-            fileName: file.name,
-            mimeType: file.type,
-          }),
-        });
+        try {
+          const base64 = reader.result as string;
+          const res = await fetchApi("/admin/certificate-upload", {
+            method: "POST",
+            body: JSON.stringify({
+              fileBase64: base64,
+              fileName: file.name,
+              mimeType: file.type,
+            }),
+          });
 
-        if (res.success && res.url) {
-          const fullUrl = res.url.startsWith("http") ? res.url : `https://api.sangsakala.com${res.url}`;
-          if (field === "bgCert") {
-            setConfig((prev) => ({ ...prev, bgCert: fullUrl }));
-          } else if (field === "qrLogoUrl") {
-            setConfig((prev) => ({ ...prev, qrLogoUrl: fullUrl }));
-          } else if (field === "logoPelaksana") {
-            setConfig((prev) => ({
-              ...prev,
-              signerPelaksana: { ...prev.signerPelaksana, logoUrl: fullUrl },
-            }));
-          } else if (field === "logoPengcab") {
-            setConfig((prev) => ({
-              ...prev,
-              signerPengcab: { ...prev.signerPengcab, logoUrl: fullUrl },
-            }));
-          } else if (field === "logoJuri") {
-            setConfig((prev) => ({
-              ...prev,
-              signerJuri: { ...prev.signerJuri, logoUrl: fullUrl },
-            }));
+          if (res.success && res.url) {
+            const fullUrl = res.url.startsWith("http") ? res.url : `https://api.sangsakala.com${res.url}`;
+            
+            let updatedConfig = { ...config };
+            if (field === "bgCert") {
+              updatedConfig = { ...updatedConfig, bgCert: fullUrl };
+            } else if (field === "qrLogoUrl") {
+              updatedConfig = { ...updatedConfig, qrLogoUrl: fullUrl };
+            } else if (field === "logoPelaksana") {
+              updatedConfig = {
+                ...updatedConfig,
+                signerPelaksana: { ...updatedConfig.signerPelaksana, logoUrl: fullUrl },
+              };
+            } else if (field === "logoPengcab") {
+              updatedConfig = {
+                ...updatedConfig,
+                signerPengcab: { ...updatedConfig.signerPengcab, logoUrl: fullUrl },
+              };
+            } else if (field === "logoJuri") {
+              updatedConfig = {
+                ...updatedConfig,
+                signerJuri: { ...updatedConfig.signerJuri, logoUrl: fullUrl },
+              };
+            }
+            setConfig(updatedConfig);
+
+            // AUTO-SAVE langsung ke database agar saat di-refresh TIDAK HILANG!
+            const saveRes = await fetchApi("/admin/certificate-config", {
+              method: "PATCH",
+              body: JSON.stringify({
+                eventSlug: activeEventSlug,
+                certificate: updatedConfig,
+              }),
+            });
+
+            if (saveRes.success) {
+              toast.success("Gambar berhasil diunggah & tersimpan permanen! ✅", { id: toastId });
+            } else {
+              toast.success("Gambar berhasil diunggah! Silakan klik 'Simpan Konfigurasi' untuk memastikan.", { id: toastId });
+            }
+          } else {
+            toast.error(res.message || "Gagal mengunggah gambar", { id: toastId });
           }
-          toast.success("Gambar berhasil diunggah!", { id: toastId });
-        } else {
-          toast.error(res.message || "Gagal mengunggah gambar", { id: toastId });
+        } catch {
+          toast.error("Terjadi kesalahan saat mengunggah file", { id: toastId });
+        } finally {
+          setUploadingField(null);
         }
-        setUploadingField(null);
       };
       reader.readAsDataURL(file);
     } catch {
-      toast.error("Gagal memproses file", { id: toastId });
+      toast.error("Gagal membaca file gambar", { id: toastId });
       setUploadingField(null);
+    }
+  };
+
+  const handleRemoveBg = async () => {
+    const updatedConfig = { ...config, bgCert: "" };
+    setConfig(updatedConfig);
+    const toastId = toast.loading("Menghapus background...");
+    try {
+      const res = await fetchApi("/admin/certificate-config", {
+        method: "PATCH",
+        body: JSON.stringify({
+          eventSlug: activeEventSlug,
+          certificate: updatedConfig,
+        }),
+      });
+      if (res.success) {
+        toast.success("Background berhasil dihapus & tersimpan! ✅", { id: toastId });
+      } else {
+        toast.error("Gagal memperbarui database", { id: toastId });
+      }
+    } catch {
+      toast.error("Kesalahan jaringan", { id: toastId });
     }
   };
 
@@ -442,8 +486,8 @@ export default function CertificateSettingsCard({ activeEventSlug, eventName }: 
           {config.bgCert && (
             <button
               type="button"
-              onClick={() => setConfig({ ...config, bgCert: "" })}
-              className="text-xs text-rose-400 hover:text-rose-300 flex items-center gap-1"
+              onClick={handleRemoveBg}
+              className="text-xs text-rose-400 hover:text-rose-300 flex items-center gap-1 cursor-pointer"
             >
               <Trash2 className="w-3.5 h-3.5" />
               <span>Hapus Latar</span>
@@ -786,6 +830,22 @@ export default function CertificateSettingsCard({ activeEventSlug, eventName }: 
             </div>
           </div>
         </div>
+      </div>
+
+      {/* BOTTOM ACTION BAR */}
+      <div className="flex flex-col sm:flex-row items-center justify-between gap-4 pt-4 border-t border-slate-800">
+        <div className="flex items-center gap-2 text-xs text-slate-400">
+          <div className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
+          <span>Gambar background & logo yang diunggah otomatis tersimpan ke cloud database.</span>
+        </div>
+        <button
+          onClick={handleSave}
+          disabled={saving || loading}
+          className="w-full sm:w-auto flex items-center justify-center gap-2 bg-red-600 hover:bg-red-500 disabled:opacity-50 text-white text-xs font-bold px-6 py-3 rounded-xl transition-all shadow-lg shadow-red-600/20 cursor-pointer active:scale-95"
+        >
+          <Save className="w-4 h-4" />
+          <span>{saving ? "Menyimpan Konfigurasi..." : "Simpan Seluruh Konfigurasi E-Sertifikat"}</span>
+        </button>
       </div>
     </div>
   );
