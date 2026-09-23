@@ -57,6 +57,9 @@ interface MaintenanceConfig {
 
 export default function SettingsPage() {
   const [syncingPanitia, setSyncingPanitia] = useState(false);
+  const [syncingParticipants, setSyncingParticipants] = useState(false);
+  const [loggingOutAll, setLoggingOutAll] = useState(false);
+
   // Event Switcher State
   const [eventsList, setEventsList] = useState<any[]>([]);
   const [activeEventSlug, setActiveEventSlug] = useState<string>("");
