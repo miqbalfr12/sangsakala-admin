@@ -182,7 +182,7 @@ export default function DashboardPage() {
           </div>
           <div>
             <h3 className="font-semibold text-white text-base">Monitoring Sync</h3>
-            <p className="text-xs text-slate-400 mt-1">Status antrean BullMQ dual-write ke Google</p>
+            <p className="text-xs text-slate-400 mt-1">Riwayat antrean & log sync (Dual-Write Off)</p>
           </div>
         </Link>
       </div>

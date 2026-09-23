@@ -1,7 +1,7 @@
 "use client";
 
 import { usePathname } from "next/navigation";
-import { Activity, Radio } from "lucide-react";
+import { Activity, Radio, Database } from "lucide-react";
 
 export default function Navbar() {
   const pathname = usePathname();
@@ -21,9 +21,9 @@ export default function Navbar() {
       </div>
 
       <div className="flex items-center gap-4">
-        <div className="flex items-center gap-2 text-xs font-medium text-slate-400 bg-slate-800/80 px-3 py-1.5 rounded-lg border border-slate-700/60">
-          <Radio className="w-3.5 h-3.5 text-red-500 animate-pulse" />
-          <span>BullMQ Dual-Write Aktif</span>
+        <div className="flex items-center gap-2 text-xs font-medium text-emerald-400 bg-slate-800/80 px-3 py-1.5 rounded-lg border border-slate-700/60">
+          <Database className="w-3.5 h-3.5 text-emerald-400" />
+          <span>Standalone DB (Spreadsheet Off)</span>
         </div>
       </div>
     </header>
