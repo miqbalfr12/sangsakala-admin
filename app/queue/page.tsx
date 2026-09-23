@@ -17,6 +17,9 @@ import {
   ChevronRight,
   Swords,
   Medal,
+  X,
+  Eye,
+  Camera,
 } from "lucide-react";
 import { toast } from "sonner";
 import { sortCategoriesCanonical } from "@/lib/categoryOrder";
@@ -43,6 +46,21 @@ export default function QueuePage() {
   const [loadingRankings, setLoadingRankings] = useState(false);
   const [isSocketConnected, setIsSocketConnected] = useState(false);
   const [expandedRows, setExpandedRows] = useState<Set<string>>(new Set());
+
+  // Modal states
+  const [previewPhoto, setPreviewPhoto] = useState<{ url: string; title: string } | null>(null);
+  const [selectedScorecard, setSelectedScorecard] = useState<{
+    pesertaName: string;
+    uniqueId: string;
+    rambahanNomor: number | string;
+    arrows: any[];
+    total: number | string;
+    photoUrl?: string;
+    runnerName?: string;
+    dataEntryName?: string;
+    timestamp?: string;
+  } | null>(null);
+  const [selectedMatch, setSelectedMatch] = useState<any | null>(null);
 
   const selectedCatIdRef = useRef(selectedCatId);
   const queueStatusRef = useRef(queueStatus);
@@ -323,21 +341,25 @@ export default function QueuePage() {
                   >
                     {/* Thumbnail Foto Scorecard */}
                     {photo ? (
-                      <a
-                        href={photo}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="w-16 h-20 rounded-lg bg-slate-950 border border-slate-800 overflow-hidden flex-shrink-0 relative group"
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setPreviewPhoto({
+                            url: photo,
+                            title: `Scorecard - ${item["Nama Peserta"] || item.participantName || item["ID Peserta"] || item.uniqueId}`,
+                          })
+                        }
+                        className="w-16 h-20 rounded-lg bg-slate-950 border border-slate-800 overflow-hidden flex-shrink-0 relative group text-left cursor-pointer focus:outline-none focus:ring-1 focus:ring-red-500"
                       >
                         <img
                           src={photo}
                           alt="Scorecard"
                           className="w-full h-full object-cover group-hover:scale-110 transition-transform"
                         />
-                        <div className="absolute inset-0 bg-black/40 opacity-0 group-hover:opacity-100 flex items-center justify-center transition-opacity">
-                          <ExternalLink className="w-4 h-4 text-white" />
+                        <div className="absolute inset-0 bg-black/50 opacity-0 group-hover:opacity-100 flex items-center justify-center transition-opacity">
+                          <Eye className="w-5 h-5 text-white drop-shadow" />
                         </div>
-                      </a>
+                      </button>
                     ) : (
                       <div className="w-16 h-20 rounded-lg bg-slate-950 border border-slate-800 flex items-center justify-center text-[10px] text-slate-600 flex-shrink-0">
                         No Photo
@@ -531,36 +553,50 @@ export default function QueuePage() {
                         </h3>
 
                         <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                          {round.matches.map((match: any, mIdx: number) => (
-                            <div
-                              key={match.id || mIdx}
-                              className="bg-slate-950 border border-slate-800 rounded-lg p-3 space-y-2 shadow-sm"
-                            >
-                              {match.participants?.map((p: any, pIdx: number) => (
-                                <div
-                                  key={pIdx}
-                                  className={`flex items-center justify-between p-2 rounded ${
-                                    p.isWinner
-                                      ? "bg-emerald-500/10 border border-emerald-500/30 font-bold text-white"
-                                      : "bg-slate-900/60 text-slate-300"
-                                  }`}
-                                >
-                                  <div className="min-w-0 pr-2">
-                                    <span className="text-[10px] text-slate-500 font-mono mr-1.5">
-                                      {p.label || `P${pIdx + 1}`}
-                                    </span>
-                                    <span className="text-xs truncate">{p.name}</span>
-                                    <span className="block text-[10px] text-slate-400 truncate">{p.kontingen}</span>
-                                  </div>
-                                  <div className="text-right">
-                                    <span className="font-mono text-sm font-bold text-amber-400">
-                                      {p.totalScore || "0"}
-                                    </span>
-                                  </div>
+                          {round.matches.map((match: any, mIdx: number) => {
+                            const hasDetails = match.participants?.some(
+                              (p: any) => p.details && p.details.length > 0
+                            );
+                            return (
+                              <div
+                                key={match.id || mIdx}
+                                onClick={() => setSelectedMatch({ ...match, roundTitle: round.title })}
+                                className="bg-slate-950 border border-slate-800 hover:border-amber-500/50 rounded-lg p-3 space-y-2 shadow-sm cursor-pointer transition-all hover:shadow-md group relative"
+                              >
+                                <div className="flex items-center justify-between text-[10px] text-slate-500 border-b border-slate-800/80 pb-1">
+                                  <span>Match #{mIdx + 1}</span>
+                                  <span className="flex items-center gap-1 text-amber-500/80 group-hover:text-amber-400 font-medium">
+                                    <Eye className="w-3 h-3" />
+                                    <span>Lihat Skor</span>
+                                  </span>
                                 </div>
-                              ))}
-                            </div>
-                          ))}
+
+                                {match.participants?.map((p: any, pIdx: number) => (
+                                  <div
+                                    key={pIdx}
+                                    className={`flex items-center justify-between p-2 rounded ${
+                                      p.isWinner
+                                        ? "bg-emerald-500/10 border border-emerald-500/30 font-bold text-white"
+                                        : "bg-slate-900/60 text-slate-300"
+                                    }`}
+                                  >
+                                    <div className="min-w-0 pr-2">
+                                      <span className="text-[10px] text-slate-500 font-mono mr-1.5">
+                                        {p.label || `P${pIdx + 1}`}
+                                      </span>
+                                      <span className="text-xs truncate">{p.name}</span>
+                                      <span className="block text-[10px] text-slate-400 truncate">{p.kontingen}</span>
+                                    </div>
+                                    <div className="text-right">
+                                      <span className="font-mono text-sm font-bold text-amber-400">
+                                        {p.totalScore || "0"}
+                                      </span>
+                                    </div>
+                                  </div>
+                                ))}
+                              </div>
+                            );
+                          })}
                         </div>
                       </div>
                     ))}
@@ -702,9 +738,30 @@ export default function QueuePage() {
                                             {rambahans.map((rb: any, rbIdx: number) => {
                                               const maxArr = Math.max(...rambahans.map((x: any) => x.arrows?.length || 6), 6);
                                               return (
-                                                <tr key={rbIdx} className="hover:bg-slate-900/40">
-                                                  <td className="py-1.5 px-3 text-left font-sans font-medium text-slate-300">
-                                                    Rambahan {rb.nomor || rbIdx + 1}
+                                                <tr
+                                                  key={rbIdx}
+                                                  onClick={() => {
+                                                    setSelectedScorecard({
+                                                      pesertaName: displayName,
+                                                      uniqueId: displayUniqueId,
+                                                      rambahanNomor: rb.nomor || rbIdx + 1,
+                                                      arrows: rb.arrows || [],
+                                                      total: rb.totalRambahan ?? "-",
+                                                      photoUrl: rb.photoUrl ? getPhotoUrl(rb.photoUrl) : undefined,
+                                                      runnerName: rb.runnerName,
+                                                      dataEntryName: rb.dataEntryName,
+                                                      timestamp: rb.timestamp,
+                                                    });
+                                                  }}
+                                                  className="hover:bg-slate-900/80 cursor-pointer transition-colors group"
+                                                  title="Klik untuk melihat foto scorecard & detail runner/data-entry"
+                                                >
+                                                  <td className="py-1.5 px-3 text-left font-sans font-medium text-slate-300 flex items-center justify-between">
+                                                    <span>Rambahan {rb.nomor || rbIdx + 1}</span>
+                                                    <span className="text-[10px] text-amber-500/80 group-hover:text-amber-400 font-normal flex items-center gap-0.5 opacity-60 group-hover:opacity-100">
+                                                      <Eye className="w-2.5 h-2.5" />
+                                                      <span>Scorecard</span>
+                                                    </span>
                                                   </td>
                                                   {Array.from({ length: maxArr }, (_, aIdx) => {
                                                     const val = rb.arrows?.[aIdx];
@@ -758,6 +815,318 @@ export default function QueuePage() {
           )}
         </div>
       </div>
+
+      {/* ── MODAL 1: PREVIEW FOTO KARTU ANTREAN (LIGHTBOX) ── */}
+      {previewPhoto && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm p-4 animate-in fade-in duration-200"
+          onClick={() => setPreviewPhoto(null)}
+        >
+          <div
+            className="bg-slate-900 border border-slate-700 rounded-2xl shadow-2xl max-w-3xl w-full overflow-hidden flex flex-col max-h-[90vh]"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between px-5 py-3 border-b border-slate-800 bg-slate-950/80">
+              <div className="flex items-center gap-2">
+                <Camera className="w-4 h-4 text-red-500" />
+                <h3 className="font-bold text-white text-sm truncate">{previewPhoto.title}</h3>
+              </div>
+              <button
+                onClick={() => setPreviewPhoto(null)}
+                className="p-1 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 transition-colors"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+            <div className="p-4 flex items-center justify-center bg-black/50 overflow-auto flex-1 min-h-[300px]">
+              <img
+                src={previewPhoto.url}
+                alt={previewPhoto.title}
+                className="max-h-[75vh] w-auto max-w-full object-contain rounded-lg shadow-lg"
+              />
+            </div>
+            <div className="px-5 py-3 border-t border-slate-800 bg-slate-950/80 flex items-center justify-between text-xs text-slate-400">
+              <span>Klik di luar gambar atau tombol silang untuk menutup</span>
+              <a
+                href={previewPhoto.url}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1 text-red-400 hover:text-red-300 font-semibold"
+              >
+                <span>Buka Ukuran Asli</span>
+                <ExternalLink className="w-3.5 h-3.5" />
+              </a>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ── MODAL 2: DETAIL SCORECARD RUNNER & DATA-ENTRY PER RAMBAHAN ── */}
+      {selectedScorecard && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm p-4 animate-in fade-in duration-200"
+          onClick={() => setSelectedScorecard(null)}
+        >
+          <div
+            className="bg-slate-900 border border-slate-700 rounded-2xl shadow-2xl max-w-2xl w-full overflow-hidden flex flex-col max-h-[90vh]"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between px-5 py-4 border-b border-slate-800 bg-gradient-to-r from-red-950/60 to-slate-950">
+              <div>
+                <span className="text-[10px] font-mono text-red-400 tracking-wider uppercase font-semibold">
+                  Scorecard Rambahan {selectedScorecard.rambahanNomor}
+                </span>
+                <h3 className="font-bold text-white text-base leading-tight mt-0.5">
+                  {selectedScorecard.pesertaName}
+                </h3>
+                <span className="text-xs font-mono text-slate-400">
+                  ID: {selectedScorecard.uniqueId}
+                </span>
+              </div>
+              <button
+                onClick={() => setSelectedScorecard(null)}
+                className="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 transition-colors"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <div className="p-5 space-y-4 overflow-y-auto">
+              {/* Info Runner & Data Entry Badge */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 bg-slate-950/80 border border-slate-800 rounded-xl p-3 text-xs">
+                <div>
+                  <span className="text-slate-500 block text-[10px] uppercase font-bold tracking-wider">
+                    Petugas Runner
+                  </span>
+                  <p className="font-semibold text-slate-200 mt-0.5">
+                    {selectedScorecard.runnerName || "—"}
+                  </p>
+                  {selectedScorecard.timestamp && (
+                    <span className="text-[11px] text-slate-500 font-mono">
+                      Waktu: {selectedScorecard.timestamp}
+                    </span>
+                  )}
+                </div>
+                <div>
+                  <span className="text-slate-500 block text-[10px] uppercase font-bold tracking-wider">
+                    Petugas Data-Entry
+                  </span>
+                  <div className="flex items-center gap-1.5 mt-0.5 text-emerald-400 font-semibold">
+                    <UserCheck className="w-3.5 h-3.5" />
+                    <span>{selectedScorecard.dataEntryName || "—"}</span>
+                  </div>
+                </div>
+              </div>
+
+              {/* Rincian Poin Arrow */}
+              <div>
+                <span className="text-xs font-bold text-slate-300 block mb-2">
+                  Nilai Anak Panah Rambahan #{selectedScorecard.rambahanNomor}:
+                </span>
+                <div className="flex items-center justify-between bg-slate-950 border border-slate-800 rounded-xl p-3">
+                  <div className="flex flex-wrap items-center gap-2">
+                    {selectedScorecard.arrows.map((arr: any, aIdx: number) => {
+                      const str = arr !== undefined && arr !== null && arr !== "" ? String(arr).trim() : "-";
+                      const isPlus = str === "+" || str.toUpperCase() === "X";
+                      const is6 = str === "6";
+                      const is5 = str === "5";
+                      return (
+                        <div
+                          key={aIdx}
+                          className={`w-9 h-9 rounded-lg flex flex-col items-center justify-center font-mono font-bold text-xs ${
+                            isPlus
+                              ? "bg-red-500/20 border border-red-500/40 text-red-400 text-sm"
+                              : is6
+                              ? "bg-blue-500/20 border border-blue-500/40 text-blue-400"
+                              : is5
+                              ? "bg-emerald-500/20 border border-emerald-500/40 text-emerald-400"
+                              : "bg-slate-900 border border-slate-800 text-slate-300"
+                          }`}
+                        >
+                          <span className="text-[8px] text-slate-500 font-sans -mb-0.5">A{aIdx + 1}</span>
+                          <span>{str}</span>
+                        </div>
+                      );
+                    })}
+                  </div>
+                  <div className="text-right pl-3 border-l border-slate-800">
+                    <span className="text-[10px] text-slate-500 block uppercase font-bold">Total</span>
+                    <span className="text-xl font-bold font-mono text-white">
+                      {selectedScorecard.total}
+                    </span>
+                  </div>
+                </div>
+              </div>
+
+              {/* Foto Fisik Scorecard jika ada */}
+              <div>
+                <span className="text-xs font-bold text-slate-300 block mb-2">
+                  Foto Fisik Lembar Scorecard:
+                </span>
+                {selectedScorecard.photoUrl ? (
+                  <div className="relative rounded-xl overflow-hidden border border-slate-800 bg-black/60 group">
+                    <img
+                      src={selectedScorecard.photoUrl}
+                      alt="Foto Scorecard"
+                      className="w-full max-h-[340px] object-contain rounded-lg"
+                    />
+                    <a
+                      href={selectedScorecard.photoUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="absolute bottom-3 right-3 px-3 py-1.5 rounded-lg bg-slate-900/90 hover:bg-slate-800 text-white text-xs font-medium flex items-center gap-1.5 shadow border border-slate-700"
+                    >
+                      <span>Buka Foto Penuh</span>
+                      <ExternalLink className="w-3.5 h-3.5" />
+                    </a>
+                  </div>
+                ) : (
+                  <div className="p-8 text-center bg-slate-950 border border-slate-800 rounded-xl text-xs text-slate-500">
+                    Foto fisik lembar skor belum diunggah atau tidak ditemukan di antrean runner.
+                  </div>
+                )}
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ── MODAL 3: DETAIL SKOR MATCH ADUAN (TABEL ANAK PANAH) ── */}
+      {selectedMatch && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm p-4 animate-in fade-in duration-200"
+          onClick={() => setSelectedMatch(null)}
+        >
+          <div
+            className="bg-slate-900 border border-slate-700 rounded-2xl shadow-2xl max-w-4xl w-full overflow-hidden flex flex-col max-h-[90vh]"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between px-5 py-4 border-b border-slate-800 bg-gradient-to-r from-amber-950/60 to-slate-950">
+              <div className="flex items-center gap-2">
+                <Swords className="w-5 h-5 text-amber-500" />
+                <div>
+                  <span className="text-[10px] font-mono text-amber-400 tracking-wider uppercase font-semibold">
+                    Babak Aduan: {selectedMatch.roundTitle || "Match Details"}
+                  </span>
+                  <h3 className="font-bold text-white text-base leading-tight">
+                    Rincian Skor Pertandingan
+                  </h3>
+                </div>
+              </div>
+              <button
+                onClick={() => setSelectedMatch(null)}
+                className="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 transition-colors"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <div className="p-5 overflow-x-auto">
+              {(() => {
+                const valid = selectedMatch.participants?.filter(
+                  (p: any) => p.name && p.name !== "BYE"
+                ) || [];
+                const headers: string[] = valid[0]?.details?.map((d: any) => d.header) || [];
+
+                if (valid.length === 0) {
+                  return (
+                    <div className="p-8 text-center text-xs text-slate-500">
+                      Tidak ada peserta valid pada match ini (BYE).
+                    </div>
+                  );
+                }
+
+                return (
+                  <table className="w-full text-xs border-collapse">
+                    <thead>
+                      <tr className="bg-slate-950 text-slate-400 uppercase text-[10px] border-b border-slate-800">
+                        <th className="p-3 text-left w-52 font-semibold">Peserta</th>
+                        {headers.map((h, i) => (
+                          <th
+                            key={i}
+                            className={`p-2 text-center font-bold ${
+                              h.startsWith("R") || h === "SO"
+                                ? "bg-slate-900 text-amber-400"
+                                : "text-slate-300"
+                            }`}
+                          >
+                            {h}
+                          </th>
+                        ))}
+                        <th className="p-3 text-center font-bold text-amber-400 bg-slate-900 w-24">
+                          Total
+                        </th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-800/80 font-mono">
+                      {valid.map((p: any, pIdx: number) => (
+                        <tr
+                          key={pIdx}
+                          className={
+                            p.isWinner
+                              ? "bg-emerald-950/20 text-white font-semibold"
+                              : "bg-slate-900/30 text-slate-300"
+                          }
+                        >
+                          <td className="p-3 text-left font-sans">
+                            <div className="flex items-center gap-1.5">
+                              <span className="font-bold text-white text-sm">{p.name}</span>
+                              {p.isWinner && (
+                                <span className="text-[9px] font-bold uppercase tracking-wider bg-emerald-500/20 text-emerald-400 px-1.5 py-0.5 rounded border border-emerald-500/30">
+                                  Menang
+                                </span>
+                              )}
+                            </div>
+                            <div className="text-[11px] text-slate-400 font-mono mt-0.5">
+                              {p.kontingen || "—"}
+                            </div>
+                          </td>
+                          {p.details && p.details.length > 0 ? (
+                            p.details.map((d: any, dIdx: number) => {
+                              const isRambahan = d.header.startsWith("R") || d.header === "SO";
+                              const isPlus = d.value === "+" || String(d.value).toUpperCase() === "X";
+                              return (
+                                <td
+                                  key={dIdx}
+                                  className={`p-2 text-center ${
+                                    isRambahan
+                                      ? "font-bold bg-slate-900/60 text-white"
+                                      : isPlus
+                                      ? "text-red-400 font-black"
+                                      : "text-slate-300"
+                                  }`}
+                                >
+                                  {d.value === "" ? "—" : d.value}
+                                </td>
+                              );
+                            })
+                          ) : (
+                            <td colSpan={headers.length} className="text-center text-slate-600 italic py-3">
+                              Rincian anak panah belum tercatat
+                            </td>
+                          )}
+                          <td className="p-3 text-center font-bold text-base text-amber-400 bg-slate-900/60">
+                            {p.totalScore || "0"}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                );
+              })()}
+            </div>
+
+            <div className="px-5 py-3 border-t border-slate-800 bg-slate-950/80 text-right">
+              <button
+                onClick={() => setSelectedMatch(null)}
+                className="px-4 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-white text-xs font-semibold transition-colors"
+              >
+                Tutup
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
