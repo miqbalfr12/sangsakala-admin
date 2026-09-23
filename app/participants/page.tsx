@@ -59,6 +59,7 @@ export default function ParticipantsPage() {
     gender: "L",
     birthDate: "",
     nisn: "",
+    noKta: "",
     whatsapp: "",
     email: "",
     kontingen: "",
@@ -84,6 +85,7 @@ export default function ParticipantsPage() {
     gender: "L",
     birthDate: "",
     nisn: "",
+    noKta: "",
     kontingen: "",
     whatsapp: "",
     email: "",
@@ -259,6 +261,7 @@ export default function ParticipantsPage() {
       gender: "L",
       birthDate: "",
       nisn: "",
+      noKta: "",
       whatsapp: "",
       email: "",
       kontingen: "",
@@ -454,6 +457,7 @@ export default function ParticipantsPage() {
       gender: p.gender || "L",
       birthDate: p.birthDate ? p.birthDate.split("T")[0] : "",
       nisn: (p.nisn && p.nisn !== "-") ? p.nisn : (p.nisn === "-" ? "-" : ""),
+      noKta: (p.noKta && p.noKta !== "-") ? p.noKta : (p.noKta === "-" ? "-" : ""),
       kontingen: p.kontingen !== "-" ? p.kontingen : "",
       whatsapp: p.whatsapp !== "-" ? p.whatsapp : "",
       email: p.email !== "-" ? p.email : "",
@@ -875,6 +879,11 @@ export default function ParticipantsPage() {
                           NISN: {p.nisn}
                         </div>
                       )}
+                      {p.noKta && p.noKta !== "-" && (
+                        <div className="text-[11px] font-mono text-emerald-400 mt-0.5">
+                          KTA: {p.noKta}
+                        </div>
+                      )}
                       {p.kabupatenKota && p.kabupatenKota !== "-" && (
                         <div className="text-xs text-slate-500 font-sans mt-0.5">
                           {p.kabupatenKota}{p.provinsi && p.provinsi !== "-" ? `, ${p.provinsi}` : ""}
@@ -1152,7 +1161,7 @@ export default function ParticipantsPage() {
                   </div>
                 </div>
 
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                   <div>
                     <label className="block text-slate-400 mb-1">Asal Sekolah</label>
                     <input
@@ -1172,6 +1181,17 @@ export default function ParticipantsPage() {
                       onChange={(e) => setEditForm({ ...editForm, nisn: e.target.value })}
                       className="w-full bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-sm text-white focus:outline-none focus:border-red-500"
                       placeholder="10 digit NISN atau -"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-slate-400 mb-1">No. KTA (FESPATI)</label>
+                    <input
+                      type="text"
+                      value={editForm.noKta}
+                      onChange={(e) => setEditForm({ ...editForm, noKta: e.target.value })}
+                      className="w-full bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-sm text-white focus:outline-none focus:border-red-500"
+                      placeholder="No. KTA atau -"
                     />
                   </div>
                 </div>
@@ -1942,7 +1962,7 @@ export default function ParticipantsPage() {
                   </div>
                 </div>
 
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                   <div>
                     <label className="block text-slate-400 mb-1">Klub / Kontingen Atlet</label>
                     <input
@@ -1960,6 +1980,16 @@ export default function ParticipantsPage() {
                       value={addForm.asalSekolah}
                       onChange={(e) => setAddForm({ ...addForm, asalSekolah: e.target.value })}
                       placeholder="Contoh: SMA Negeri 1..."
+                      className="w-full bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-sm text-white focus:outline-none focus:border-red-500"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-slate-400 mb-1">No. KTA (FESPATI)</label>
+                    <input
+                      type="text"
+                      value={addForm.noKta}
+                      onChange={(e) => setAddForm({ ...addForm, noKta: e.target.value })}
+                      placeholder="No. KTA atau -"
                       className="w-full bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-sm text-white focus:outline-none focus:border-red-500"
                     />
                   </div>
