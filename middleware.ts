@@ -4,11 +4,13 @@ import type { NextRequest } from "next/server";
 export function middleware(request: NextRequest) {
   const { pathname } = request.nextUrl;
 
-  // Lewati file statis dan internal
+  // Lewati file statis, internal, opengraph-image, dan favicon
   if (
     pathname.startsWith("/_next") ||
     pathname.startsWith("/api") ||
     pathname.startsWith("/static") ||
+    pathname.startsWith("/opengraph-image") ||
+    pathname.startsWith("/icon") ||
     pathname.includes(".")
   ) {
     return NextResponse.next();
@@ -17,7 +19,7 @@ export function middleware(request: NextRequest) {
   const token = request.cookies.get("sangsakala_admin_token")?.value;
 
   // Jika belum login dan bukan di halaman /login, redirect ke /login
-  if (!token && pathname !== "/login") {
+  if (!token && pathname !== "/login" && !pathname.startsWith("/opengraph-image")) {
     const loginUrl = new URL("/login", request.url);
     return NextResponse.redirect(loginUrl);
   }
