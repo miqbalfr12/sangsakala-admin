@@ -63,33 +63,33 @@ export default function QueuePage() {
     }
   };
 
-  const loadQueue = async () => {
-    setLoadingQueue(true);
+  const loadQueue = async (isSilent = false) => {
+    if (!isSilent) setLoadingQueue(true);
     try {
       const res = await fetchApi(`/queue?status=${queueStatusRef.current}`);
       if (res.success) {
         setQueueItems(res.data || []);
       }
     } catch (err: any) {
-      toast.error("Gagal memuat antrean scorecard");
+      if (!isSilent) toast.error("Gagal memuat antrean scorecard");
     } finally {
-      setLoadingQueue(false);
+      if (!isSilent) setLoadingQueue(false);
     }
   };
 
-  const loadRankings = async () => {
+  const loadRankings = async (isSilent = false) => {
     const catId = selectedCatIdRef.current;
     if (!catId) return;
-    setLoadingRankings(true);
+    if (!isSilent) setLoadingRankings(true);
     try {
       const res = await fetchApi(`/scores/rankings/${catId}`);
       if (res.success) {
         setRankings(res.rankings || []);
       }
     } catch (err: any) {
-      toast.error("Gagal memuat klasemen");
+      if (!isSilent) toast.error("Gagal memuat klasemen");
     } finally {
-      setLoadingRankings(false);
+      if (!isSilent) setLoadingRankings(false);
     }
   };
 
@@ -123,48 +123,43 @@ export default function QueuePage() {
 
     socket.on("connect", () => {
       setIsSocketConnected(true);
+      // Sinkronisasi data awal saat berhasil connect (silent)
+      loadQueue(true);
+      if (selectedCatIdRef.current) loadRankings(true);
     });
 
     socket.on("disconnect", () => {
       setIsSocketConnected(false);
     });
 
-    // Realtime events
-    socket.on("queue_added", () => {
-      loadQueue();
-    });
+    // Debounce helper agar tidak spam fetch saat event masuk beruntun
+    let refreshDebounce: NodeJS.Timeout | null = null;
+    const triggerSilentRefresh = () => {
+      if (refreshDebounce) clearTimeout(refreshDebounce);
+      refreshDebounce = setTimeout(() => {
+        loadQueue(true);
+        if (selectedCatIdRef.current) loadRankings(true);
+      }, 500);
+    };
 
-    socket.on("new_queue_item", () => {
-      loadQueue();
-    });
+    // Realtime events (update secara mulus di background tanpa menampilkan 'Memuat antrean...')
+    socket.on("queue_added", triggerSilentRefresh);
+    socket.on("new_queue_item", triggerSilentRefresh);
+    socket.on("item_completed", triggerSilentRefresh);
+    socket.on("queue_completed", triggerSilentRefresh);
+    socket.on("livescore_updated", triggerSilentRefresh);
+    socket.on("score_updated", triggerSilentRefresh);
 
-    socket.on("item_completed", () => {
-      loadQueue();
-      loadRankings();
-    });
-
-    socket.on("queue_completed", () => {
-      loadQueue();
-      loadRankings();
-    });
-
-    socket.on("livescore_updated", () => {
-      loadQueue();
-      loadRankings();
-    });
-
-    socket.on("score_updated", () => {
-      loadQueue();
-      loadRankings();
-    });
-
-    // Gentle fallback polling every 30s to keep sync resilient
+    // Fallback polling diperpanjang ke 60s dan hanya jalan jika socket TERPUTUS
     const fallbackInterval = setInterval(() => {
-      loadQueue();
-      if (selectedCatIdRef.current) loadRankings();
-    }, 30000);
+      if (!socket.connected) {
+        loadQueue(true);
+        if (selectedCatIdRef.current) loadRankings(true);
+      }
+    }, 60000);
 
     return () => {
+      if (refreshDebounce) clearTimeout(refreshDebounce);
       clearInterval(fallbackInterval);
       socket.disconnect();
     };
