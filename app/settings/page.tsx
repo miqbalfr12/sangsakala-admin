@@ -34,6 +34,7 @@ import {
 import { toast } from "sonner";
 import { sortCategoriesCanonical } from "@/lib/categoryOrder";
 import BroadcastConfirmModal from "@/components/BroadcastConfirmModal";
+import CertificateSettingsCard from "@/components/CertificateSettingsCard";
 
 interface StageCategory {
   id: string;
@@ -542,6 +543,14 @@ export default function SettingsPage() {
           );
         })()}
       </div>
+
+      {/* ========================================== */}
+      {/* CERTIFICATE & SIGNERS CONFIGURATION        */}
+      {/* ========================================== */}
+      <CertificateSettingsCard
+        activeEventSlug={activeEventSlug}
+        eventName={eventsList.find((e) => e.slug === activeEventSlug)?.name || activeEventSlug}
+      />
 
       {/* ========================================== */}
       {/* MAINTENANCE MODE CONTROLLER */}
