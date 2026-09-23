@@ -57,8 +57,11 @@ interface MaintenanceConfig {
 
 export default function SettingsPage() {
   const [syncingPanitia, setSyncingPanitia] = useState(false);
-  const [syncingParticipants, setSyncingParticipants] = useState(false);
-  const [loggingOutAll, setLoggingOutAll] = useState(false);
+  // Event Switcher State
+  const [eventsList, setEventsList] = useState<any[]>([]);
+  const [activeEventSlug, setActiveEventSlug] = useState<string>("");
+  const [loadingEvents, setLoadingEvents] = useState(true);
+  const [switchingEvent, setSwitchingEvent] = useState(false);
 
   // Stage Controller State
   const [stages, setStages] = useState<StageCategory[]>([]);
@@ -204,7 +207,55 @@ export default function SettingsPage() {
     }
   };
 
+  const loadEvents = async () => {
+    setLoadingEvents(true);
+    try {
+      const res = await fetchApi("/admin/events");
+      if (res.success && res.events) {
+        setEventsList(res.events);
+        setActiveEventSlug(res.activeEventSlug || "indonesia-horsebow-competition-2026");
+      }
+    } catch {
+      toast.error("Gagal memuat daftar event");
+    } finally {
+      setLoadingEvents(false);
+    }
+  };
+
+  const handleSwitchEvent = async (newSlug: string) => {
+    if (!newSlug || newSlug === activeEventSlug) return;
+    const target = eventsList.find((e) => e.slug === newSlug);
+    const eventName = target ? target.name : newSlug;
+
+    if (!confirm(`Apakah Anda yakin ingin mengganti Event Aktif menjadi:\n\n"${eventName}"?\n\nSemua data antrean, klasemen, dan kategori di admin akan langsung beralih ke event ini.`)) {
+      return;
+    }
+
+    setSwitchingEvent(true);
+    const toastId = toast.loading("Beralih event...");
+    try {
+      const res = await fetchApi("/admin/active-event", {
+        method: "PATCH",
+        body: JSON.stringify({ slug: newSlug }),
+      });
+
+      if (res.success) {
+        setActiveEventSlug(newSlug);
+        toast.success(res.message || "Event aktif berhasil diperbarui!", { id: toastId, duration: 4000 });
+        // Reload stages and categories immediately
+        await loadStages();
+      } else {
+        toast.error(res.message || "Gagal mengubah event aktif", { id: toastId });
+      }
+    } catch {
+      toast.error("Terjadi kesalahan jaringan", { id: toastId });
+    } finally {
+      setSwitchingEvent(false);
+    }
+  };
+
   useEffect(() => {
+    loadEvents();
     loadStages();
     loadMaintenance();
     loadBroadcastConfig();
@@ -415,8 +466,78 @@ export default function SettingsPage() {
           Pengaturan Sistem IT
         </h1>
         <p className="text-sm text-slate-400">
-          Kontrol visibilitas tab turnamen, sinkronisasi master data, mode maintenance, dan kontrol sesi panitia
+          Kontrol event aktif turnamen, visibilitas tab turnamen, sinkronisasi master data, dan mode maintenance
         </p>
+      </div>
+
+      {/* ========================================== */}
+      {/* 0. ACTIVE TOURNAMENT / EVENT SELECTOR */}
+      {/* ========================================== */}
+      <div className="bg-slate-900 border border-slate-800 rounded-2xl p-6 space-y-4 shadow-xl">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-slate-800 pb-4">
+          <div className="flex items-center gap-3">
+            <div className="w-12 h-12 rounded-2xl bg-red-600/10 border border-red-500/20 text-red-400 flex items-center justify-center font-bold text-xl">
+              🎯
+            </div>
+            <div>
+              <div className="flex items-center gap-2">
+                <h2 className="text-lg font-bold text-white">Event Turnamen Aktif (Database)</h2>
+                <span className="text-[10px] bg-red-500/10 border border-red-500/20 text-red-400 font-bold px-2 py-0.5 rounded-full uppercase tracking-wider">
+                  Multi-Event
+                </span>
+              </div>
+              <p className="text-xs text-slate-400">
+                Pilih event yang sedang dikelola. Pilihan tersimpan di database dan berlaku untuk seluruh sesi login panitia.
+              </p>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-2">
+            <select
+              value={activeEventSlug}
+              onChange={(e) => handleSwitchEvent(e.target.value)}
+              disabled={loadingEvents || switchingEvent}
+              className="bg-slate-950 border border-slate-700 hover:border-red-500 text-white text-sm font-semibold rounded-xl px-4 py-2.5 focus:outline-none focus:ring-2 focus:ring-red-500 cursor-pointer disabled:opacity-50"
+            >
+              {eventsList.map((ev) => (
+                <option key={ev.id} value={ev.slug}>
+                  {ev.name} ({ev.slug})
+                </option>
+              ))}
+            </select>
+          </div>
+        </div>
+
+        {/* Info Detail Event Aktif */}
+        {(() => {
+          const currentEv = eventsList.find((e) => e.slug === activeEventSlug);
+          if (!currentEv) return null;
+          return (
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 bg-slate-950/70 border border-slate-800/80 rounded-xl p-3.5 text-xs">
+              <div>
+                <span className="text-[10px] text-slate-500 uppercase font-bold tracking-wider block">
+                  Nama Event
+                </span>
+                <p className="text-white font-semibold mt-0.5">{currentEv.name}</p>
+              </div>
+              <div>
+                <span className="text-[10px] text-slate-500 uppercase font-bold tracking-wider block">
+                  Lokasi / Venue
+                </span>
+                <p className="text-slate-300 font-medium mt-0.5">{currentEv.venue || "—"}</p>
+              </div>
+              <div>
+                <span className="text-[10px] text-slate-500 uppercase font-bold tracking-wider block">
+                  Status Database
+                </span>
+                <div className="flex items-center gap-1.5 mt-0.5 text-emerald-400 font-semibold">
+                  <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
+                  <span>{currentEv.status.toUpperCase()} (Tersambung)</span>
+                </div>
+              </div>
+            </div>
+          );
+        })()}
       </div>
 
       {/* ========================================== */}

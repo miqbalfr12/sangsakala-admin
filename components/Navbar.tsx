@@ -1,10 +1,30 @@
 "use client";
 
+import { useEffect, useState } from "react";
 import { usePathname } from "next/navigation";
 import { Activity, Radio, Database } from "lucide-react";
+import { fetchApi } from "@/lib/api";
 
 export default function Navbar() {
   const pathname = usePathname();
+  const [activeEvent, setActiveEvent] = useState<{ slug: string; name: string }>({
+    slug: "indonesia-horsebow-competition-2026",
+    name: "Indonesia Horsebow Competition 2026",
+  });
+
+  useEffect(() => {
+    fetchApi("/admin/events")
+      .then((res) => {
+        if (res.success && res.events) {
+          const current = res.events.find((e: any) => e.slug === res.activeEventSlug);
+          if (current) {
+            setActiveEvent({ slug: current.slug, name: current.name });
+          }
+        }
+      })
+      .catch(() => {});
+  }, [pathname]);
+
   if (pathname === "/login") return null;
 
   return (
@@ -14,9 +34,10 @@ export default function Navbar() {
           <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
           <span className="text-xs font-semibold text-emerald-400">PostgreSQL Live (Single Source of Truth)</span>
         </div>
-        <div className="hidden md:flex items-center gap-1 text-xs text-slate-400">
-          <span>Event Aktif:</span>
-          <strong className="text-slate-200 font-mono">indonesia-horsebow-competition-2026</strong>
+        <div className="hidden md:flex items-center gap-1.5 text-xs text-slate-400">
+          <span>Event:</span>
+          <strong className="text-amber-400 font-semibold truncate max-w-xs">{activeEvent.name}</strong>
+          <span className="text-slate-600 font-mono text-[10px]">({activeEvent.slug})</span>
         </div>
       </div>
 
