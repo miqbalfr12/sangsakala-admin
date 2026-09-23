@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, useRef } from "react";
+import React, { useEffect, useState, useRef } from "react";
 import { fetchApi } from "@/lib/api";
 import { io, Socket } from "socket.io-client";
 import {
@@ -12,6 +12,11 @@ import {
   ExternalLink,
   Target,
   Radio,
+  UserCheck,
+  ChevronDown,
+  ChevronRight,
+  Swords,
+  Medal,
 } from "lucide-react";
 import { toast } from "sonner";
 import { sortCategoriesCanonical } from "@/lib/categoryOrder";
@@ -20,14 +25,29 @@ export default function QueuePage() {
   const [queueItems, setQueueItems] = useState<any[]>([]);
   const [categories, setCategories] = useState<any[]>([]);
   const [selectedCatId, setSelectedCatId] = useState("");
-  const [rankings, setRankings] = useState<any[]>([]);
+  const [activeStage, setActiveStage] = useState<"KUALIFIKASI" | "ELIMINASI" | "ADUAN">("KUALIFIKASI");
+  const [aduanRound, setAduanRound] = useState<"ALL" | "1/16" | "1/8" | "1/4" | "SEMIFINAL" | "FINAL">("ALL");
+
+  const [viewerData, setViewerData] = useState<{
+    kualifikasi: any[];
+    eliminasi: any[];
+    aduan: any | null;
+  }>({
+    kualifikasi: [],
+    eliminasi: [],
+    aduan: null,
+  });
+
   const [queueStatus, setQueueStatus] = useState("ALL");
   const [loadingQueue, setLoadingQueue] = useState(true);
   const [loadingRankings, setLoadingRankings] = useState(false);
   const [isSocketConnected, setIsSocketConnected] = useState(false);
+  const [expandedRows, setExpandedRows] = useState<Set<string>>(new Set());
 
   const selectedCatIdRef = useRef(selectedCatId);
   const queueStatusRef = useRef(queueStatus);
+  const activeStageRef = useRef(activeStage);
+  const aduanRoundRef = useRef(aduanRound);
 
   useEffect(() => {
     selectedCatIdRef.current = selectedCatId;
@@ -37,14 +57,34 @@ export default function QueuePage() {
     queueStatusRef.current = queueStatus;
   }, [queueStatus]);
 
+  useEffect(() => {
+    activeStageRef.current = activeStage;
+  }, [activeStage]);
+
+  useEffect(() => {
+    aduanRoundRef.current = aduanRound;
+  }, [aduanRound]);
+
+  const toggleRow = (participantId: string) => {
+    setExpandedRows((prev) => {
+      const next = new Set(prev);
+      if (next.has(participantId)) {
+        next.delete(participantId);
+      } else {
+        next.add(participantId);
+      }
+      return next;
+    });
+  };
+
   const getPhotoUrl = (url?: string) => {
     if (!url) return "";
     if (url.startsWith("http://") || url.startsWith("https://")) return url;
-    const base = process.env.NEXT_PUBLIC_API_URL || (
-      typeof window !== "undefined" && window.location.hostname.includes("sangsakala.com")
+    const base =
+      process.env.NEXT_PUBLIC_API_URL ||
+      (typeof window !== "undefined" && window.location.hostname.includes("sangsakala.com")
         ? "https://api.sangsakala.com"
-        : "http://localhost:4000"
-    );
+        : "http://localhost:4000");
     return `${base.replace(/\/+$/, "")}${url.startsWith("/") ? "" : "/"}${url}`;
   };
 
@@ -58,7 +98,7 @@ export default function QueuePage() {
           setSelectedCatId(sorted[0].id);
         }
       }
-    } catch (err: any) {
+    } catch {
       toast.error("Gagal memuat kategori");
     }
   };
@@ -70,7 +110,7 @@ export default function QueuePage() {
       if (res.success) {
         setQueueItems(res.data || []);
       }
-    } catch (err: any) {
+    } catch {
       if (!isSilent) toast.error("Gagal memuat antrean scorecard");
     } finally {
       if (!isSilent) setLoadingQueue(false);
@@ -80,14 +120,39 @@ export default function QueuePage() {
   const loadRankings = async (isSilent = false) => {
     const catId = selectedCatIdRef.current;
     if (!catId) return;
+
+    // Temukan slug kategori
+    const catObj = categories.find((c) => c.id === catId || c.slug === catId);
+    const slugOrId = catObj?.slug || catId;
+
     if (!isSilent) setLoadingRankings(true);
     try {
-      const res = await fetchApi(`/scores/rankings/${catId}`);
+      // Ambil data lengkap termasuk per-rambahan via viewer endpoint
+      const res = await fetchApi(`/scores/viewer/${slugOrId}`);
       if (res.success) {
-        setRankings(res.rankings || []);
+        setViewerData({
+          kualifikasi: res.parsedPesertaData || [],
+          eliminasi: res.parsedEliminasiData || [],
+          aduan: res.parsedAduanData || null,
+        });
+      } else {
+        // Fallback ke rankings dasar jika viewer kosong
+        const fbRes = await fetchApi(`/scores/rankings/${catId}`);
+        if (fbRes.success) {
+          const mapped = (fbRes.rankings || []).map((r: any) => ({
+            ...r,
+            nama: r.nama || r.name || "Peserta",
+            rambahanData: [],
+          }));
+          setViewerData({
+            kualifikasi: mapped,
+            eliminasi: [],
+            aduan: null,
+          });
+        }
       }
-    } catch (err: any) {
-      if (!isSilent) toast.error("Gagal memuat klasemen");
+    } catch {
+      if (!isSilent) toast.error("Gagal memuat data klasemen & skor");
     } finally {
       if (!isSilent) setLoadingRankings(false);
     }
@@ -123,7 +188,6 @@ export default function QueuePage() {
 
     socket.on("connect", () => {
       setIsSocketConnected(true);
-      // Sinkronisasi data awal saat berhasil connect (silent)
       loadQueue(true);
       if (selectedCatIdRef.current) loadRankings(true);
     });
@@ -132,7 +196,6 @@ export default function QueuePage() {
       setIsSocketConnected(false);
     });
 
-    // Debounce helper agar tidak spam fetch saat event masuk beruntun
     let refreshDebounce: NodeJS.Timeout | null = null;
     const triggerSilentRefresh = () => {
       if (refreshDebounce) clearTimeout(refreshDebounce);
@@ -142,7 +205,6 @@ export default function QueuePage() {
       }, 500);
     };
 
-    // Realtime events (update secara mulus di background tanpa menampilkan 'Memuat antrean...')
     socket.on("queue_added", triggerSilentRefresh);
     socket.on("new_queue_item", triggerSilentRefresh);
     socket.on("item_completed", triggerSilentRefresh);
@@ -150,7 +212,6 @@ export default function QueuePage() {
     socket.on("livescore_updated", triggerSilentRefresh);
     socket.on("score_updated", triggerSilentRefresh);
 
-    // Fallback polling diperpanjang ke 60s dan hanya jalan jika socket TERPUTUS
     const fallbackInterval = setInterval(() => {
       if (!socket.connected) {
         loadQueue(true);
@@ -163,16 +224,26 @@ export default function QueuePage() {
       clearInterval(fallbackInterval);
       socket.disconnect();
     };
-  }, []);
+  }, [categories]);
+
+  // Data rankings yang aktif sesuai stage yang dipilih
+  const currentRankingsList =
+    activeStage === "KUALIFIKASI"
+      ? viewerData.kualifikasi
+      : activeStage === "ELIMINASI"
+      ? viewerData.eliminasi
+      : [];
 
   return (
     <div className="space-y-8">
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-bold text-white tracking-tight">Antrean & Klasemen Skor</h1>
+          <h1 className="text-2xl font-bold text-white tracking-tight flex items-center gap-2">
+            <span>Antrean & Klasemen Skor</span>
+          </h1>
           <p className="text-sm text-slate-400">
-            Pemantauan antrean scorecard runner dan kalkulasi peringkat tie-breaker FESPATI
+            Pemantauan antrean scorecard runner/data-entry dan klasemen resmi FESPATI dengan rincian rambahan
           </p>
         </div>
 
@@ -202,7 +273,7 @@ export default function QueuePage() {
               loadQueue();
               loadRankings();
             }}
-            className="flex items-center gap-2 bg-slate-800 hover:bg-slate-700 text-slate-200 px-3 py-2 rounded-lg text-xs font-semibold border border-slate-700 transition-all shadow-sm"
+            className="flex items-center gap-2 bg-slate-800 hover:bg-slate-700 text-slate-200 px-3 py-2 rounded-lg text-xs font-semibold border border-slate-700 transition-all shadow-sm cursor-pointer"
           >
             <RefreshCw className="w-3.5 h-3.5" />
             <span>Segarkan</span>
@@ -230,7 +301,7 @@ export default function QueuePage() {
             </select>
           </div>
 
-          <div className="space-y-3 max-h-[700px] overflow-y-auto pr-1">
+          <div className="space-y-3 max-h-[750px] overflow-y-auto pr-1">
             {loadingQueue ? (
               <div className="bg-slate-900 border border-slate-800 rounded-xl p-8 text-center text-xs text-slate-500">
                 Memuat antrean...
@@ -242,6 +313,9 @@ export default function QueuePage() {
             ) : (
               queueItems.map((item) => {
                 const photo = getPhotoUrl(item.photoUrl || item["URL Foto"]);
+                const dataEntryName = item["Data-Entry"] || item.dataEntryName || item.data_entry_name || "";
+                const hasDataEntry = Boolean(dataEntryName && dataEntryName !== "-" && dataEntryName !== "");
+
                 return (
                   <div
                     key={item.id}
@@ -270,139 +344,418 @@ export default function QueuePage() {
                       </div>
                     )}
 
-                  <div className="flex-1 min-w-0 flex flex-col justify-between">
-                    <div>
-                      <div className="flex items-center justify-between">
-                        <span className="font-mono text-xs font-bold text-red-400">
-                          {item["ID Peserta"]}
-                        </span>
-                        {item.Status === "DONE" ? (
-                          <span className="inline-flex items-center gap-1 text-[10px] font-bold text-emerald-400 bg-emerald-500/10 px-2 py-0.5 rounded border border-emerald-500/20">
-                            <CheckCircle2 className="w-3 h-3" />
-                            DONE
+                    <div className="flex-1 min-w-0 flex flex-col justify-between">
+                      <div>
+                        <div className="flex items-center justify-between">
+                          <span className="font-mono text-xs font-bold text-red-400">
+                            {item["ID Peserta"] || item.uniqueId}
                           </span>
-                        ) : (
-                          <span className="inline-flex items-center gap-1 text-[10px] font-bold text-amber-400 bg-amber-500/10 px-2 py-0.5 rounded border border-amber-500/20">
-                            <Clock className="w-3 h-3" />
-                            PENDING
-                          </span>
-                        )}
+                          {item.Status === "DONE" || item.status === "DONE" ? (
+                            <span className="inline-flex items-center gap-1 text-[10px] font-bold text-emerald-400 bg-emerald-500/10 px-2 py-0.5 rounded border border-emerald-500/20">
+                              <CheckCircle2 className="w-3 h-3" />
+                              DONE
+                            </span>
+                          ) : (
+                            <span className="inline-flex items-center gap-1 text-[10px] font-bold text-amber-400 bg-amber-500/10 px-2 py-0.5 rounded border border-amber-500/20">
+                              <Clock className="w-3 h-3" />
+                              PENDING
+                            </span>
+                          )}
+                        </div>
+
+                        <h4 className="font-semibold text-white text-sm truncate mt-0.5">
+                          {item["Nama Peserta"] || item.participantName}
+                        </h4>
+                        <p className="text-xs text-slate-400 truncate">{item.Tahapan || item.tahapan}</p>
                       </div>
 
-                      <h4 className="font-semibold text-white text-sm truncate mt-0.5">
-                        {item["Nama Peserta"]}
-                      </h4>
-                      <p className="text-xs text-slate-400 truncate">{item.Tahapan}</p>
-                    </div>
-
-                    <div className="pt-2 border-t border-slate-800/60 flex items-center justify-between text-[11px] text-slate-500">
-                      <span>Runner: <strong className="text-slate-400">{item.Runner}</strong></span>
-                      <span>{item.Timestamp}</span>
+                      {/* Footer Info: Runner & Data-Entry */}
+                      <div className="pt-2 border-t border-slate-800/60 flex flex-col gap-1 text-[11px] text-slate-500">
+                        <div className="flex items-center justify-between">
+                          <span>
+                            Runner: <strong className="text-slate-300">{item.Runner || item.runnerName}</strong>
+                          </span>
+                          <span>{item.Timestamp || ""}</span>
+                        </div>
+                        {hasDataEntry && (
+                          <div className="flex items-center gap-1 text-emerald-400/90 font-medium">
+                            <UserCheck className="w-3 h-3" />
+                            <span>Entry: <strong>{dataEntryName}</strong></span>
+                          </div>
+                        )}
+                      </div>
                     </div>
                   </div>
-                </div>
-              );
-            })
-          )}
+                );
+              })
+            )}
           </div>
         </div>
 
         {/* Kolom Kanan: Live Rankings FESPATI (7 cols) */}
         <div className="lg:col-span-7 space-y-4">
-          <div className="bg-slate-900 border border-slate-800 rounded-xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-            <div className="flex items-center gap-2">
-              <Trophy className="w-4 h-4 text-amber-500" />
-              <h2 className="font-bold text-white text-sm">Klasemen & Peringkat Resmi FESPATI</h2>
+          {/* Header Kontrol: Kategori & Stage Tabs */}
+          <div className="bg-slate-900 border border-slate-800 rounded-xl p-4 space-y-3">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div className="flex items-center gap-2">
+                <Trophy className="w-4 h-4 text-amber-500" />
+                <h2 className="font-bold text-white text-sm">Klasemen & Peringkat Resmi FESPATI</h2>
+              </div>
+
+              {/* Selector Kategori */}
+              <select
+                value={selectedCatId}
+                onChange={(e) => setSelectedCatId(e.target.value)}
+                className="bg-slate-950 border border-slate-800 rounded-lg px-3 py-1.5 text-xs text-slate-300 font-semibold focus:outline-none focus:border-red-500 cursor-pointer"
+              >
+                {categories.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.name}
+                  </option>
+                ))}
+              </select>
             </div>
 
-            <select
-              value={selectedCatId}
-              onChange={(e) => setSelectedCatId(e.target.value)}
-              className="bg-slate-950 border border-slate-800 rounded-lg px-3 py-1.5 text-xs text-slate-300 font-semibold focus:outline-none focus:border-red-500"
-            >
-              {categories.map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.name}
-                </option>
-              ))}
-            </select>
+            {/* Pilihan Tahap: Kualifikasi | Eliminasi | Aduan (Bagan) */}
+            <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-slate-800/80">
+              <span className="text-xs text-slate-400 font-medium mr-1">Tahap:</span>
+              <button
+                onClick={() => setActiveStage("KUALIFIKASI")}
+                className={`px-3 py-1 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
+                  activeStage === "KUALIFIKASI"
+                    ? "bg-red-600 text-white shadow-sm"
+                    : "bg-slate-800 text-slate-400 hover:text-slate-200"
+                }`}
+              >
+                Kualifikasi
+              </button>
+              <button
+                onClick={() => setActiveStage("ELIMINASI")}
+                className={`px-3 py-1 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
+                  activeStage === "ELIMINASI"
+                    ? "bg-red-600 text-white shadow-sm"
+                    : "bg-slate-800 text-slate-400 hover:text-slate-200"
+                }`}
+              >
+                Eliminasi
+              </button>
+              <button
+                onClick={() => setActiveStage("ADUAN")}
+                className={`px-3 py-1 rounded-lg text-xs font-semibold transition-all cursor-pointer flex items-center gap-1.5 ${
+                  activeStage === "ADUAN"
+                    ? "bg-amber-600 text-white shadow-sm"
+                    : "bg-slate-800 text-slate-400 hover:text-slate-200"
+                }`}
+              >
+                <Swords className="w-3 h-3" />
+                <span>Aduan (Bagan)</span>
+              </button>
+
+              {/* Sub-Babak jika Aduan dipilih */}
+              {activeStage === "ADUAN" && (
+                <div className="flex items-center gap-1.5 ml-auto">
+                  <span className="text-[11px] text-amber-400/80 font-medium">Babak:</span>
+                  <select
+                    value={aduanRound}
+                    onChange={(e) => setAduanRound(e.target.value as any)}
+                    className="bg-slate-950 border border-slate-800 rounded px-2 py-0.5 text-xs text-slate-300"
+                  >
+                    <option value="ALL">Semua Babak</option>
+                    <option value="1/16">1/16 Besar</option>
+                    <option value="1/8">1/8 Besar</option>
+                    <option value="1/4">1/4 (Perempat Final)</option>
+                    <option value="SEMIFINAL">Semifinal</option>
+                    <option value="FINAL">Final & Juara 3</option>
+                  </select>
+                </div>
+              )}
+            </div>
           </div>
 
-          {/* Table Klasemen */}
-          <div className="bg-slate-900 border border-slate-800 rounded-xl overflow-hidden shadow-lg">
-            <div className="overflow-x-auto">
-              <table className="w-full text-left text-sm">
-                <thead className="bg-slate-950/80 border-b border-slate-800 text-xs text-slate-400 uppercase tracking-wider font-semibold">
-                  <tr>
-                    <th className="px-4 py-3 text-center">Rank</th>
-                    <th className="px-4 py-3">Nama Atlet</th>
-                    <th className="px-4 py-3">Klub</th>
-                    <th className="px-4 py-3 text-right">Total</th>
-                    <th className="px-4 py-3 text-right text-red-400">Jml +</th>
-                    <th className="px-4 py-3 text-right">Jml 6</th>
-                    <th className="px-4 py-3 text-right">Jml 5</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-800/60 text-xs">
-                  {loadingRankings ? (
-                    <tr>
-                      <td colSpan={7} className="px-4 py-10 text-center text-slate-500">
-                        Memuat klasemen...
-                      </td>
-                    </tr>
-                  ) : rankings.length === 0 ? (
-                    <tr>
-                      <td colSpan={7} className="px-4 py-10 text-center text-slate-500">
-                        Belum ada skor yang diinput untuk kategori ini.
-                      </td>
-                    </tr>
-                  ) : (
-                    rankings.map((r, idx) => (
-                      <tr
-                        key={r.participantId || idx}
-                        className={`hover:bg-slate-800/30 transition-colors ${
-                          r.needsShootoff ? "bg-amber-500/5 border-l-2 border-amber-500" : ""
-                        }`}
-                      >
-                        <td className="px-4 py-3 text-center font-bold">
-                          {idx === 0 ? (
-                            <span className="w-6 h-6 rounded-full bg-amber-500/20 text-amber-400 inline-flex items-center justify-center font-bold">
-                              1
-                            </span>
-                          ) : idx === 1 ? (
-                            <span className="w-6 h-6 rounded-full bg-slate-400/20 text-slate-300 inline-flex items-center justify-center font-bold">
-                              2
-                            </span>
-                          ) : idx === 2 ? (
-                            <span className="w-6 h-6 rounded-full bg-amber-700/20 text-amber-600 inline-flex items-center justify-center font-bold">
-                              3
-                            </span>
-                          ) : (
-                            <span className="text-slate-400">{r.rank || idx + 1}</span>
-                          )}
-                        </td>
-                        <td className="px-4 py-3">
-                          <p className="font-semibold text-white">{r.name}</p>
-                          <span className="font-mono text-[10px] text-slate-500">{r.uniqueId}</span>
-                        </td>
-                        <td className="px-4 py-3 text-slate-300 truncate max-w-[120px]">
-                          {r.kontingen}
-                        </td>
-                        <td className="px-4 py-3 text-right font-mono font-bold text-white text-sm">
-                          {r.totalSkor}
-                        </td>
-                        <td className="px-4 py-3 text-right font-mono font-bold text-red-400">
-                          {r.jmlPlus}
-                        </td>
-                        <td className="px-4 py-3 text-right font-mono text-slate-300">{r.jml6}</td>
-                        <td className="px-4 py-3 text-right font-mono text-slate-400">{r.jml5}</td>
-                      </tr>
-                    ))
+          {/* Tampilan Konten Stage: Klasemen (Kualifikasi / Eliminasi) VS Bagan Aduan */}
+          {activeStage === "ADUAN" ? (
+            /* VIEW ADUAN (BAGAN & MATCHES) */
+            <div className="bg-slate-900 border border-slate-800 rounded-xl p-4 space-y-4">
+              {loadingRankings ? (
+                <div className="p-8 text-center text-xs text-slate-500">Memuat data aduan...</div>
+              ) : !viewerData.aduan || !viewerData.aduan.rounds || viewerData.aduan.rounds.length === 0 ? (
+                <div className="p-8 text-center text-xs text-slate-500">
+                  Bagan aduan belum dibuka atau belum terbentuk untuk kategori ini.
+                </div>
+              ) : (
+                <div className="space-y-6">
+                  {/* Juara / Podium Highlight jika ada */}
+                  {viewerData.aduan.championName && (
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 bg-slate-950 border border-amber-500/20 rounded-lg p-3 text-xs">
+                      <div className="flex items-center gap-2 p-2 bg-amber-500/10 border border-amber-500/30 rounded">
+                        <span className="text-lg">🥇</span>
+                        <div className="truncate">
+                          <p className="font-bold text-amber-300 truncate">{viewerData.aduan.championName}</p>
+                          <p className="text-[10px] text-slate-400 truncate">{viewerData.aduan.championKontingen}</p>
+                        </div>
+                      </div>
+                      <div className="flex items-center gap-2 p-2 bg-slate-400/10 border border-slate-400/30 rounded">
+                        <span className="text-lg">🥈</span>
+                        <div className="truncate">
+                          <p className="font-bold text-slate-200 truncate">{viewerData.aduan.juara2Name || "-"}</p>
+                          <p className="text-[10px] text-slate-400 truncate">{viewerData.aduan.juara2Kontingen || "-"}</p>
+                        </div>
+                      </div>
+                      <div className="flex items-center gap-2 p-2 bg-amber-700/10 border border-amber-700/30 rounded">
+                        <span className="text-lg">🥉</span>
+                        <div className="truncate">
+                          <p className="font-bold text-amber-500 truncate">{viewerData.aduan.juara3Name || "-"}</p>
+                          <p className="text-[10px] text-slate-400 truncate">{viewerData.aduan.juara3Kontingen || "-"}</p>
+                        </div>
+                      </div>
+                    </div>
                   )}
-                </tbody>
-              </table>
+
+                  {/* Daftar Match per Round */}
+                  {viewerData.aduan.rounds
+                    .filter((round: any) => {
+                      if (aduanRound === "ALL") return true;
+                      const title = (round.title || "").toUpperCase();
+                      if (aduanRound === "1/16") return title.includes("1/16") || title.includes("32");
+                      if (aduanRound === "1/8") return title.includes("1/8") || title.includes("16");
+                      if (aduanRound === "1/4") return title.includes("1/4") || title.includes("QUARTER") || title.includes("PEREMPAT");
+                      if (aduanRound === "SEMIFINAL") return title.includes("SEMI");
+                      if (aduanRound === "FINAL") return title.includes("FINAL") || title.includes("JUARA");
+                      return true;
+                    })
+                    .map((round: any, rIdx: number) => (
+                      <div key={rIdx} className="space-y-2">
+                        <h3 className="text-xs font-bold text-amber-400 uppercase tracking-wider flex items-center gap-1.5">
+                          <Swords className="w-3 h-3" />
+                          <span>{round.title}</span>
+                        </h3>
+
+                        <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                          {round.matches.map((match: any, mIdx: number) => (
+                            <div
+                              key={match.id || mIdx}
+                              className="bg-slate-950 border border-slate-800 rounded-lg p-3 space-y-2 shadow-sm"
+                            >
+                              {match.participants?.map((p: any, pIdx: number) => (
+                                <div
+                                  key={pIdx}
+                                  className={`flex items-center justify-between p-2 rounded ${
+                                    p.isWinner
+                                      ? "bg-emerald-500/10 border border-emerald-500/30 font-bold text-white"
+                                      : "bg-slate-900/60 text-slate-300"
+                                  }`}
+                                >
+                                  <div className="min-w-0 pr-2">
+                                    <span className="text-[10px] text-slate-500 font-mono mr-1.5">
+                                      {p.label || `P${pIdx + 1}`}
+                                    </span>
+                                    <span className="text-xs truncate">{p.name}</span>
+                                    <span className="block text-[10px] text-slate-400 truncate">{p.kontingen}</span>
+                                  </div>
+                                  <div className="text-right">
+                                    <span className="font-mono text-sm font-bold text-amber-400">
+                                      {p.totalScore || "0"}
+                                    </span>
+                                  </div>
+                                </div>
+                              ))}
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    ))}
+                </div>
+              )}
             </div>
-          </div>
+          ) : (
+            /* VIEW KLASEMEN (KUALIFIKASI / ELIMINASI) DENGAN EXPANDED DETAILS */
+            <div className="bg-slate-900 border border-slate-800 rounded-xl overflow-hidden shadow-lg">
+              <div className="overflow-x-auto">
+                <table className="w-full text-left text-sm">
+                  <thead className="bg-slate-950/80 border-b border-slate-800 text-xs text-slate-400 uppercase tracking-wider font-semibold">
+                    <tr>
+                      <th className="px-3 py-3 text-center w-12">Detail</th>
+                      <th className="px-3 py-3 text-center w-12">Rank</th>
+                      <th className="px-4 py-3">Nama Atlet</th>
+                      <th className="px-4 py-3">Klub</th>
+                      <th className="px-4 py-3 text-right">Total</th>
+                      <th className="px-4 py-3 text-right text-red-400">Jml +</th>
+                      <th className="px-4 py-3 text-right">Jml 6</th>
+                      <th className="px-4 py-3 text-right">Jml 5</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-800/60 text-xs">
+                    {loadingRankings ? (
+                      <tr>
+                        <td colSpan={8} className="px-4 py-10 text-center text-slate-500">
+                          Memuat klasemen...
+                        </td>
+                      </tr>
+                    ) : currentRankingsList.length === 0 ? (
+                      <tr>
+                        <td colSpan={8} className="px-4 py-10 text-center text-slate-500">
+                          Belum ada skor yang diinput untuk tahap {activeStage} kategori ini.
+                        </td>
+                      </tr>
+                    ) : (
+                      currentRankingsList.map((r, idx) => {
+                        const pid = r.participantId || String(idx);
+                        const isExpanded = expandedRows.has(pid);
+                        const displayName = r.nama || r.name || "Peserta";
+                        const displayUniqueId = r.uniqueId || (r.bantalan ? `Bantalan ${r.bantalan}` : "-");
+                        const rambahans = r.rambahanData || [];
+
+                        return (
+                          <React.Fragment key={pid}>
+                            <tr
+                              onClick={() => toggleRow(pid)}
+                              className={`hover:bg-slate-800/40 transition-colors cursor-pointer ${
+                                r.needsShootoff ? "bg-amber-500/5 border-l-2 border-amber-500" : ""
+                              } ${isExpanded ? "bg-slate-800/20" : ""}`}
+                            >
+                              <td className="px-3 py-3 text-center text-slate-400">
+                                {isExpanded ? (
+                                  <ChevronDown className="w-4 h-4 mx-auto text-red-400" />
+                                ) : (
+                                  <ChevronRight className="w-4 h-4 mx-auto" />
+                                )}
+                              </td>
+                              <td className="px-3 py-3 text-center font-bold">
+                                {idx === 0 ? (
+                                  <span className="w-6 h-6 rounded-full bg-amber-500/20 text-amber-400 inline-flex items-center justify-center font-bold">
+                                    1
+                                  </span>
+                                ) : idx === 1 ? (
+                                  <span className="w-6 h-6 rounded-full bg-slate-400/20 text-slate-300 inline-flex items-center justify-center font-bold">
+                                    2
+                                  </span>
+                                ) : idx === 2 ? (
+                                  <span className="w-6 h-6 rounded-full bg-amber-700/20 text-amber-600 inline-flex items-center justify-center font-bold">
+                                    3
+                                  </span>
+                                ) : (
+                                  <span className="text-slate-400">{r.rank || idx + 1}</span>
+                                )}
+                              </td>
+                              <td className="px-4 py-3">
+                                <p className="font-semibold text-white text-sm">{displayName}</p>
+                                <span className="font-mono text-[10px] text-slate-500">{displayUniqueId}</span>
+                              </td>
+                              <td className="px-4 py-3 text-slate-300 truncate max-w-[140px]">
+                                {r.kontingen || "-"}
+                              </td>
+                              <td className="px-4 py-3 text-right font-mono font-bold text-white text-sm">
+                                {r.totalSkor ?? 0}
+                              </td>
+                              <td className="px-4 py-3 text-right font-mono font-bold text-red-400">
+                                {r.jmlPlus ?? 0}
+                              </td>
+                              <td className="px-4 py-3 text-right font-mono text-slate-300">{r.jml6 ?? 0}</td>
+                              <td className="px-4 py-3 text-right font-mono text-slate-400">{r.jml5 ?? 0}</td>
+                            </tr>
+
+                            {/* EXPANDABLE ROW RINCIAN NILAI PER RAMBAHAN */}
+                            {isExpanded && (
+                              <tr className="bg-slate-950/70 border-b border-slate-800">
+                                <td colSpan={8} className="p-4 pl-12">
+                                  {rambahans.length === 0 ? (
+                                    <div className="text-xs text-slate-500 italic">
+                                      Belum ada rincian anak panah yang tercatat untuk atlet ini.
+                                    </div>
+                                  ) : (
+                                    <div className="space-y-3">
+                                      <div className="flex items-center justify-between">
+                                        <h4 className="text-xs font-bold text-amber-400 uppercase tracking-wider flex items-center gap-1.5">
+                                          <Target className="w-3.5 h-3.5" />
+                                          <span>Rincian Poin per Rambahan ({displayName})</span>
+                                        </h4>
+                                        <div className="flex items-center gap-2 text-[11px]">
+                                          <span className="px-2 py-0.5 rounded bg-red-950/60 border border-red-500/30 text-red-400 font-bold">
+                                            Jml (+): {r.jmlPlus ?? 0}
+                                          </span>
+                                          <span className="px-2 py-0.5 rounded bg-blue-950/60 border border-blue-500/30 text-blue-400 font-bold">
+                                            Jml (6): {r.jml6 ?? 0}
+                                          </span>
+                                          <span className="px-2 py-0.5 rounded bg-emerald-950/60 border border-emerald-500/30 text-emerald-400 font-bold">
+                                            Jml (5): {r.jml5 ?? 0}
+                                          </span>
+                                        </div>
+                                      </div>
+
+                                      <div className="overflow-x-auto rounded-lg border border-slate-800">
+                                        <table className="w-full text-center text-xs">
+                                          <thead className="bg-slate-900 text-slate-400 uppercase text-[10px]">
+                                            <tr>
+                                              <th className="py-2 px-3 text-left w-24">Rambahan</th>
+                                              {Array.from(
+                                                { length: Math.max(...rambahans.map((rb: any) => rb.arrows?.length || 6), 6) },
+                                                (_, i) => (
+                                                  <th key={i} className="py-2 px-2">
+                                                    A{i + 1}
+                                                  </th>
+                                                )
+                                              )}
+                                              <th className="py-2 px-3 font-bold text-white w-20">Total</th>
+                                            </tr>
+                                          </thead>
+                                          <tbody className="divide-y divide-slate-800/60 font-mono">
+                                            {rambahans.map((rb: any, rbIdx: number) => {
+                                              const maxArr = Math.max(...rambahans.map((x: any) => x.arrows?.length || 6), 6);
+                                              return (
+                                                <tr key={rbIdx} className="hover:bg-slate-900/40">
+                                                  <td className="py-1.5 px-3 text-left font-sans font-medium text-slate-300">
+                                                    Rambahan {rb.nomor || rbIdx + 1}
+                                                  </td>
+                                                  {Array.from({ length: maxArr }, (_, aIdx) => {
+                                                    const val = rb.arrows?.[aIdx];
+                                                    const str = val !== undefined && val !== null && val !== "" ? String(val).trim() : "-";
+                                                    const isPlus = str === "+" || str.toUpperCase() === "X";
+                                                    const is6 = str === "6";
+                                                    const is5 = str === "5";
+                                                    const isMiss = str.toUpperCase() === "M";
+
+                                                    return (
+                                                      <td
+                                                        key={aIdx}
+                                                        className={`py-1.5 px-2 ${
+                                                          isPlus
+                                                            ? "bg-red-500/20 text-red-400 font-black text-sm"
+                                                            : is6
+                                                            ? "text-blue-400 font-bold"
+                                                            : is5
+                                                            ? "text-emerald-400 font-bold"
+                                                            : isMiss
+                                                            ? "text-slate-600 italic"
+                                                            : "text-slate-300"
+                                                        }`}
+                                                      >
+                                                        {str}
+                                                      </td>
+                                                    );
+                                                  })}
+                                                  <td className="py-1.5 px-3 font-bold text-white bg-slate-900/60">
+                                                    {rb.totalRambahan ?? "-"}
+                                                  </td>
+                                                </tr>
+                                              );
+                                            })}
+                                          </tbody>
+                                        </table>
+                                      </div>
+                                    </div>
+                                  )}
+                                </td>
+                              </tr>
+                            )}
+                          </React.Fragment>
+                        );
+                      })
+                    )}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          )}
         </div>
       </div>
     </div>
