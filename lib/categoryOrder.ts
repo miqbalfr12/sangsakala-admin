@@ -18,21 +18,44 @@ export function getCategoryOrderRank(cat: any): number {
   // 6. U15 Putri (U15PI)
   if (s.includes("u15pi") || (n.includes("u15") && (n.includes("putri") || n.includes("pi")))) return 6;
 
-  // 7. Dewasa Putra (DWSPA)
-  if (
-    s.includes("dewasapa") ||
-    s.includes("dwspa") ||
-    ((n.includes("dewasa") || n.includes("dws")) && (n.includes("putra") || n.includes("pa")))
-  )
-    return 7;
+  // 7. U18 Putra (U18PA)
+  if (s.includes("u18pa") || (n.includes("u18") && (n.includes("putra") || n.includes("pa")))) return 7;
+  // 8. U18 Putri (U18PI)
+  if (s.includes("u18pi") || (n.includes("u18") && (n.includes("putri") || n.includes("pi")))) return 8;
 
-  // 8. Dewasa Putri (DWSPI)
+  // 9. Dewasa Putra (DWSPA) (non-jemparing)
   if (
-    s.includes("dewasapi") ||
-    s.includes("dwspi") ||
-    ((n.includes("dewasa") || n.includes("dws")) && (n.includes("putri") || n.includes("pi")))
+    !s.includes("jemparing") &&
+    !n.includes("jemparing") &&
+    (s.includes("dewasapa") ||
+      s.includes("dwspa") ||
+      ((n.includes("dewasa") || n.includes("dws")) && (n.includes("putra") || n.includes("pa"))))
   )
-    return 8;
+    return 9;
+
+  // 10. Dewasa Putri (DWSPI) (non-jemparing)
+  if (
+    !s.includes("jemparing") &&
+    !n.includes("jemparing") &&
+    (s.includes("dewasapi") ||
+      s.includes("dwspi") ||
+      ((n.includes("dewasa") || n.includes("dws")) && (n.includes("putri") || n.includes("pi"))))
+  )
+    return 10;
+
+  // 11. Dewasa Jemparing Putra
+  if (
+    (s.includes("jemparing") || n.includes("jemparing")) &&
+    (n.includes("putra") || n.includes("pa") || s.includes("pa"))
+  )
+    return 11;
+
+  // 12. Dewasa Jemparing Putri
+  if (
+    (s.includes("jemparing") || n.includes("jemparing")) &&
+    (n.includes("putri") || n.includes("pi") || s.includes("pi"))
+  )
+    return 12;
 
   // Official / Pendamping
   if (s.includes("official") || n.includes("official")) return 99;
