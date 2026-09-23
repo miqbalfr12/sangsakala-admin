@@ -7,7 +7,6 @@ import {
   CheckCircle2,
   UserCheck,
   Clock,
-  AlertTriangle,
   Layers,
   ArrowUpRight,
   RefreshCw,
@@ -72,7 +71,7 @@ export default function DashboardPage() {
       </div>
 
       {/* KPI Stats Grid */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         <div className="bg-slate-900 border border-slate-800 rounded-xl p-5 relative overflow-hidden">
           <div className="flex items-center justify-between">
             <span className="text-xs font-semibold text-slate-400 uppercase tracking-wider">Total Pendaftar</span>
@@ -116,21 +115,10 @@ export default function DashboardPage() {
           <div className="text-3xl font-bold text-amber-400 mt-3">{stats?.pendingQueue || 0}</div>
           <p className="text-xs text-slate-500 mt-1">Menunggu input data-entry</p>
         </div>
-
-        <div className="bg-slate-900 border border-slate-800 rounded-xl p-5 relative overflow-hidden">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-semibold text-red-400 uppercase tracking-wider">Gagal Sync GAS</span>
-            <div className="w-8 h-8 rounded-lg bg-red-500/10 text-red-400 flex items-center justify-center">
-              <AlertTriangle className="w-4 h-4" />
-            </div>
-          </div>
-          <div className="text-3xl font-bold text-red-400 mt-3">{stats?.failedSync || 0}</div>
-          <p className="text-xs text-slate-500 mt-1">Perlu retry ke Google Sheets</p>
-        </div>
       </div>
 
       {/* Quick Action Hub */}
-      <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
         <Link
           href="/participants"
           className="bg-slate-900/60 hover:bg-slate-800/80 border border-slate-800 hover:border-slate-700 rounded-xl p-5 transition-all group flex flex-col justify-between"
@@ -169,29 +157,13 @@ export default function DashboardPage() {
         >
           <div className="flex items-center justify-between mb-4">
             <div className="w-10 h-10 rounded-lg bg-amber-600/10 text-amber-500 flex items-center justify-center">
-              <Clock className="w-5 h-5" />
+              <Clock className="w-4 h-4" />
             </div>
             <ArrowUpRight className="w-4 h-4 text-slate-500 group-hover:text-white transition-colors" />
           </div>
           <div>
             <h3 className="font-semibold text-white text-base">Antrean & Scoring</h3>
             <p className="text-xs text-slate-400 mt-1">Live scorecard runner & klasemen FESPATI</p>
-          </div>
-        </Link>
-
-        <Link
-          href="/sync-log"
-          className="bg-slate-900/60 hover:bg-slate-800/80 border border-slate-800 hover:border-slate-700 rounded-xl p-5 transition-all group flex flex-col justify-between"
-        >
-          <div className="flex items-center justify-between mb-4">
-            <div className="w-10 h-10 rounded-lg bg-red-600/10 text-red-500 flex items-center justify-center">
-              <RefreshCw className="w-5 h-5" />
-            </div>
-            <ArrowUpRight className="w-4 h-4 text-slate-500 group-hover:text-white transition-colors" />
-          </div>
-          <div>
-            <h3 className="font-semibold text-white text-base">Monitoring Sync</h3>
-            <p className="text-xs text-slate-400 mt-1">Riwayat antrean & log sync (Dual-Write Off)</p>
           </div>
         </Link>
       </div>
