@@ -1380,8 +1380,12 @@ export default function SettingsPage() {
 
           <div className="bg-slate-950 border border-slate-800/80 rounded-xl p-4 space-y-1">
             <span className="text-slate-500 uppercase tracking-wider font-semibold">Active Tournament</span>
-            <p className="font-bold text-white text-sm">IHC 2026 (Multi-Event)</p>
-            <p className="text-slate-400">Garut, Jawa Barat</p>
+            <p className="font-bold text-white text-sm">
+              {eventsList.find((e) => e.slug === activeEventSlug)?.name || "Indonesia Horsebow Competition 2026"}
+            </p>
+            <p className="text-slate-400">
+              {eventsList.find((e) => e.slug === activeEventSlug)?.location || "Garut, Jawa Barat"}
+            </p>
           </div>
         </div>
       </div>

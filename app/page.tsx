@@ -22,13 +22,22 @@ export default function DashboardPage() {
   const [categories, setCategories] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
 
+  const [activeEventName, setActiveEventName] = useState("Indonesia Horsebow Competition 2026");
+
   const loadData = async () => {
     setLoading(true);
     try {
-      const res = await fetchApi("/admin/stats");
-      if (res.success) {
+      const [res, eventsRes] = await Promise.all([
+        fetchApi("/admin/stats"),
+        fetchApi("/admin/events").catch(() => null),
+      ]);
+      if (res && res.success) {
         setStats(res.stats);
         setCategories(sortCategoriesCanonical(res.categories || []));
+      }
+      if (eventsRes && eventsRes.success && eventsRes.events) {
+        const current = eventsRes.events.find((e: any) => e.slug === eventsRes.activeEventSlug);
+        if (current) setActiveEventName(current.name);
       }
     } catch (err: any) {
       toast.error("Gagal memuat data statistik");
@@ -48,7 +57,7 @@ export default function DashboardPage() {
         <div>
           <h1 className="text-2xl font-bold text-white tracking-tight">Ringkasan Turnamen</h1>
           <p className="text-sm text-slate-400">
-            Pusat operasional data real-time Indonesia Horsebow Competition 2026
+            Pusat operasional data real-time {activeEventName}
           </p>
         </div>
 
