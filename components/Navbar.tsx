@@ -8,22 +8,41 @@ import { fetchApi } from "@/lib/api";
 export default function Navbar() {
   const pathname = usePathname();
   const [activeEvent, setActiveEvent] = useState<{ slug: string; name: string }>({
-    slug: "indonesia-horsebow-competition-2026",
-    name: "Indonesia Horsebow Competition 2026",
+    slug: "",
+    name: "Memuat Event...",
   });
+  const [eventsList, setEventsList] = useState<any[]>([]);
 
-  useEffect(() => {
+  const loadActiveEvent = () => {
     fetchApi("/admin/events")
       .then((res) => {
         if (res.success && res.events) {
-          const current = res.events.find((e: any) => e.slug === res.activeEventSlug);
+          setEventsList(res.events);
+          const current = res.events.find((e: any) => e.slug === res.activeEventSlug) || res.events[0];
           if (current) {
             setActiveEvent({ slug: current.slug, name: current.name });
           }
         }
       })
       .catch(() => {});
+  };
+
+  useEffect(() => {
+    loadActiveEvent();
   }, [pathname]);
+
+  const handleSwitchEvent = async (newSlug: string) => {
+    if (!newSlug || newSlug === activeEvent.slug) return;
+    try {
+      const res = await fetchApi("/admin/active-event", {
+        method: "PATCH",
+        body: JSON.stringify({ slug: newSlug }),
+      });
+      if (res.success) {
+        window.location.reload();
+      }
+    } catch {}
+  };
 
   if (pathname === "/login") return null;
 
@@ -36,8 +55,24 @@ export default function Navbar() {
         </div>
         <div className="hidden md:flex items-center gap-1.5 text-xs text-slate-400">
           <span>Event:</span>
-          <strong className="text-amber-400 font-semibold truncate max-w-xs">{activeEvent.name}</strong>
-          <span className="text-slate-600 font-mono text-[10px]">({activeEvent.slug})</span>
+          {eventsList.length > 1 ? (
+            <select
+              value={activeEvent.slug}
+              onChange={(e) => handleSwitchEvent(e.target.value)}
+              className="bg-slate-800 border border-slate-700 text-amber-400 font-semibold rounded px-2 py-0.5 text-xs cursor-pointer focus:outline-none"
+            >
+              {eventsList.map((e) => (
+                <option key={e.slug} value={e.slug} className="bg-slate-900 text-white">
+                  {e.name}
+                </option>
+              ))}
+            </select>
+          ) : (
+            <>
+              <strong className="text-amber-400 font-semibold truncate max-w-xs">{activeEvent.name}</strong>
+              {activeEvent.slug && <span className="text-slate-600 font-mono text-[10px]">({activeEvent.slug})</span>}
+            </>
+          )}
         </div>
       </div>
 

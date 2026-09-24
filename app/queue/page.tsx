@@ -26,6 +26,8 @@ import { sortCategoriesCanonical } from "@/lib/categoryOrder";
 
 export default function QueuePage() {
   const [activeEvent, setActiveEvent] = useState<{ id: string; slug: string; name: string } | null>(null);
+  const [eventsList, setEventsList] = useState<any[]>([]);
+  const [switchingEvent, setSwitchingEvent] = useState(false);
   const [queueItems, setQueueItems] = useState<any[]>([]);
   const [categories, setCategories] = useState<any[]>([]);
   const [selectedCatId, setSelectedCatId] = useState("");
@@ -114,22 +116,63 @@ export default function QueuePage() {
 
   const loadCategories = async () => {
     try {
+      // 1. Ambil daftar event
+      const evRes = await fetchApi("/admin/events");
+      let activeEv: any = null;
+      if (evRes.success && evRes.events) {
+        setEventsList(evRes.events);
+        activeEv = evRes.events.find((e: any) => e.slug === evRes.activeEventSlug) || evRes.events[0];
+      }
+
+      // 2. Ambil stats & categories
       const res = await fetchApi("/admin/stats");
       if (res.success) {
-        if (res.activeEvent) {
-          setActiveEvent(res.activeEvent);
-          activeEventRef.current = res.activeEvent;
+        const ev = res.activeEvent || activeEv;
+        if (ev) {
+          setActiveEvent(ev);
+          activeEventRef.current = ev;
         }
         if (res.categories) {
           const sorted = sortCategoriesCanonical(res.categories);
           setCategories(sorted);
-          if (!selectedCatId && sorted.length > 0) {
-            setSelectedCatId(sorted[0].id);
+
+          // Pastikan selectedCatId valid di dalam kategori event ini
+          const currentValid = sorted.find((c: any) => c.id === selectedCatIdRef.current || c.slug === selectedCatIdRef.current);
+          const nextCatId = currentValid ? currentValid.id : (sorted.length > 0 ? sorted[0].id : "");
+          setSelectedCatId(nextCatId);
+          selectedCatIdRef.current = nextCatId;
+
+          // Muat antrean & klasemen langsung untuk event yang aktif
+          loadQueue(true);
+          if (nextCatId) {
+            loadRankings(true, nextCatId, sorted, ev?.slug);
           }
         }
       }
     } catch {
       toast.error("Gagal memuat kategori");
+    }
+  };
+
+  const handleSwitchEvent = async (newSlug: string) => {
+    if (!newSlug || newSlug === activeEvent?.slug) return;
+    setSwitchingEvent(true);
+    const toastId = toast.loading("Beralih event...");
+    try {
+      const res = await fetchApi("/admin/active-event", {
+        method: "PATCH",
+        body: JSON.stringify({ slug: newSlug }),
+      });
+      if (res.success) {
+        toast.success(res.message || `Event aktif diubah ke: ${res.activeEvent?.name || newSlug}`, { id: toastId });
+        await loadCategories();
+      } else {
+        toast.error(res.message || "Gagal mengubah event aktif", { id: toastId });
+      }
+    } catch {
+      toast.error("Gagal terhubung ke server", { id: toastId });
+    } finally {
+      setSwitchingEvent(false);
     }
   };
 
@@ -149,14 +192,20 @@ export default function QueuePage() {
     }
   };
 
-  const loadRankings = async (isSilent = false) => {
-    const catId = selectedCatIdRef.current;
+  const loadRankings = async (
+    isSilent = false,
+    overrideCatId?: string,
+    overrideCats?: any[],
+    overrideEvSlug?: string
+  ) => {
+    const catId = overrideCatId || selectedCatIdRef.current;
     if (!catId) return;
 
     // Prioritaskan ID UUID kategori agar spesifik untuk event yang dipilih
-    const catObj = categories.find((c) => c.id === catId || c.slug === catId);
+    const catList = overrideCats || categories;
+    const catObj = catList.find((c) => c.id === catId || c.slug === catId);
     const targetIdentifier = catObj?.id || catId;
-    const evSlug = activeEventRef.current?.slug;
+    const evSlug = overrideEvSlug || activeEventRef.current?.slug;
     const eventQuery = evSlug ? `?event=${encodeURIComponent(evSlug)}` : "";
 
     if (!isSilent) setLoadingRankings(true);
@@ -282,15 +331,31 @@ export default function QueuePage() {
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-bold text-white tracking-tight flex items-center gap-2 flex-wrap">
-            <span>Antrean & Klasemen Skor</span>
-            {activeEvent && (
+          <div className="flex items-center gap-3 flex-wrap">
+            <h1 className="text-2xl font-bold text-white tracking-tight">Antrean & Klasemen Skor</h1>
+            {eventsList.length > 0 ? (
+              <div className="flex items-center gap-1.5 bg-slate-900 border border-amber-500/30 rounded-lg px-2.5 py-1">
+                <span className="text-[11px] font-semibold text-amber-400">Event:</span>
+                <select
+                  value={activeEvent?.slug || ""}
+                  onChange={(e) => handleSwitchEvent(e.target.value)}
+                  disabled={switchingEvent}
+                  className="bg-transparent text-xs font-bold text-amber-300 focus:outline-none cursor-pointer"
+                >
+                  {eventsList.map((ev) => (
+                    <option key={ev.slug} value={ev.slug} className="bg-slate-900 text-white">
+                      {ev.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            ) : activeEvent ? (
               <span className="text-xs font-semibold bg-amber-500/10 text-amber-400 border border-amber-500/20 px-2.5 py-0.5 rounded-full">
                 Event: {activeEvent.name}
               </span>
-            )}
-          </h1>
-          <p className="text-sm text-slate-400">
+            ) : null}
+          </div>
+          <p className="text-sm text-slate-400 mt-1">
             Pemantauan antrean scorecard runner/data-entry dan klasemen resmi FESPATI dengan rincian rambahan
           </p>
         </div>
