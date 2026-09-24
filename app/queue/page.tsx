@@ -25,6 +25,7 @@ import { toast } from "sonner";
 import { sortCategoriesCanonical } from "@/lib/categoryOrder";
 
 export default function QueuePage() {
+  const [activeEvent, setActiveEvent] = useState<{ id: string; slug: string; name: string } | null>(null);
   const [queueItems, setQueueItems] = useState<any[]>([]);
   const [categories, setCategories] = useState<any[]>([]);
   const [selectedCatId, setSelectedCatId] = useState("");
@@ -62,10 +63,15 @@ export default function QueuePage() {
   } | null>(null);
   const [selectedMatch, setSelectedMatch] = useState<any | null>(null);
 
+  const activeEventRef = useRef<{ id: string; slug: string; name: string } | null>(activeEvent);
   const selectedCatIdRef = useRef(selectedCatId);
   const queueStatusRef = useRef(queueStatus);
   const activeStageRef = useRef(activeStage);
   const aduanRoundRef = useRef(aduanRound);
+
+  useEffect(() => {
+    activeEventRef.current = activeEvent;
+  }, [activeEvent]);
 
   useEffect(() => {
     selectedCatIdRef.current = selectedCatId;
@@ -109,11 +115,17 @@ export default function QueuePage() {
   const loadCategories = async () => {
     try {
       const res = await fetchApi("/admin/stats");
-      if (res.success && res.categories) {
-        const sorted = sortCategoriesCanonical(res.categories);
-        setCategories(sorted);
-        if (!selectedCatId && sorted.length > 0) {
-          setSelectedCatId(sorted[0].id);
+      if (res.success) {
+        if (res.activeEvent) {
+          setActiveEvent(res.activeEvent);
+          activeEventRef.current = res.activeEvent;
+        }
+        if (res.categories) {
+          const sorted = sortCategoriesCanonical(res.categories);
+          setCategories(sorted);
+          if (!selectedCatId && sorted.length > 0) {
+            setSelectedCatId(sorted[0].id);
+          }
         }
       }
     } catch {
@@ -124,7 +136,9 @@ export default function QueuePage() {
   const loadQueue = async (isSilent = false) => {
     if (!isSilent) setLoadingQueue(true);
     try {
-      const res = await fetchApi(`/queue?status=${queueStatusRef.current}`);
+      const evSlug = activeEventRef.current?.slug;
+      const eventQuery = evSlug ? `&event=${encodeURIComponent(evSlug)}` : "";
+      const res = await fetchApi(`/queue?status=${queueStatusRef.current}${eventQuery}`);
       if (res.success) {
         setQueueItems(res.data || []);
       }
@@ -139,14 +153,16 @@ export default function QueuePage() {
     const catId = selectedCatIdRef.current;
     if (!catId) return;
 
-    // Temukan slug kategori
+    // Prioritaskan ID UUID kategori agar spesifik untuk event yang dipilih
     const catObj = categories.find((c) => c.id === catId || c.slug === catId);
-    const slugOrId = catObj?.slug || catId;
+    const targetIdentifier = catObj?.id || catId;
+    const evSlug = activeEventRef.current?.slug;
+    const eventQuery = evSlug ? `?event=${encodeURIComponent(evSlug)}` : "";
 
     if (!isSilent) setLoadingRankings(true);
     try {
       // Ambil data lengkap termasuk per-rambahan via viewer endpoint
-      const res = await fetchApi(`/scores/viewer/${slugOrId}`);
+      const res = await fetchApi(`/scores/viewer/${targetIdentifier}${eventQuery}`);
       if (res.success) {
         setViewerData({
           kualifikasi: res.parsedPesertaData || [],
@@ -155,7 +171,7 @@ export default function QueuePage() {
         });
       } else {
         // Fallback ke rankings dasar jika viewer kosong
-        const fbRes = await fetchApi(`/scores/rankings/${catId}`);
+        const fbRes = await fetchApi(`/scores/rankings/${targetIdentifier}${eventQuery}`);
         if (fbRes.success) {
           const mapped = (fbRes.rankings || []).map((r: any) => ({
             ...r,
@@ -244,6 +260,15 @@ export default function QueuePage() {
     };
   }, [categories]);
 
+  useEffect(() => {
+    if (activeEvent?.slug) {
+      loadQueue(true);
+      if (selectedCatId) {
+        loadRankings(true);
+      }
+    }
+  }, [activeEvent?.slug]);
+
   // Data rankings yang aktif sesuai stage yang dipilih
   const currentRankingsList =
     activeStage === "KUALIFIKASI"
@@ -257,8 +282,13 @@ export default function QueuePage() {
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-bold text-white tracking-tight flex items-center gap-2">
+          <h1 className="text-2xl font-bold text-white tracking-tight flex items-center gap-2 flex-wrap">
             <span>Antrean & Klasemen Skor</span>
+            {activeEvent && (
+              <span className="text-xs font-semibold bg-amber-500/10 text-amber-400 border border-amber-500/20 px-2.5 py-0.5 rounded-full">
+                Event: {activeEvent.name}
+              </span>
+            )}
           </h1>
           <p className="text-sm text-slate-400">
             Pemantauan antrean scorecard runner/data-entry dan klasemen resmi FESPATI dengan rincian rambahan
