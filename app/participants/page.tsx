@@ -66,6 +66,7 @@ export default function ParticipantsPage() {
     asalSekolah: "",
     provinsi: "",
     kabupatenKota: "",
+    evaluationTag: "",
     categoryIds: [] as string[],
     paymentStatus: "LUNAS",
     koordinatorName: "",
@@ -92,6 +93,7 @@ export default function ParticipantsPage() {
     asalSekolah: "",
     provinsi: "",
     kabupatenKota: "",
+    evaluationTag: "",
     status: "LUNAS",
     hadir: false,
     orderId: "",
@@ -268,6 +270,7 @@ export default function ParticipantsPage() {
       asalSekolah: "",
       provinsi: "",
       kabupatenKota: "",
+      evaluationTag: "",
       categoryIds: [],
       paymentStatus: "LUNAS",
       koordinatorName: "",
@@ -464,6 +467,7 @@ export default function ParticipantsPage() {
       asalSekolah: (p.sekolah && p.sekolah !== "-") ? p.sekolah : (p.asalSekolah && p.asalSekolah !== "-" ? p.asalSekolah : ""),
       provinsi: p.provinsi !== "-" ? p.provinsi : "",
       kabupatenKota: p.kabupatenKota !== "-" ? p.kabupatenKota : "",
+      evaluationTag: p.evaluationTag || "",
       status: p.primaryStatus || "LUNAS",
       hadir: p.primaryHadir || false,
       orderId: p.orderId !== "-" ? p.orderId : "",
@@ -884,6 +888,13 @@ export default function ParticipantsPage() {
                           KTA: {p.noKta}
                         </div>
                       )}
+                      {p.evaluationTag && p.evaluationTag !== "-" && (
+                        <div className="mt-1">
+                          <span className="text-[10px] font-bold bg-blue-900/60 text-blue-300 px-2 py-0.5 rounded border border-blue-700/50">
+                            🏷️ {p.evaluationTag}
+                          </span>
+                        </div>
+                      )}
                       {p.kabupatenKota && p.kabupatenKota !== "-" && (
                         <div className="text-xs text-slate-500 font-sans mt-0.5">
                           {p.kabupatenKota}{p.provinsi && p.provinsi !== "-" ? `, ${p.provinsi}` : ""}
@@ -1239,6 +1250,20 @@ export default function ParticipantsPage() {
                       className="w-full bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-sm text-white focus:outline-none focus:border-red-500"
                       placeholder="Contoh: Jawa Barat"
                     />
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 gap-3">
+                  <div>
+                    <label className="block text-slate-400 mb-1">Tag Evaluasi / Penjaringan</label>
+                    <input
+                      type="text"
+                      value={editForm.evaluationTag}
+                      onChange={(e) => setEditForm({ ...editForm, evaluationTag: e.target.value })}
+                      className="w-full bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-sm text-white focus:outline-none focus:border-blue-500"
+                      placeholder="Contoh: SELEKCAB (Opsional)"
+                    />
+                    <p className="text-[10px] text-slate-500 mt-1">Kosongkan jika peserta reguler. Isi dengan tag khusus untuk keperluan evaluasi kontingen.</p>
                   </div>
                 </div>
               </div>
@@ -2015,6 +2040,20 @@ export default function ParticipantsPage() {
                       placeholder="Kosongkan jika sama dengan koordinator"
                       className="w-full bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-sm text-white focus:outline-none focus:border-red-500"
                     />
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 gap-3">
+                  <div>
+                    <label className="block text-slate-400 mb-1">Tag Evaluasi / Penjaringan</label>
+                    <input
+                      type="text"
+                      value={addForm.evaluationTag}
+                      onChange={(e) => setAddForm({ ...addForm, evaluationTag: e.target.value })}
+                      placeholder="Contoh: SELEKCAB (Opsional)"
+                      className="w-full bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-sm text-white focus:outline-none focus:border-blue-500"
+                    />
+                    <p className="text-[10px] text-slate-500 mt-1">Kosongkan jika peserta reguler. Isi dengan tag khusus untuk keperluan evaluasi kontingen.</p>
                   </div>
                 </div>
               </div>

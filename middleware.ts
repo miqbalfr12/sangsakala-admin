@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import type { NextRequest } from "next/server";
 
-export function middleware(request: NextRequest) {
+export async function middleware(request: NextRequest) {
   const { pathname } = request.nextUrl;
 
   // Lewati file statis, internal, opengraph-image, dan favicon
@@ -24,10 +24,37 @@ export function middleware(request: NextRequest) {
     return NextResponse.redirect(loginUrl);
   }
 
-  // Jika sudah login dan mencoba ke /login, redirect ke dashboard
-  if (token && pathname === "/login") {
-    const homeUrl = new URL("/", request.url);
-    return NextResponse.redirect(homeUrl);
+  if (token) {
+    // SECURITY PATCH: Validasi Signature Token via API Backend (Isu C: Keamanan Token Admin)
+    const API_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:4000";
+    
+    try {
+      // Panggil endpoint /auth/verify untuk mengecek validitas kriptografi JWT
+      const verifyRes = await fetch(`${API_URL}/auth/verify`, {
+        method: "GET",
+        headers: {
+          Authorization: `Bearer ${token}`
+        }
+      });
+
+      if (!verifyRes.ok) {
+        // Jika 401 Unauthorized (invalid signature / expired)
+        const response = NextResponse.redirect(new URL("/login", request.url));
+        response.cookies.delete("sangsakala_admin_token");
+        response.cookies.delete("sangsakala_admin_user");
+        return response;
+      }
+    } catch (err) {
+      console.warn("⚠️ API Verifikasi offline saat middleware berjalan:", err);
+      // Jika API offline, kita biarkan lolos sementara karena toh halaman admin yang memanggil API data 
+      // nantinya akan gagal dan ter-logout juga oleh interceptor axios/fetch.
+    }
+
+    // Jika token valid dan mencoba mengakses /login, lempar ke dashboard
+    if (pathname === "/login") {
+      const homeUrl = new URL("/", request.url);
+      return NextResponse.redirect(homeUrl);
+    }
   }
 
   return NextResponse.next();
