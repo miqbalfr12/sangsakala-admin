@@ -723,8 +723,9 @@ export default function ParticipantsPage() {
           >
             <option value="">Semua Status</option>
             <option value="LUNAS">Lunas</option>
-            <option value="PENDING">Pending</option>
+            <option value="PENDING">Pending (Belum Bayar)</option>
             <option value="MENUNGGU_VALIDASI">Menunggu Validasi</option>
+            <option value="REVISI_BUKTI">Pengajuan Ulang</option>
             <option value="DITOLAK">Ditolak</option>
           </select>
         </div>
@@ -950,6 +951,16 @@ export default function ParticipantsPage() {
                             <CheckCircle className="w-3 h-3" />
                             <span>Lunas</span>
                           </span>
+                        ) : p.primaryStatus === "DITOLAK" ? (
+                          <span className="inline-flex items-center gap-1 text-xs font-semibold text-rose-400 bg-rose-500/10 px-2.5 py-1 rounded-full border border-rose-500/20">
+                            <XCircle className="w-3 h-3" />
+                            <span>Ditolak</span>
+                          </span>
+                        ) : p.primaryStatus === "REVISI_BUKTI" ? (
+                          <span className="inline-flex items-center gap-1 text-xs font-semibold text-amber-400 bg-amber-500/10 px-2.5 py-1 rounded-full border border-amber-500/20">
+                            <Clock className="w-3 h-3" />
+                            <span>Pengajuan Ulang</span>
+                          </span>
                         ) : p.primaryStatus === "MENUNGGU_VALIDASI" ? (
                           <span className="inline-flex items-center gap-1 text-xs font-semibold text-amber-400 bg-amber-500/10 px-2.5 py-1 rounded-full border border-amber-500/20">
                             <Clock className="w-3 h-3" />
@@ -957,7 +968,7 @@ export default function ParticipantsPage() {
                           </span>
                         ) : (
                           <span className="inline-flex items-center gap-1 text-xs font-semibold text-slate-400 bg-slate-800 px-2.5 py-1 rounded-full border border-slate-700">
-                            <span>{p.primaryStatus}</span>
+                            <span>Pending</span>
                           </span>
                         )}
 
@@ -1465,7 +1476,7 @@ export default function ParticipantsPage() {
                             className={`text-[11px] font-bold rounded px-2 py-0.5 border cursor-pointer ${
                               c.paymentStatus === "LUNAS"
                                 ? "bg-emerald-950/70 text-emerald-300 border-emerald-600/70"
-                                : c.paymentStatus === "MENUNGGU_VALIDASI"
+                                : c.paymentStatus === "MENUNGGU_VALIDASI" || c.paymentStatus === "REVISI_BUKTI"
                                 ? "bg-amber-950/70 text-amber-300 border-amber-600/70"
                                 : c.paymentStatus === "DITOLAK"
                                 ? "bg-rose-950/70 text-rose-300 border-rose-600/70"
@@ -1476,6 +1487,7 @@ export default function ParticipantsPage() {
                             <option value="LUNAS">LUNAS</option>
                             <option value="PENDING">PENDING</option>
                             <option value="MENUNGGU_VALIDASI">MENUNGGU VALIDASI</option>
+                            <option value="REVISI_BUKTI">PENGAJUAN ULANG</option>
                             <option value="DITOLAK">DITOLAK</option>
                           </select>
 
@@ -1557,6 +1569,8 @@ export default function ParticipantsPage() {
                       <option value="PENDING">PENDING</option>
                       <option value="LUNAS">LUNAS</option>
                       <option value="MENUNGGU_VALIDASI">MENUNGGU VALIDASI</option>
+                      <option value="REVISI_BUKTI">PENGAJUAN ULANG</option>
+                      <option value="DITOLAK">DITOLAK</option>
                     </select>
 
                     <button
@@ -1599,6 +1613,7 @@ export default function ParticipantsPage() {
                       <option value="LUNAS">LUNAS</option>
                       <option value="PENDING">PENDING</option>
                       <option value="MENUNGGU_VALIDASI">MENUNGGU VALIDASI</option>
+                      <option value="REVISI_BUKTI">PENGAJUAN ULANG</option>
                       <option value="DITOLAK">DITOLAK</option>
                     </select>
                     <label className="flex items-start gap-2 mt-2 cursor-pointer select-none text-[11px] text-slate-300">
@@ -2141,6 +2156,8 @@ export default function ParticipantsPage() {
                     <option value="LUNAS">LUNAS (Langsung Diberi Akses & G-BT)</option>
                     <option value="PENDING">PENDING (Menunggu Pembayaran)</option>
                     <option value="MENUNGGU_VALIDASI">MENUNGGU VALIDASI</option>
+                    <option value="REVISI_BUKTI">PENGAJUAN ULANG</option>
+                    <option value="DITOLAK">DITOLAK</option>
                   </select>
                 </div>
               </div>

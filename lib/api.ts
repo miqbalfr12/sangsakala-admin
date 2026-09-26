@@ -2,7 +2,21 @@ const API_BASE = process.env.NEXT_PUBLIC_API_URL || "http://localhost:4000";
 
 export function getStoredToken(): string | null {
   if (typeof window === "undefined") return null;
-  return localStorage.getItem("sangsakala_admin_token");
+  let token = localStorage.getItem("sangsakala_admin_token");
+  if (!token) {
+    const match = document.cookie.match(/(?:^|;\s*)sangsakala_admin_token=([^;]*)/);
+    if (match && match[1]) {
+      try {
+        token = decodeURIComponent(match[1]);
+        if (token) {
+          localStorage.setItem("sangsakala_admin_token", token);
+        }
+      } catch (e) {
+        token = match[1];
+      }
+    }
+  }
+  return token;
 }
 
 export function syncAdminCookie() {
@@ -40,11 +54,19 @@ export function clearStoredToken() {
   const hostname = window.location.hostname;
   const isProd = hostname.endsWith("sangsakala.com");
   const securePart = isProd || window.location.protocol === "https:" ? "; Secure" : "";
+  
+  // Hapus cookie root
   document.cookie = `sangsakala_admin_token=; path=/; max-age=0${securePart}; SameSite=Lax`;
   document.cookie = `sangsakala_admin_role=; path=/; max-age=0${securePart}; SameSite=Lax`;
+  document.cookie = `sangsakala_admin_user=; path=/; max-age=0${securePart}; SameSite=Lax`;
+  document.cookie = `sangsakala_admin_name=; path=/; max-age=0${securePart}; SameSite=Lax`;
+
+  // Hapus cookie domain level .sangsakala.com
   if (isProd) {
     document.cookie = `sangsakala_admin_token=; path=/; domain=.sangsakala.com; max-age=0${securePart}; SameSite=Lax`;
     document.cookie = `sangsakala_admin_role=; path=/; domain=.sangsakala.com; max-age=0${securePart}; SameSite=Lax`;
+    document.cookie = `sangsakala_admin_user=; path=/; domain=.sangsakala.com; max-age=0${securePart}; SameSite=Lax`;
+    document.cookie = `sangsakala_admin_name=; path=/; domain=.sangsakala.com; max-age=0${securePart}; SameSite=Lax`;
   }
 }
 
