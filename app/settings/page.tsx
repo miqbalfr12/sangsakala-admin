@@ -30,6 +30,9 @@ import {
   MessageSquare,
   Send,
   Trash2,
+  CreditCard,
+  Save,
+  IdCard,
 } from "lucide-react";
 import { toast } from "sonner";
 import { sortCategoriesCanonical } from "@/lib/categoryOrder";
@@ -66,6 +69,12 @@ export default function SettingsPage() {
   const [activeEventSlug, setActiveEventSlug] = useState<string>("");
   const [loadingEvents, setLoadingEvents] = useState(true);
   const [switchingEvent, setSwitchingEvent] = useState(false);
+  const [eventConfigForm, setEventConfigForm] = useState({
+    ktaRequirement: "NOT_REQUIRED",
+    paymentMethod: "MANUAL",
+    evaluationTagLabel: "",
+  });
+  const [savingEventConfig, setSavingEventConfig] = useState(false);
 
   // Stage Controller State
   const [stages, setStages] = useState<StageCategory[]>([]);
@@ -264,6 +273,44 @@ export default function SettingsPage() {
     loadMaintenance();
     loadBroadcastConfig();
   }, []);
+
+  useEffect(() => {
+    const current = eventsList.find((e) => e.slug === activeEventSlug);
+    if (current) {
+      setEventConfigForm({
+        ktaRequirement: current.ktaRequirement || "NOT_REQUIRED",
+        paymentMethod: current.paymentMethod || "MANUAL",
+        evaluationTagLabel: current.evaluationTagLabel || "",
+      });
+    }
+  }, [eventsList, activeEventSlug]);
+
+  const handleSaveEventConfig = async () => {
+    const current = eventsList.find((e) => e.slug === activeEventSlug);
+    if (!current) return;
+    setSavingEventConfig(true);
+    const toastId = toast.loading("Menyimpan konfigurasi KTA & Pembayaran...");
+    try {
+      const res = await fetchApi(`/admin/events/${current.id}`, {
+        method: "PATCH",
+        body: JSON.stringify(eventConfigForm),
+      });
+      if (res.success) {
+        toast.success(res.message || "Konfigurasi event berhasil disimpan!", { id: toastId });
+        setEventsList((prev) =>
+          prev.map((e) =>
+            e.id === current.id ? { ...e, ...eventConfigForm } : e
+          )
+        );
+      } else {
+        toast.error(res.message || "Gagal menyimpan konfigurasi", { id: toastId });
+      }
+    } catch {
+      toast.error("Terjadi kesalahan jaringan", { id: toastId });
+    } finally {
+      setSavingEventConfig(false);
+    }
+  };
 
   const handleToggleStage = async (
     catId: string,
@@ -537,6 +584,98 @@ export default function SettingsPage() {
                 <div className="flex items-center gap-1.5 mt-0.5 text-emerald-400 font-semibold">
                   <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
                   <span>{currentEv.status.toUpperCase()} (Tersambung)</span>
+                </div>
+              </div>
+            </div>
+          );
+        })()}
+
+        {/* Konfigurasi KTA & Pembayaran Event */}
+        {(() => {
+          const currentEv = eventsList.find((e) => e.slug === activeEventSlug);
+          if (!currentEv) return null;
+          return (
+            <div className="mt-4 pt-4 border-t border-slate-800 space-y-4">
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-2 text-sm font-bold text-white">
+                  <CreditCard className="w-4 h-4 text-emerald-400" />
+                  <span>Pengaturan KTA & Gateway Pembayaran Event</span>
+                </div>
+                <button
+                  type="button"
+                  onClick={handleSaveEventConfig}
+                  disabled={savingEventConfig}
+                  className="flex items-center gap-1.5 px-3 py-1.5 bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white rounded-lg text-xs font-semibold shadow-md transition-colors"
+                >
+                  <Save className="w-3.5 h-3.5" />
+                  {savingEventConfig ? "Menyimpan..." : "Simpan Perubahan"}
+                </button>
+              </div>
+
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+                {/* KTA Requirement */}
+                <div className="bg-slate-950/50 p-3 rounded-xl border border-slate-800/80">
+                  <label className="text-[11px] font-bold text-slate-400 uppercase tracking-wider block mb-1">
+                    Kebijakan KTA Peserta
+                  </label>
+                  <select
+                    value={eventConfigForm.ktaRequirement}
+                    onChange={(e) =>
+                      setEventConfigForm((prev) => ({ ...prev, ktaRequirement: e.target.value }))
+                    }
+                    className="w-full bg-slate-900 border border-slate-700 text-white text-xs rounded-lg px-2.5 py-2 focus:ring-1 focus:ring-emerald-500"
+                  >
+                    <option value="NOT_REQUIRED">Tidak Perlu KTA (Bebas Umum)</option>
+                    <option value="REQUIRED">Wajib KTA Aktif (Khusus Anggota)</option>
+                    <option value="HYBRID">Hybrid (Terbuka + Tagging Evaluasi)</option>
+                  </select>
+                  <p className="text-[10px] text-slate-500 mt-1">
+                    {eventConfigForm.ktaRequirement === "NOT_REQUIRED" && "Peserta tidak divalidasi status KTA-nya."}
+                    {eventConfigForm.ktaRequirement === "REQUIRED" && "Hanya pemegang KTA valid yang bisa mendaftar."}
+                    {eventConfigForm.ktaRequirement === "HYBRID" && "Semua boleh daftar. Pemegang KTA aktif otomatis ditandai seleksi."}
+                  </p>
+                </div>
+
+                {/* Payment Method */}
+                <div className="bg-slate-950/50 p-3 rounded-xl border border-slate-800/80">
+                  <label className="text-[11px] font-bold text-slate-400 uppercase tracking-wider block mb-1">
+                    Metode Pembayaran
+                  </label>
+                  <select
+                    value={eventConfigForm.paymentMethod}
+                    onChange={(e) =>
+                      setEventConfigForm((prev) => ({ ...prev, paymentMethod: e.target.value }))
+                    }
+                    className="w-full bg-slate-900 border border-slate-700 text-white text-xs rounded-lg px-2.5 py-2 focus:ring-1 focus:ring-emerald-500"
+                  >
+                    <option value="PAYMENT_GATEWAY">DOKU Gateway (QRIS / VA / E-Wallet)</option>
+                    <option value="HYBRID">Hybrid (DOKU Gateway & Transfer Manual)</option>
+                    <option value="MANUAL">Manual Transfer (Upload Bukti Bayar)</option>
+                  </select>
+                  <p className="text-[10px] text-slate-500 mt-1">
+                    {eventConfigForm.paymentMethod === "PAYMENT_GATEWAY" && "Peserta membayar via popup DOKU Checkout."}
+                    {eventConfigForm.paymentMethod === "HYBRID" && "Peserta dapat memilih bayar via DOKU atau transfer rekening."}
+                    {eventConfigForm.paymentMethod === "MANUAL" && "Verifikasi manual oleh panitia dengan cek mutasi bank."}
+                  </p>
+                </div>
+
+                {/* Evaluation Tag Label */}
+                <div className="bg-slate-950/50 p-3 rounded-xl border border-slate-800/80">
+                  <label className="text-[11px] font-bold text-slate-400 uppercase tracking-wider block mb-1">
+                    Label Tagging Evaluasi (Jika Hybrid)
+                  </label>
+                  <input
+                    type="text"
+                    value={eventConfigForm.evaluationTagLabel}
+                    onChange={(e) =>
+                      setEventConfigForm((prev) => ({ ...prev, evaluationTagLabel: e.target.value }))
+                    }
+                    placeholder="Contoh: SELEKCAB"
+                    className="w-full bg-slate-900 border border-slate-700 text-white text-xs rounded-lg px-2.5 py-2 focus:ring-1 focus:ring-emerald-500 placeholder-slate-600"
+                  />
+                  <p className="text-[10px] text-slate-500 mt-1">
+                    Tag yang disematkan ke peserta ber-KTA aktif saat mendaftar event ini.
+                  </p>
                 </div>
               </div>
             </div>

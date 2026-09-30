@@ -17,6 +17,7 @@ import {
   UserCheck,
   BarChart3,
   History,
+  ShieldCheck,
 } from "lucide-react";
 import { clearStoredToken, getStoredUser } from "@/lib/api";
 import { useEffect, useState } from "react";
@@ -24,6 +25,7 @@ import { useEffect, useState } from "react";
 const NAV_ITEMS = [
   { label: "Dashboard", href: "/", icon: LayoutDashboard },
   { label: "Peserta", href: "/participants", icon: Users },
+  { label: "Manajemen KTA", href: "/kta", icon: ShieldCheck },
   { label: "Rekapitulasi", href: "/recap", icon: BarChart3 },
   { label: "Log Aktivitas", href: "/activity-logs", icon: History },
   { label: "User Panitia", href: "/users", icon: UserCheck },
