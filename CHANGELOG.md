@@ -4,7 +4,7 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [2.0.0] - 2026-10-01
+## [2.55.40] - 2026-10-01
 ### Added
 - Initial production release of Sangsakala Admin Dashboard Gen-2.
 - JWT and Master PIN security layer for administrative operations.
