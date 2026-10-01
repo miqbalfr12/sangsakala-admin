@@ -107,6 +107,11 @@ export default function Sidebar() {
           <LogOut className="w-4 h-4" />
           <span>Keluar Sesi</span>
         </button>
+
+        <div className="mt-3 pt-2 border-t border-slate-800/60 flex items-center justify-between text-[10px] font-mono text-slate-500">
+          <span>SANGSAKALA ADMIN</span>
+          <span className="px-1.5 py-0.5 rounded bg-slate-800 text-slate-400 font-semibold border border-slate-700/50">v2.0.0</span>
+        </div>
       </div>
     </aside>
   );
