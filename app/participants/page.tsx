@@ -115,7 +115,6 @@ export default function ParticipantsPage() {
   const [saving, setSaving] = useState(false);
   const [addingCat, setAddingCat] = useState(false);
   const [removingCatId, setRemovingCatId] = useState<string | null>(null);
-  const [syncing, setSyncing] = useState(false);
 
   // Bukti Modal State
   const [buktiModal, setBuktiModal] = useState<{
@@ -618,35 +617,6 @@ export default function ParticipantsPage() {
     }
   };
 
-  const handleSyncSpreadsheet = async () => {
-    if (
-      !confirm(
-        "Tarik data pendaftar terbaru dari Google Spreadsheet ke database?\nData baru akan otomatis dimasukkan dan disusunkan nomor G-BT jika lunas."
-      )
-    ) {
-      return;
-    }
-
-    setSyncing(true);
-    const toastId = toast.loading("Sedang menyinkronkan data pendaftar dari Google Spreadsheet...");
-    try {
-      const res = await fetchApi("/admin/sync-participants", {
-        method: "POST",
-      });
-
-      if (res.success) {
-        toast.success(res.message || "Sinkronisasi berhasil!", { id: toastId, duration: 6000 });
-        await loadData();
-      } else {
-        toast.error(res.message || "Gagal menyinkronkan data", { id: toastId });
-      }
-    } catch (err: any) {
-      toast.error("Terjadi kesalahan jaringan saat sinkronisasi", { id: toastId });
-    } finally {
-      setSyncing(false);
-    }
-  };
-
   return (
     <div className="space-y-6">
       {/* Header */}
@@ -680,7 +650,7 @@ export default function ParticipantsPage() {
 
           <button
             onClick={loadData}
-            disabled={loading || syncing}
+            disabled={loading}
             className="flex items-center gap-2 bg-slate-800 hover:bg-slate-700 text-slate-200 px-3.5 py-2 rounded-lg text-xs font-semibold border border-slate-700 transition-all"
           >
             <RefreshCw className={`w-3.5 h-3.5 ${loading ? "animate-spin" : ""}`} />
