@@ -7,10 +7,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [2.55.40] - 2026-10-01
 ### Added
 - Initial production release of Sangsakala Admin Dashboard Gen-2.
-- JWT and Master PIN security layer for administrative operations.
-- G-BT (Gelanggang & Bantalan) management module for live tournament field operations.
-- Real-time queue and scorecard data entry with Redis locking.
-- 1v1 automated bracket generator and shoot-off decision modal.
-- Document and scorecard PDF printing module.
-- Participant management, payment verification, and KTA administrative controls.
+- Built on Next.js 16 and Tailwind CSS v4 with tactical cyber command center UI.
+- JWT and Master PIN security layer for administrative and panitia operations.
+- G-BT (Gelanggang & Bantalan) visual field manager for live tournament target allocation.
+- Document Print Center (Pusat Cetak Dokumen) for official scoring sheets, ID cards/etiket, and certificates.
+- Real-time queue and scorecard data entry with Redis locking and queue photo preview modal.
+- 1v1 automated elimination bracket generator with interactive live stage toggle controls.
+- Participant management with inline editing, No. KTA support, and DOKU checkout popup integration.
+- Category Sheet Excel and CSV export with No. KTA column and canonical category ordering.
+- Active tournament event switcher in navbar and settings module for multi-event operations.
+- Certificate configuration manager with release controller, HD background upload, and dual QR verification.
 - Version badge `v2.0.0` integrated into admin sidebar navigation.
+
+### Fixed & Refactored
+- Complete elimination of Google Apps Script and Google Sheets dependencies (PostgreSQL 16 SSOT).
+- Fixed ERR_TOO_MANY_REDIRECTS and enhanced participant payment status badges.
+- Balanced dual QR sizes and reduced print margins to standard 10mm for ID card sleeves.
+- Enforced strict multi-event isolation across queue, participant, and ranking controllers.
+- Auto-save uploaded certificate background images with interactive bottom save bar.
