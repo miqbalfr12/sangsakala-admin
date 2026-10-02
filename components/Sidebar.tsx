@@ -26,6 +26,7 @@ const NAV_ITEMS = [
   { label: "Dashboard", href: "/", icon: LayoutDashboard },
   { label: "Peserta", href: "/participants", icon: Users },
   { label: "Manajemen KTA", href: "/kta", icon: ShieldCheck },
+  { label: "Master Klub", href: "/clubs", icon: Target }, // Menambahkan Master Klub
   { label: "Rekapitulasi", href: "/recap", icon: BarChart3 },
   { label: "Log Aktivitas", href: "/activity-logs", icon: History },
   { label: "User Panitia", href: "/users", icon: UserCheck },
