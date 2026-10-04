@@ -280,7 +280,7 @@ export default function BracketPage() {
             <Swords className="w-3.5 h-3.5 text-blue-400" />
             <span>Format Aduan:</span>
             <strong className="text-slate-200 font-semibold bg-slate-950 px-2 py-0.5 rounded border border-slate-800">
-              {activeCat?.rambahanAduan || 2} Rambahan @ {activeCat?.arrowAduan || 6} Arrow ({activeCat?.penilaianAduan || "Total Poin"})
+              {activeCat?.rambahanAduan || 2} Rambahan @ {activeCat?.arrowAduan || 6} Arrow ({activeCat?.penilaianAduan === "Total Poin" ? "Akumulasi Total Skor" : (activeCat?.penilaianAduan || "Akumulasi Total Skor")})
             </strong>
           </div>
         </div>

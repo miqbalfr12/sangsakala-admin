@@ -974,14 +974,13 @@ export default function GbtManagerPage() {
                     </div>
 
                     <div>
-                      <label className="block text-slate-400 mb-1">Penilaian</label>
+                      <label className="block text-slate-400 mb-1">Sistem Penilaian</label>
                       <select
-                        value={configForm.penilaianAduan}
+                        value={configForm.penilaianAduan || "Total Poin"}
                         onChange={(e) => setConfigForm({ ...configForm, penilaianAduan: e.target.value })}
-                        className="w-full bg-slate-900 border border-slate-800 rounded-lg px-2 py-1.5 text-sm text-white focus:outline-none focus:border-blue-500"
+                        className="w-full bg-slate-900 border border-slate-800 rounded-lg px-2 py-1.5 text-xs text-white focus:outline-none focus:border-blue-500"
                       >
-                        <option value="Total Poin">Total Poin</option>
-                        <option value="Set System">Set System</option>
+                        <option value="Total Poin">Akumulasi Total Skor (Cumulative Score)</option>
                       </select>
                     </div>
                   </div>
