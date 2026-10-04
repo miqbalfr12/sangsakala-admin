@@ -67,7 +67,7 @@ export default function GbtManagerPage() {
 
     // Aduan
     quotaAduan: 8,
-    penilaianAduan: "Total Poin",
+    penilaianAduan: "Akumulasi Total Skor",
     rambahanAduan: 2,
     arrowAduan: 6,
     targetPerBantalanAduan: 2,
@@ -101,7 +101,7 @@ export default function GbtManagerPage() {
         isEliminasiDirect: Boolean(cat?.isEliminasiDirect),
 
         quotaAduan: cat?.quotaAduan ?? 8,
-        penilaianAduan: cat?.penilaianAduan ?? "Total Poin",
+        penilaianAduan: cat?.penilaianAduan ?? "Akumulasi Total Skor",
         rambahanAduan: cat?.rambahanAduan ?? 2,
         arrowAduan: cat?.arrowAduan ?? 6,
         targetPerBantalanAduan: cat?.targetPerBantalanAduan ?? 2,
@@ -976,11 +976,11 @@ export default function GbtManagerPage() {
                     <div>
                       <label className="block text-slate-400 mb-1">Sistem Penilaian</label>
                       <select
-                        value={configForm.penilaianAduan || "Total Poin"}
+                        value={configForm.penilaianAduan || "Akumulasi Total Skor"}
                         onChange={(e) => setConfigForm({ ...configForm, penilaianAduan: e.target.value })}
                         className="w-full bg-slate-900 border border-slate-800 rounded-lg px-2 py-1.5 text-xs text-white focus:outline-none focus:border-blue-500"
                       >
-                        <option value="Total Poin">Akumulasi Total Skor (Cumulative Score)</option>
+                        <option value="Akumulasi Total Skor">Akumulasi Total Skor</option>
                       </select>
                     </div>
                   </div>
