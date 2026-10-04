@@ -41,17 +41,33 @@ export default function FieldMinimap50({
     });
   };
 
+  // Helper deteksi gender yang akurat & robust
+  const isGenderPutri = (name: string = "", slug: string = "") => {
+    const n = (name || "").toLowerCase();
+    const s = (slug || "").toLowerCase();
+    return (
+      n.includes("putri") ||
+      /\bpi\b/.test(n) ||
+      n.includes("-pi") ||
+      n.includes(" pi") ||
+      s.includes("putri") ||
+      /\bpi\b/.test(s) ||
+      s.includes("-pi") ||
+      s.endsWith("pi")
+    );
+  };
+
   // Cek kategori apa yang menempati bantalan ini
   const getButtAssignment = (num: number) => {
-    // 1. Kategori yang sedang aktif diedit
+    // 1. Kategori yang sedang aktif diedit (Highlighted dengan Ring)
     if (activeButtsCount > 0 && num >= startBantalan && num <= currentEnd) {
-      const isPi = categorySlug.toLowerCase().includes("pi") || categoryName.toLowerCase().includes("putri");
+      const isPi = isGenderPutri(categoryName, categorySlug);
       return {
         type: "CURRENT",
         name: categoryName,
         bgClass: isPi
-          ? "bg-pink-600 text-white border-pink-700"
-          : "bg-sky-600 text-white border-sky-700",
+          ? "bg-pink-600 text-white border-pink-700 ring-2 ring-pink-400 ring-offset-1 font-bold shadow-sm"
+          : "bg-sky-600 text-white border-sky-700 ring-2 ring-sky-400 ring-offset-1 font-bold shadow-sm",
         badge: isPi ? "PI" : "PA",
       };
     }
@@ -59,17 +75,26 @@ export default function FieldMinimap50({
     // 2. Kategori lain di gelombang yang sama
     for (const oc of allWaveCategories) {
       if (num >= oc.startBantalan && num <= oc.endBantalan) {
-        const isOcPi = oc.slug?.toLowerCase().includes("pi") || oc.name?.toLowerCase().includes("putri");
-        const isOcPa = oc.slug?.toLowerCase().includes("pa") || oc.name?.toLowerCase().includes("putra");
-        const isOcAduan = oc.name?.toLowerCase().includes("aduan") || (oc as any).stage === "ADUAN";
+        const isOcPi = isGenderPutri(oc.name, oc.slug);
+        const isOcAduan =
+          oc.name?.toLowerCase().includes("aduan") ||
+          (oc as any).stage === "ADUAN" ||
+          oc.name?.includes("Besar") ||
+          oc.name?.includes("Semifinal") ||
+          oc.name?.includes("Final");
         const badge = isOcAduan
-          ? (isOcPi ? "ADU-PI" : isOcPa ? "ADU-PA" : "ADU")
-          : (isOcPi ? "PI" : isOcPa ? "PA" : oc.slug?.toUpperCase().slice(0, 4) || "CAT");
+          ? (isOcPi ? "ADU-PI" : "ADU-PA")
+          : (isOcPi ? "ELIM-PI" : "ELIM-PA");
+
+        // Warna gender konsisten 100%: Putri = Pink, Putra = Sky
+        const defaultGenderColor = isOcPi
+          ? "bg-pink-600/85 text-white border-pink-700"
+          : "bg-sky-600/85 text-white border-sky-700";
 
         return {
           type: "OTHER",
           name: oc.name,
-          bgClass: oc.color || "bg-indigo-600 text-white border-indigo-700",
+          bgClass: oc.color || defaultGenderColor,
           badge,
         };
       }
@@ -96,23 +121,19 @@ export default function FieldMinimap50({
           </span>
         </div>
 
-        {/* Legend */}
+        {/* Legend Konsisten Berbasis Gender */}
         <div className="flex items-center gap-3 text-xs">
           <div className="flex items-center gap-1.5">
-            <span className="w-3 h-3 rounded bg-sky-600 inline-block"></span>
+            <span className="w-3 h-3 rounded bg-sky-600 inline-block border border-sky-700"></span>
             <span className="text-slate-600 font-medium">Putra (PA)</span>
           </div>
           <div className="flex items-center gap-1.5">
-            <span className="w-3 h-3 rounded bg-pink-600 inline-block"></span>
+            <span className="w-3 h-3 rounded bg-pink-600 inline-block border border-pink-700"></span>
             <span className="text-slate-600 font-medium">Putri (PI)</span>
           </div>
           <div className="flex items-center gap-1.5">
-            <span className="w-3 h-3 rounded bg-purple-600 inline-block"></span>
-            <span className="text-slate-600 font-medium">Aduan</span>
-          </div>
-          <div className="flex items-center gap-1.5">
             <span className="w-3 h-3 rounded bg-slate-200 border border-slate-300 inline-block"></span>
-            <span className="text-slate-500 font-medium">GAP (Buffer Tengah)</span>
+            <span className="text-slate-500 font-medium">GAP (Buffer Kosong)</span>
           </div>
           {buttCollisions.length > 0 && (
             <div className="flex items-center gap-1.5 text-rose-600 font-bold animate-pulse">

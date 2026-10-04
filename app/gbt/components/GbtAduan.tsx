@@ -875,7 +875,9 @@ export default function GbtAduan({
                             slug: c.slug,
                             startBantalan: rSb,
                             endBantalan: rSb + r.count - 1,
-                            color: "bg-purple-600 text-white border-purple-700",
+                            color: c.slug?.includes("pi") || c.name?.toLowerCase().includes("putri")
+                              ? "bg-pink-600 text-white border-pink-700"
+                              : "bg-sky-600 text-white border-sky-700",
                           });
                         }
                       }

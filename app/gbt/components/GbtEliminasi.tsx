@@ -620,19 +620,36 @@ export default function GbtEliminasi({
               data?.waveCategories && data.waveCategories.length > 0
                 ? data.waveCategories
                 : categories
-                    .filter((c: any) => c.id !== selectedCatId && (c.gelombangEliminasi || 1) === gelombang)
-                    .map((c: any) => {
-                      const start = c.startBantalanEliminasi || 1;
-                      const count = Math.ceil((c.kuotaEliminasi || 32) / 2);
-                      return {
-                        name: `${c.name} (Eliminasi)`,
-                        slug: c.slug,
-                        startBantalan: start,
-                        endBantalan: start + count - 1,
-                        color: c.slug?.includes("pi") || c.name?.toLowerCase().includes("putri")
-                          ? "bg-pink-600 text-white border-pink-700"
-                          : "bg-sky-600 text-white border-sky-700",
-                      };
+                    .filter((c: any) => c.id !== selectedCatId)
+                    .flatMap((c: any) => {
+                      const list: any[] = [];
+                      if ((c.gelombangEliminasi || 1) === gelombang) {
+                        const start = c.startBantalanEliminasi || 1;
+                        const count = Math.ceil((c.kuotaEliminasi || 32) / 2);
+                        list.push({
+                          name: `${c.name} (Eliminasi)`,
+                          slug: c.slug,
+                          startBantalan: start,
+                          endBantalan: start + count - 1,
+                          color: c.slug?.includes("pi") || c.name?.toLowerCase().includes("putri")
+                            ? "bg-pink-600 text-white border-pink-700"
+                            : "bg-sky-600 text-white border-sky-700",
+                        });
+                      }
+                      if (c.gelombangAduan === gelombang) {
+                        const start = c.startBantalanAduan || 1;
+                        const count = Math.ceil((c.quotaAduan || 16) / 2);
+                        list.push({
+                          name: `${c.name} (Aduan)`,
+                          slug: c.slug,
+                          startBantalan: start,
+                          endBantalan: start + count - 1,
+                          color: c.slug?.includes("pi") || c.name?.toLowerCase().includes("putri")
+                            ? "bg-pink-600 text-white border-pink-700"
+                            : "bg-sky-600 text-white border-sky-700",
+                        });
+                      }
+                      return list;
                     })
             }
           />
