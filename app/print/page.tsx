@@ -17,9 +17,12 @@ import {
  Square,
  Check,
  X,
+ Settings,
+ Save,
 } from "lucide-react";
 import {toast} from "sonner";
 import {sortCategoriesCanonical} from "@/lib/categoryOrder";
+import CertificateSettingsCard from "@/components/CertificateSettingsCard";
 
 // Enkripsi Sandi Geser Caesar Cipher (+3) Salt SS26 persis GenerateScoringSheet.js
 const SECRET_KEY = "SS26";
@@ -64,6 +67,10 @@ export default function PrintCenterPage() {
  const [aduanMatches, setAduanMatches] = useState<any[]>([]);
  const [namaWasit, setNamaWasit] = useState("");
  const [showCertBg, setShowCertBg] = useState(true);
+ const [certificateConfig, setCertificateConfig] = useState<any>(null);
+ const [isCertSettingsOpen, setIsCertSettingsOpen] = useState(false);
+ const [activeEventSlug, setActiveEventSlug] = useState("");
+ const [activeEventName, setActiveEventName] = useState("");
  const [slots, setSlots] = useState<any[]>([]);
  const [loading, setLoading] = useState(false);
  const [editedJuara, setEditedJuara] = useState<Record<string, string>>({});
@@ -153,9 +160,23 @@ export default function PrintCenterPage() {
   }
  };
 
- useEffect(() => {
-  loadCategories();
- }, []);
+  const loadCertificateConfig = async () => {
+   try {
+    const res = await fetchApi("/admin/certificate-config");
+    if (res.success && res.certificate) {
+     setCertificateConfig(res.certificate);
+     if (res.eventSlug) setActiveEventSlug(res.eventSlug);
+     if (res.eventName) setActiveEventName(res.eventName);
+    }
+   } catch (err: any) {
+    console.error("Gagal memuat konfigurasi e-sertifikat:", err);
+   }
+  };
+
+  useEffect(() => {
+   loadCategories();
+   loadCertificateConfig();
+  }, []);
 
  useEffect(() => {
   if (selectedCatId) {
@@ -534,15 +555,24 @@ export default function PrintCenterPage() {
 
      <div className="flex gap-3">
       {docType === "certificate" && (
-       <button
-        onClick={() => setShowCertBg(!showCertBg)}
-        className={`flex items-center gap-2 px-4 py-2.5 rounded-xl text-sm font-semibold transition-all self-start active:scale-95 ${
-         showCertBg
-          ? "bg-rose-600 text-white"
-          : "bg-slate-800 text-slate-300 border border-slate-700"
-        }`}>
-        <span>{showCertBg ? "Background ON" : "Background OFF"}</span>
-       </button>
+       <>
+        <button
+         onClick={() => setIsCertSettingsOpen(true)}
+         className="flex items-center gap-2 bg-slate-800 hover:bg-slate-700 text-amber-300 border border-slate-700 px-4 py-2.5 rounded-xl text-sm font-semibold transition-all self-start active:scale-95 shadow-sm"
+         title="Buka Pengaturan E-Sertifikat & Penandatangan Resmi">
+         <Settings className="w-4 h-4 text-amber-400" />
+         <span>Pengaturan E-Sertifikat</span>
+        </button>
+        <button
+         onClick={() => setShowCertBg(!showCertBg)}
+         className={`flex items-center gap-2 px-4 py-2.5 rounded-xl text-sm font-semibold transition-all self-start active:scale-95 ${
+          showCertBg
+           ? "bg-rose-600 text-white"
+           : "bg-slate-800 text-slate-300 border border-slate-700"
+         }`}>
+         <span>{showCertBg ? "Background ON" : "Background OFF"}</span>
+        </button>
+       </>
       )}
       <button
        onClick={handlePrint}
@@ -1289,6 +1319,35 @@ export default function PrintCenterPage() {
             .join(" ")
         : "-";
 
+      // Ambil konfigurasi dinamis e-sertifikat (atau fallback bawaan)
+      const bgCert = certificateConfig?.bgCert || "/bg-sertifikat-ihc-01.png";
+      const eventTitle = certificateConfig?.eventTitle || "INDONESIA HORSEBOW COMPETITION 2026";
+      const eventDateLocation = certificateConfig?.eventDateLocation || (
+       <>
+        yang diselenggarakan pada tanggal 19 September 2026
+        <br />
+        di Stadion Sepakbola Jayaraga, Kabupaten Garut
+       </>
+      );
+      const signer1 = {
+       name: certificateConfig?.signerPelaksana?.name || "LIA NURLAELA",
+       title: certificateConfig?.signerPelaksana?.title || "KETUA PELAKSANA",
+       date: certificateConfig?.signerPelaksana?.date || "19 September 2026",
+       logoUrl: certificateConfig?.signerPelaksana?.logoUrl || "/logo-ihc.png",
+      };
+      const signer2 = {
+       name: certificateConfig?.signerPengcab?.name || "ALIF FIRMANSYAH",
+       title: certificateConfig?.signerPengcab?.title || "KETUA PENGCAB FESPATI GARUT",
+       date: certificateConfig?.signerPengcab?.date || "19 September 2026",
+       logoUrl: certificateConfig?.signerPengcab?.logoUrl || "/logo-fespati-garut.png",
+      };
+      const signer3 = {
+       name: certificateConfig?.signerJuri?.name || "",
+       title: certificateConfig?.signerJuri?.title || "KOMITE WASIT & JURI PERTANDINGAN",
+       date: certificateConfig?.signerJuri?.date || "19 September 2026",
+       logoUrl: certificateConfig?.signerJuri?.logoUrl || "/logo-ihc.png",
+      };
+
       return (
        <div key={slot.pCatId || idx} className="flex gap-6 items-start mb-10 print:mb-0 print:block">
         {/* Edit Panel - Screen Only */}
@@ -1333,9 +1392,9 @@ export default function PrintCenterPage() {
          }}
         />
 
-        {showCertBg && (
+        {showCertBg && bgCert && (
          <img
-          src="/bg-sertifikat-ihc-01.png"
+          src={bgCert.startsWith("http") || bgCert.startsWith("/") ? bgCert : `https://api.sangsakala.com${bgCert}`}
           alt="Background"
           className="absolute inset-0 w-full h-full object-cover z-0"
          />
@@ -1418,7 +1477,7 @@ export default function PrintCenterPage() {
           {participantName}
          </div>
 
-         {/* INDONESIA HORSEBOW COMPETITION 2026 — Poppins Bold */}
+         {/* Judul Event — Poppins Bold */}
          <div
           className="absolute text-black"
           style={{
@@ -1429,12 +1488,12 @@ export default function PrintCenterPage() {
            fontSize: "11pt",
            letterSpacing: "0.5px",
           }}>
-          INDONESIA HORSEBOW COMPETITION 2026
+          {eventTitle}
          </div>
 
          {/* Sub-text: tempat & tanggal — Poppins Light Italic */}
          <div
-          className="absolute text-slate-800"
+          className="absolute text-slate-800 whitespace-pre-line"
           style={{
            top: "59%",
            left: "7%",
@@ -1444,9 +1503,7 @@ export default function PrintCenterPage() {
            fontSize: "9.5pt",
            lineHeight: 1.6,
           }}>
-          yang diselenggarakan pada tanggal 19 September 2026
-          <br />
-          di Stadion Sepakbola Jayaraga, Kabupaten Garut
+          {eventDateLocation}
          </div>
 
          {/* Tanggal — Poppins SemiBold */}
@@ -1459,7 +1516,7 @@ export default function PrintCenterPage() {
            fontWeight: 600,
            fontSize: "10.5pt",
           }}>
-          19 September 2026
+          {signer1.date || signer2.date || "19 September 2026"}
          </div>
 
          {/* Tanda Tangan - Ketua Pelaksana */}
@@ -1472,8 +1529,8 @@ export default function PrintCenterPage() {
            fontSize: "9pt",
            lineHeight: 1.4,
           }}>
-          <div style={{fontWeight: 700}}>LIA NURLAELA</div>
-          <div style={{fontWeight: 400, fontSize: "8pt"}}>KETUA PELAKSANA</div>
+          <div style={{fontWeight: 700}}>{signer1.name}</div>
+          <div style={{fontWeight: 400, fontSize: "8pt"}}>{signer1.title}</div>
          </div>
 
          {/* Tanda Tangan - Ketua Pengcab */}
@@ -1486,11 +1543,29 @@ export default function PrintCenterPage() {
            fontSize: "9pt",
            lineHeight: 1.4,
           }}>
-          <div style={{fontWeight: 700}}>ALIF FIRMANSYAH</div>
+          <div style={{fontWeight: 700}}>{signer2.name}</div>
           <div style={{fontWeight: 400, fontSize: "8pt"}}>
-           KETUA PENGCAB FESPATI GARUT
+           {signer2.title}
           </div>
          </div>
+
+         {/* Tanda Tangan - Dewan Wasit/Juri (Jika ada nama) */}
+         {signer3.name && (
+          <div
+           className="absolute text-black"
+           style={{
+            top: "82%",
+            left: "47%",
+            fontFamily: "'Poppins', sans-serif",
+            fontSize: "9pt",
+            lineHeight: 1.4,
+           }}>
+           <div style={{fontWeight: 700}}>{signer3.name}</div>
+           <div style={{fontWeight: 400, fontSize: "8pt"}}>
+            {signer3.title}
+           </div>
+          </div>
+         )}
 
          {/* Footer — Poppins Light Italic */}
          <div
@@ -1737,6 +1812,27 @@ export default function PrintCenterPage() {
          </div>
         );
        })}
+       </div>
+      </div>
+     )}
+
+    {/* MODAL PENGATURAN E-SERTIFIKAT & PENANDATANGAN RESMI */}
+    {isCertSettingsOpen && (
+     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm overflow-y-auto">
+      <div className="relative w-full max-w-5xl my-8 bg-slate-900 border border-slate-800 rounded-2xl shadow-2xl p-6 max-h-[90vh] overflow-y-auto">
+       <button
+        onClick={() => {
+         setIsCertSettingsOpen(false);
+         loadCertificateConfig();
+        }}
+        className="absolute top-4 right-4 p-2 text-slate-400 hover:text-white rounded-lg bg-slate-800 hover:bg-slate-700 cursor-pointer z-10 transition-colors"
+        title="Tutup Modal">
+        <X className="w-5 h-5" />
+       </button>
+       <CertificateSettingsCard
+        activeEventSlug={activeEventSlug || "indonesia-horsebow-competition-2026"}
+        eventName={activeEventName || "Turnamen Panahan"}
+       />
       </div>
      </div>
     )}

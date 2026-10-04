@@ -63,6 +63,7 @@ export default function GbtManagerPage() {
     maxBantalanEliminasi: 50,
     targetPerBantalanEliminasi: 2,
     startBantalanEliminasi: 1,
+    isEliminasiDirect: false,
 
     // Aduan
     quotaAduan: 8,
@@ -72,6 +73,7 @@ export default function GbtManagerPage() {
     targetPerBantalanAduan: 2,
     maxBantalanAduan: 50,
     startBantalanAduan: 1,
+    isAduanDirect: false,
 
     autoRepack: true,
   });
@@ -96,6 +98,7 @@ export default function GbtManagerPage() {
         maxBantalanEliminasi: cat?.maxBantalanEliminasi ?? 50,
         targetPerBantalanEliminasi: cat?.targetPerBantalanEliminasi ?? 2,
         startBantalanEliminasi: cat?.startBantalanEliminasi ?? 1,
+        isEliminasiDirect: Boolean(cat?.isEliminasiDirect),
 
         quotaAduan: cat?.quotaAduan ?? 8,
         penilaianAduan: cat?.penilaianAduan ?? "Total Poin",
@@ -104,6 +107,7 @@ export default function GbtManagerPage() {
         targetPerBantalanAduan: cat?.targetPerBantalanAduan ?? 2,
         maxBantalanAduan: cat?.maxBantalanAduan ?? 50,
         startBantalanAduan: cat?.startBantalanAduan ?? 1,
+        isAduanDirect: Boolean(cat?.isAduanDirect),
 
         autoRepack: true,
       });
@@ -817,6 +821,28 @@ export default function GbtManagerPage() {
                     <span className="text-[10px] bg-amber-500/10 text-amber-300 px-2 py-0.5 rounded font-semibold">Tahap 2</span>
                   </div>
 
+                  {/* Toggle Eliminasi Direct */}
+                  <div className="bg-slate-900 border border-slate-800 rounded-lg p-2.5">
+                    <label className="flex items-center gap-2 cursor-pointer select-none">
+                      <input
+                        type="checkbox"
+                        checked={configForm.isEliminasiDirect}
+                        onChange={(e) =>
+                          setConfigForm({ ...configForm, isEliminasiDirect: e.target.checked })
+                        }
+                        className="w-4 h-4 rounded text-amber-500 focus:ring-amber-400 bg-slate-950 border-slate-700"
+                      />
+                      <div>
+                        <span className="font-bold text-amber-400 text-xs block">
+                          Eliminasi Direct
+                        </span>
+                        <span className="text-[10px] text-slate-400 block leading-tight">
+                          Kualifikasi langsung menentukan hasil / tanpa eliminasi
+                        </span>
+                      </div>
+                    </label>
+                  </div>
+
                   <div>
                     <label className="block text-slate-400 mb-1">Rank Terbesar (Kuota)</label>
                     <input
@@ -908,6 +934,28 @@ export default function GbtManagerPage() {
                   <div className="flex items-center justify-between border-b border-blue-500/20 pb-2">
                     <span className="font-black text-blue-400 text-xs uppercase tracking-wider">Aduan</span>
                     <span className="text-[10px] bg-blue-500/10 text-blue-300 px-2 py-0.5 rounded font-semibold">Tahap 3</span>
+                  </div>
+
+                  {/* Toggle Aduan Direct */}
+                  <div className="bg-slate-900 border border-slate-800 rounded-lg p-2.5">
+                    <label className="flex items-center gap-2 cursor-pointer select-none">
+                      <input
+                        type="checkbox"
+                        checked={configForm.isAduanDirect}
+                        onChange={(e) =>
+                          setConfigForm({ ...configForm, isAduanDirect: e.target.checked })
+                        }
+                        className="w-4 h-4 rounded text-blue-500 focus:ring-blue-400 bg-slate-950 border-slate-700"
+                      />
+                      <div>
+                        <span className="font-bold text-blue-400 text-xs block">
+                          Aduan Direct
+                        </span>
+                        <span className="text-[10px] text-slate-400 block leading-tight">
+                          Tanpa bagan aduan gugur / langsung penetapan juara
+                        </span>
+                      </div>
+                    </label>
                   </div>
 
                   <div className="grid grid-cols-2 gap-2">

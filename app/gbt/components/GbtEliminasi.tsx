@@ -280,7 +280,7 @@ export default function GbtEliminasi({
   const [releasingU9, setReleasingU9] = useState(false);
 
   const activeCategory = categories.find((c) => c.id === selectedCatId);
-  const isU9 = activeCategory?.slug?.toLowerCase()?.includes("u9") || activeCategory?.name?.toLowerCase()?.includes("u9");
+  const isDirect = Boolean(data?.category?.isEliminasiDirect ?? activeCategory?.isEliminasiDirect);
   const isLocked = data?.category?.isEliminasiLocked !== false;
   const collisions = data?.collisions || {};
   const slots = data?.slots || [];
@@ -290,7 +290,7 @@ export default function GbtEliminasi({
       {/* Category Pills */}
       <div className="flex gap-2 overflow-x-auto pb-2 scrollbar-thin">
         {sortCategoriesCanonical(categories).map((c) => {
-          const isCatU9 = c.slug?.toLowerCase()?.includes("u9") || c.name?.toLowerCase()?.includes("u9");
+          const isCatDirect = Boolean(c.isEliminasiDirect);
           return (
             <button
               key={c.id}
@@ -303,9 +303,9 @@ export default function GbtEliminasi({
             >
               <Target className="w-3.5 h-3.5" />
               <span>{c.name}</span>
-              {isCatU9 && (
+              {isCatDirect && (
                 <span className="text-[10px] bg-slate-800 text-amber-400 px-1.5 py-0.5 rounded font-mono">
-                  U9 Direct
+                  Direct
                 </span>
               )}
             </button>
@@ -313,17 +313,20 @@ export default function GbtEliminasi({
         })}
       </div>
 
-      {/* U9 Special Notice */}
-      {isU9 ? (
+      {/* Direct Category Notice */}
+      {isDirect ? (
         <div className="bg-amber-950/30 border border-amber-800/60 rounded-2xl p-6 text-center space-y-3">
           <div className="w-12 h-12 rounded-full bg-amber-500/20 text-amber-400 flex items-center justify-center mx-auto">
             <Sparkles className="w-6 h-6" />
           </div>
           <h3 className="text-lg font-bold text-amber-200">
-            Kategori U9 (Hanya Babak Kualifikasi)
+            Kategori Direct (Tanpa Babak Eliminasi)
           </h3>
           <p className="text-sm text-slate-300 max-w-xl mx-auto">
-            Sesuai regulasi penyelenggara, kategori <strong>{activeCategory?.name}</strong> langsung menentukan juara pada Babak Kualifikasi. Tidak ada eliminasi maupun bagan aduan gugur.
+            Sesuai konfigurasi G-BT, kategori <strong>{activeCategory?.name}</strong> diatur berstatus <em>Eliminasi Direct</em> (hasil langsung ditentukan dari Kualifikasi tanpa menyusun formasi bantalan eliminasi).
+          </p>
+          <p className="text-xs text-slate-400">
+            Jika ingin mengaktifkan babak eliminasi untuk kategori ini, silakan nonaktifkan toggle <strong>Eliminasi Direct</strong> pada menu <em>Ubah Konfigurasi G-BT</em>.
           </p>
           <div className="flex flex-col sm:flex-row items-center justify-center gap-3 mt-4">
             {onOpenShootoff && (
@@ -341,7 +344,7 @@ export default function GbtEliminasi({
               className="inline-flex items-center gap-2 px-4 py-2 bg-emerald-600 hover:bg-emerald-500 text-white rounded-lg text-xs font-semibold shadow-md shadow-emerald-600/20 transition-all disabled:opacity-50"
             >
               <ShieldCheck className="w-4 h-4" />
-              <span>{releasingU9 ? "Memproses..." : "Release Sertifikat Juara U9"}</span>
+              <span>{releasingU9 ? "Memproses..." : "Release Sertifikat Juara Kualifikasi"}</span>
             </button>
           </div>
         </div>

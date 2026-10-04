@@ -304,7 +304,7 @@ export default function GbtAduan({
   };
 
   const activeCategory = categories.find((c) => c.id === selectedCatId);
-  const isU9 = activeCategory?.slug?.toLowerCase()?.includes("u9") || activeCategory?.name?.toLowerCase()?.includes("u9");
+  const isDirect = Boolean(data?.category?.isAduanDirect ?? activeCategory?.isAduanDirect);
   const isCategoryLocked = data?.category?.isAduanLocked !== false;
   const collisions = data?.collisions || {};
   const matches = data?.matches || [];
@@ -461,7 +461,7 @@ export default function GbtAduan({
       {/* Category Pills */}
       <div className="flex gap-2 overflow-x-auto pb-2 scrollbar-thin">
         {sortCategoriesCanonical(categories).map((c) => {
-          const isCatU9 = c.slug?.toLowerCase()?.includes("u9") || c.name?.toLowerCase()?.includes("u9");
+          const isCatDirect = Boolean(c.isAduanDirect);
           return (
             <button
               key={c.id}
@@ -474,7 +474,7 @@ export default function GbtAduan({
             >
               <Swords className="w-3.5 h-3.5" />
               <span>{c.name}</span>
-              {isCatU9 && (
+              {isCatDirect && (
                 <span className="text-[10px] bg-slate-800 text-rose-400 px-1.5 py-0.5 rounded font-mono">
                   Tanpa Aduan
                 </span>
@@ -484,17 +484,20 @@ export default function GbtAduan({
         })}
       </div>
 
-      {/* U9 Special Notice */}
-      {isU9 ? (
+      {/* Direct Category Notice */}
+      {isDirect ? (
         <div className="bg-rose-950/20 border border-rose-800/50 rounded-2xl p-6 text-center space-y-3">
           <div className="w-12 h-12 rounded-full bg-rose-500/20 text-rose-400 flex items-center justify-center mx-auto">
             <Sparkles className="w-6 h-6" />
           </div>
           <h3 className="text-lg font-bold text-rose-200">
-            Kategori U9 (Tidak Ada Babak Aduan)
+            Kategori Direct (Tanpa Babak Aduan)
           </h3>
           <p className="text-sm text-slate-300 max-w-xl mx-auto">
-            Sesuai regulasi penyelenggara, kategori <strong>{activeCategory?.name}</strong> langsung menentukan juara pada Babak Kualifikasi. Tidak ada eliminasi maupun bagan aduan gugur.
+            Sesuai konfigurasi G-BT, kategori <strong>{activeCategory?.name}</strong> diatur berstatus <em>Aduan Direct</em> (tidak menggunakan bagan aduan gugur).
+          </p>
+          <p className="text-xs text-slate-400">
+            Jika ingin mengaktifkan bagan aduan untuk kategori ini, silakan nonaktifkan toggle <strong>Aduan Direct</strong> pada menu <em>Ubah Konfigurasi G-BT</em>.
           </p>
           <div className="flex items-center justify-center gap-3 mt-4">
             <button
@@ -503,7 +506,7 @@ export default function GbtAduan({
               className="inline-flex items-center gap-2 px-4 py-2 bg-emerald-600 hover:bg-emerald-500 text-white rounded-lg text-xs font-semibold shadow-md shadow-emerald-600/20 transition-all disabled:opacity-50"
             >
               <ShieldCheck className="w-4 h-4" />
-              <span>{releasingU9 ? "Memproses..." : "Release Sertifikat Juara U9"}</span>
+              <span>{releasingU9 ? "Memproses..." : "Release Sertifikat Juara Kualifikasi"}</span>
             </button>
           </div>
         </div>

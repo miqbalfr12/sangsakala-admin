@@ -23,6 +23,8 @@ interface CertificateConfig {
   period: string;
   bgCert: string;
   qrLogoUrl: string;
+  eventTitle?: string;
+  eventDateLocation?: string;
   signerPelaksana: {
     name: string;
     title: string;
@@ -63,6 +65,8 @@ export default function CertificateSettingsCard({ activeEventSlug, eventName }: 
     period: isSelekcab ? "X-2026" : "IX-2026",
     bgCert: "",
     qrLogoUrl: isSelekcab ? "/logo-fespati-garut.png" : "/logo-ihc.png",
+    eventTitle: isSelekcab ? "SCORING DAY & SELEKCAB FESPATI GARUT 2026" : "INDONESIA HORSEBOW COMPETITION 2026",
+    eventDateLocation: isSelekcab ? "yang diselenggarakan pada tanggal 17 Oktober 2026 di Kabupaten Garut" : "yang diselenggarakan pada tanggal 19 September 2026 di Stadion Sepakbola Jayaraga, Kabupaten Garut",
     signerPelaksana: {
       name: isSelekcab ? "" : "LIA NURLAELA",
       title: "Ketua Pelaksana",
@@ -435,37 +439,73 @@ export default function CertificateSettingsCard({ activeEventSlug, eventName }: 
       {/* ========================================================= */}
       {/* 2. IDENTITAS & FORMAT NOMOR SURAT                         */}
       {/* ========================================================= */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 bg-slate-950/40 p-4 rounded-xl border border-slate-800">
-        <div>
-          <label className="text-xs font-semibold text-slate-300 block mb-1">
-            Kode Surat Event
-          </label>
-          <input
-            type="text"
-            value={config.eventCode}
-            onChange={(e) => setConfig({ ...config, eventCode: e.target.value.toUpperCase() })}
-            placeholder="misal: SDSG atau IHC"
-            className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3.5 py-2.5 text-xs text-white font-mono focus:border-red-500 focus:outline-none"
-          />
-          <span className="text-[10px] text-slate-500 mt-1 block">
-            Digunakan pada nomor sertifikat: contoh <code>001/{config.eventCode || "IHC"}/...</code>
-          </span>
+      <div className="space-y-4 bg-slate-950/40 p-4 rounded-xl border border-slate-800">
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <div>
+            <label className="text-xs font-semibold text-slate-300 block mb-1">
+              Kode Surat Event
+            </label>
+            <input
+              type="text"
+              value={config.eventCode}
+              onChange={(e) => setConfig({ ...config, eventCode: e.target.value.toUpperCase() })}
+              placeholder="misal: SDSG atau IHC"
+              className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3.5 py-2.5 text-xs text-white font-mono focus:border-red-500 focus:outline-none"
+            />
+            <span className="text-[10px] text-slate-500 mt-1 block">
+              Digunakan pada nomor sertifikat: contoh <code>001/{config.eventCode || "IHC"}/...</code>
+            </span>
+          </div>
+
+          <div>
+            <label className="text-xs font-semibold text-slate-300 block mb-1">
+              Periode Surat (Bulan Romawi & Tahun)
+            </label>
+            <input
+              type="text"
+              value={config.period}
+              onChange={(e) => setConfig({ ...config, period: e.target.value.toUpperCase() })}
+              placeholder="misal: X-2026 atau IX-2026"
+              className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3.5 py-2.5 text-xs text-white font-mono focus:border-red-500 focus:outline-none"
+            />
+            <span className="text-[10px] text-slate-500 mt-1 block">
+              Format Preview: <strong className="text-amber-400">001/{config.eventCode || "CODE"}/P-XXXXXX/{config.period || "PERIOD"}</strong>
+            </span>
+          </div>
         </div>
 
-        <div>
-          <label className="text-xs font-semibold text-slate-300 block mb-1">
-            Periode Surat (Bulan Romawi & Tahun)
-          </label>
-          <input
-            type="text"
-            value={config.period}
-            onChange={(e) => setConfig({ ...config, period: e.target.value.toUpperCase() })}
-            placeholder="misal: X-2026 atau IX-2026"
-            className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3.5 py-2.5 text-xs text-white font-mono focus:border-red-500 focus:outline-none"
-          />
-          <span className="text-[10px] text-slate-500 mt-1 block">
-            Format Preview: <strong className="text-amber-400">001/{config.eventCode || "CODE"}/P-XXXXXX/{config.period || "PERIOD"}</strong>
-          </span>
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-2 border-t border-slate-800/80">
+          <div>
+            <label className="text-xs font-semibold text-slate-300 block mb-1">
+              Judul Event (Baris Utama Sertifikat)
+            </label>
+            <input
+              type="text"
+              value={config.eventTitle || ""}
+              onChange={(e) => setConfig({ ...config, eventTitle: e.target.value })}
+              placeholder="INDONESIA HORSEBOW COMPETITION 2026"
+              className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3.5 py-2.5 text-xs text-white font-bold focus:border-red-500 focus:outline-none"
+            />
+            <span className="text-[10px] text-slate-500 mt-1 block">
+              Teks tebal di atas lokasi/tanggal pada sertifikat.
+            </span>
+          </div>
+
+          <div>
+            <label className="text-xs font-semibold text-slate-300 block mb-1">
+              Sub-teks Tempat & Waktu Penyelenggaraan
+            </label>
+            <input
+              type="text"
+              value={config.eventDateLocation || ""}
+              onChange={(e) => setConfig({ ...config, eventDateLocation: e.target.value })}
+              placeholder="yang diselenggarakan pada tanggal 19 September 2026 di Stadion..."
+              className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3.5 py-2.5 text-xs text-white focus:border-red-500 focus:outline-none"
+            />
+            <span className="text-[10px] text-slate-500 mt-1 block">
+              Teks italic keterangan tempat dan tanggal kejuaraan.
+            </span>
+          </div>
         </div>
       </div>
 
