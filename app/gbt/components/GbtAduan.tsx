@@ -601,7 +601,7 @@ export default function GbtAduan({
                   title={`Kirim broadcast panggilan ${activeRound ? activeRound.title : "Babak Aduan"} ke WhatsApp`}
                 >
                   <MessageSquare className="w-3.5 h-3.5 text-emerald-400" />
-                  <span>Broadcast {activeRound ? activeRound.shortTitle : "16 Besar"}</span>
+                  <span>Broadcast {activeRound ? activeRound.shortTitle : (data?.category?.quotaAduan ? `${data.category.quotaAduan} Besar` : "Aduan")}</span>
                 </button>
 
                 {activeRoundTab === "final" && (
@@ -693,7 +693,7 @@ export default function GbtAduan({
                     s.d. Bantalan {startBantalan + Math.max(0, currentRoundButtsCount - 1)} (
                     {activeRound
                       ? `${currentRoundButtsCount} Bantalan untuk ${activeRound.title}`
-                      : `Kapasitas Maksimal ${maxButtsCapacity} Bantalan di 16 Besar`}
+                      : `Kapasitas Maksimal ${maxButtsCapacity} Bantalan (${data?.category?.quotaAduan || 16} Besar)`}
                     )
                   </span>
                 </div>
@@ -819,7 +819,7 @@ export default function GbtAduan({
             })}
           </div>
 
-          {/* Minimap Denah Lapangan 42 Bantalan */}
+          {/* Minimap Denah Lapangan */}
           <FieldMinimap50
             gelombang={gelombang}
             startBantalan={startBantalan}
@@ -827,10 +827,10 @@ export default function GbtAduan({
             categoryName={
               activeRound
                 ? `${activeCategory?.name || "Aduan"} (${activeRound.shortTitle})`
-                : `${activeCategory?.name || "Aduan"} (Aduan 16 Besar)`
+                : `${activeCategory?.name || "Aduan"} (Aduan)`
             }
             categorySlug={activeCategory?.slug || ""}
-            totalButts={data?.category?.maxBantalanAduan || 42}
+            totalButts={data?.category?.maxBantalanAduan || activeCategory?.maxBantalanAduan || activeCategory?.maxBantalan || 8}
             buttCollisions={collisions.buttCollisions || []}
             allWaveCategories={
               data?.waveCategories && data.waveCategories.length > 0

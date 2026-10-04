@@ -467,23 +467,46 @@ export default function GbtEliminasi({
             {/* Quick Adjustment Controls */}
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 pt-1">
               <div>
-                <label className="block text-xs font-medium text-slate-400 mb-1.5">
-                  Kuota Lolos Eliminasi
+                <label className="block text-xs font-medium text-slate-400 mb-1.5 flex items-center justify-between">
+                  <span>Kuota Lolos Eliminasi (Atlet)</span>
+                  <span className="text-[10px] text-amber-400 font-mono">
+                    {kuota > 0
+                      ? `${kuota} Besar (${Math.ceil(kuota / (data?.category?.targetPerBantalanEliminasi || 2))} Bantalan)`
+                      : "0 (Direct)"}
+                  </span>
                 </label>
-                <select
+                <input
+                  type="number"
+                  min="0"
+                  max="256"
                   value={kuota}
                   onChange={(e) => {
-                    const val = Number(e.target.value);
+                    const val = Math.max(0, parseInt(e.target.value) || 0);
                     setKuota(val);
                     loadPreview(selectedCatId, val, gelombang, startBantalan);
                   }}
-                  className="w-full bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-xs font-medium text-white focus:outline-none focus:border-amber-500"
-                >
-                  <option value={32}>32 Besar (16 Bantalan)</option>
-                  <option value={16}>16 Besar (8 Bantalan)</option>
-                  <option value={8}>8 Besar (4 Bantalan)</option>
-                  <option value={0}>Tanpa Eliminasi (Langsung Aduan)</option>
-                </select>
+                  className="w-full bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-xs font-semibold text-white focus:outline-none focus:border-amber-500 font-mono"
+                  placeholder="Angka bebas (cth: 10, 16, 32)"
+                />
+                <div className="flex flex-wrap gap-1 mt-1.5">
+                  {[10, 16, 32, 0].map((presetVal) => (
+                    <button
+                      key={presetVal}
+                      type="button"
+                      onClick={() => {
+                        setKuota(presetVal);
+                        loadPreview(selectedCatId, presetVal, gelombang, startBantalan);
+                      }}
+                      className={`px-2 py-0.5 rounded text-[10px] font-mono border transition-all ${
+                        kuota === presetVal
+                          ? "bg-amber-500/20 text-amber-300 border-amber-500/50 font-bold"
+                          : "bg-slate-950 text-slate-400 border-slate-800 hover:bg-slate-800 hover:text-slate-300"
+                      }`}
+                    >
+                      {presetVal === 0 ? "0 (Direct)" : `${presetVal}`}
+                    </button>
+                  ))}
+                </div>
               </div>
 
               <div>
@@ -584,7 +607,7 @@ export default function GbtEliminasi({
             </div>
           )}
 
-          {/* Minimap Denah Lapangan 42 Bantalan */}
+          {/* Minimap Denah Lapangan */}
           <FieldMinimap50
             gelombang={gelombang}
             startBantalan={startBantalan}
@@ -592,7 +615,7 @@ export default function GbtEliminasi({
             categoryName={activeCategory?.name || "Kategori"}
             categorySlug={activeCategory?.slug || ""}
             buttCollisions={collisions.buttCollisions || []}
-            totalButts={data?.category?.maxBantalanEliminasi || 42}
+            totalButts={data?.category?.maxBantalanEliminasi || activeCategory?.maxBantalanEliminasi || activeCategory?.maxBantalan || 8}
             allWaveCategories={
               data?.waveCategories && data.waveCategories.length > 0
                 ? data.waveCategories

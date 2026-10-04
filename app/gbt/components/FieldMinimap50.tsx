@@ -26,10 +26,10 @@ export default function FieldMinimap50({
   categoryName,
   categorySlug = "",
   buttCollisions = [],
-  totalButts = 42,
+  totalButts = 8,
   allWaveCategories = [],
 }: FieldMinimap50Props) {
-  const TOTAL_BUTTS = totalButts || 42;
+  const TOTAL_BUTTS = totalButts && totalButts > 0 ? totalButts : 8;
   const currentEnd = startBantalan + activeButtsCount - 1;
 
   // Cek apakah ada tabrakan di bantalan tertentu
@@ -124,7 +124,15 @@ export default function FieldMinimap50({
       </div>
 
       {/* Dynamic Butts Horizontal Grid */}
-      <div className="grid grid-cols-7 sm:grid-cols-14 md:grid-cols-21 lg:grid-cols-42 gap-1 overflow-x-auto pb-2">
+      <div 
+        className="grid gap-1 overflow-x-auto pb-2"
+        style={{
+          gridTemplateColumns:
+            TOTAL_BUTTS <= 12
+              ? `repeat(${TOTAL_BUTTS}, minmax(0, 1fr))`
+              : `repeat(${TOTAL_BUTTS}, minmax(28px, 1fr))`,
+        }}
+      >
         {Array.from({ length: TOTAL_BUTTS }, (_, i) => i + 1).map((num) => {
           const assign = getButtAssignment(num);
           const collision = isButtCollision(num);
