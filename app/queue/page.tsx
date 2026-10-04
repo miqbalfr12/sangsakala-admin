@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useState, useRef } from "react";
+import React, { useEffect, useState, useRef, useMemo } from "react";
 import { fetchApi } from "@/lib/api";
 import { io, Socket } from "socket.io-client";
 import {
@@ -20,6 +20,10 @@ import {
   X,
   Eye,
   Camera,
+  Search,
+  Edit3,
+  Save,
+  RotateCcw,
 } from "lucide-react";
 import { toast } from "sonner";
 import { sortCategoriesCanonical } from "@/lib/categoryOrder";
@@ -29,6 +33,7 @@ export default function QueuePage() {
   const [eventsList, setEventsList] = useState<any[]>([]);
   const [switchingEvent, setSwitchingEvent] = useState(false);
   const [queueItems, setQueueItems] = useState<any[]>([]);
+  const [queueSearchQuery, setQueueSearchQuery] = useState("");
   const [categories, setCategories] = useState<any[]>([]);
   const [selectedCatId, setSelectedCatId] = useState("");
   const [activeStage, setActiveStage] = useState<"KUALIFIKASI" | "ELIMINASI" | "ADUAN">("KUALIFIKASI");
@@ -55,6 +60,8 @@ export default function QueuePage() {
   const [selectedScorecard, setSelectedScorecard] = useState<{
     pesertaName: string;
     uniqueId: string;
+    participantId?: string;
+    categorySlug?: string;
     rambahanNomor: number | string;
     arrows: any[];
     total: number | string;
@@ -63,6 +70,12 @@ export default function QueuePage() {
     dataEntryName?: string;
     timestamp?: string;
   } | null>(null);
+
+  // State untuk mode edit validator skor admin
+  const [isEditingScorecard, setIsEditingScorecard] = useState(false);
+  const [editArrowValues, setEditArrowValues] = useState<string[]>([]);
+  const [activeArrowIndex, setActiveArrowIndex] = useState(0);
+  const [isSavingScore, setIsSavingScore] = useState(false);
   const [selectedMatch, setSelectedMatch] = useState<any | null>(null);
 
   const activeEventRef = useRef<{ id: string; slug: string; name: string } | null>(activeEvent);
@@ -318,6 +331,177 @@ export default function QueuePage() {
     }
   }, [activeEvent?.slug]);
 
+  // Filter Antrean Scorecard Runner berdasarkan pencarian
+  const filteredQueueItems = useMemo(() => {
+    if (!queueSearchQuery.trim()) return queueItems;
+    const q = queueSearchQuery.toLowerCase().trim();
+    return queueItems.filter((item) => {
+      const name = String(item["Nama Peserta"] || item.participantName || "").toLowerCase();
+      const id = String(item["ID Peserta"] || item.uniqueId || "").toLowerCase();
+      const runner = String(item["Runner"] || item.runnerName || "").toLowerCase();
+      const de = String(item["Data-Entry"] || item.dataEntryName || "").toLowerCase();
+      const kat = String(item["Kategori"] || item.kategoriNama || "").toLowerCase();
+      return name.includes(q) || id.includes(q) || runner.includes(q) || de.includes(q) || kat.includes(q);
+    });
+  }, [queueItems, queueSearchQuery]);
+
+  // Kalkulasi Skor Lokal untuk Validator Admin
+  const calculateLocalScores = (scores: string[]) => {
+    let total = 0, jmlPlus = 0, jml6 = 0, jml5 = 0;
+    for (const s of scores) {
+      const str = String(s).trim().toUpperCase();
+      if (!str || str === "-") continue;
+      if (str === "+" || str === "X") {
+        total += 6;
+        jmlPlus++;
+      } else if (str === "6") {
+        total += 6;
+        jml6++;
+      } else if (str === "5") {
+        total += 5;
+        jml5++;
+      } else if (str === "M") {
+        total += 0;
+      } else {
+        const num = parseInt(str, 10);
+        if (!isNaN(num)) total += num;
+      }
+    }
+    return { total, jmlPlus, jml6, jml5 };
+  };
+
+  // Buka Modal Langsung dalam Mode Validasi / Edit
+  const openScorecardForEdit = (participant: any, rb: any, rbIdx: number) => {
+    const catObj = categories.find((c) => c.id === selectedCatId || c.slug === selectedCatId);
+    const catSlug = catObj?.slug || "";
+    const arrows = (rb.arrows || []).map((a: any) => String(a ?? "").trim());
+    while (arrows.length < 6) arrows.push("");
+
+    setSelectedScorecard({
+      pesertaName: participant.nama || participant.name || "Peserta",
+      uniqueId: participant.uniqueId || "-",
+      participantId: participant.participantId,
+      categorySlug: catSlug,
+      rambahanNomor: rb.nomor || rbIdx + 1,
+      arrows: rb.arrows || [],
+      total: rb.totalRambahan ?? "-",
+      photoUrl: rb.photoUrl ? getPhotoUrl(rb.photoUrl) : undefined,
+      runnerName: rb.runnerName,
+      dataEntryName: rb.dataEntryName,
+      timestamp: rb.timestamp,
+    });
+    setEditArrowValues(arrows);
+    setActiveArrowIndex(0);
+    setIsEditingScorecard(true);
+  };
+
+  // Handler Keypad untuk Mode Validasi
+  const handleKeypadEdit = (val: string) => {
+    setEditArrowValues((prev) => {
+      const next = [...prev];
+      if (val === "DEL") {
+        next[activeArrowIndex] = "";
+      } else if (val === "CLR") {
+        return new Array(next.length).fill("");
+      } else {
+        next[activeArrowIndex] = val;
+        if (activeArrowIndex < next.length - 1) {
+          setActiveArrowIndex((idx) => idx + 1);
+        }
+      }
+      return next;
+    });
+  };
+
+  // Listener Keyboard Fisik saat modal edit skor aktif
+  useEffect(() => {
+    if (!selectedScorecard || !isEditingScorecard) return;
+
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if ((e.target as HTMLElement)?.tagName === "INPUT" || (e.target as HTMLElement)?.tagName === "TEXTAREA") return;
+
+      const key = e.key;
+      if (["1", "2", "3", "4", "5", "6"].includes(key)) {
+        e.preventDefault();
+        handleKeypadEdit(key);
+      } else if (key === "+" || key.toLowerCase() === "x") {
+        e.preventDefault();
+        handleKeypadEdit("+");
+      } else if (key.toLowerCase() === "m" || key === "0") {
+        e.preventDefault();
+        handleKeypadEdit("M");
+      } else if (key === "Backspace" || key === "Delete") {
+        e.preventDefault();
+        handleKeypadEdit("DEL");
+      } else if (key === "ArrowLeft") {
+        e.preventDefault();
+        setActiveArrowIndex((idx) => Math.max(0, idx - 1));
+      } else if (key === "ArrowRight") {
+        e.preventDefault();
+        setActiveArrowIndex((idx) => Math.min(editArrowValues.length - 1, idx + 1));
+      }
+    };
+
+    window.addEventListener("keydown", handleKeyDown);
+    return () => {
+      window.removeEventListener("keydown", handleKeyDown);
+    };
+  }, [selectedScorecard, isEditingScorecard, activeArrowIndex, editArrowValues.length]);
+
+  // Simpan Koreksi Skor oleh Admin Validator
+  const handleSaveScoreValidation = async () => {
+    if (!selectedScorecard) return;
+
+    const validArrows = editArrowValues.map((s) => s.trim()).filter((s) => s !== "");
+    if (validArrows.length === 0) {
+      toast.error("Skor anak panah tidak boleh kosong");
+      return;
+    }
+
+    setIsSavingScore(true);
+    const toastId = toast.loading("Menyimpan validasi skor...");
+    try {
+      const targetCat = categories.find((c) => c.id === selectedCatId || c.slug === selectedCatId);
+      const catSlug = selectedScorecard.categorySlug || targetCat?.slug || selectedCatId;
+
+      const res = await fetchApi("/scores/input", {
+        method: "POST",
+        body: JSON.stringify({
+          idPeserta: selectedScorecard.uniqueId,
+          kategori: catSlug,
+          tahapan: activeStage,
+          rambahan: Number(selectedScorecard.rambahanNomor),
+          scores: validArrows,
+          dataEntryName: "Admin (Validator)",
+          photoUrl: selectedScorecard.photoUrl,
+        }),
+      });
+
+      if (res.success) {
+        toast.success(`Skor Rambahan #${selectedScorecard.rambahanNomor} berhasil divalidasi & diperbarui!`, { id: toastId });
+        const calc = calculateLocalScores(validArrows);
+        setSelectedScorecard((prev) =>
+          prev
+            ? {
+                ...prev,
+                arrows: validArrows,
+                total: calc.total,
+                dataEntryName: "Admin (Validator)",
+              }
+            : null
+        );
+        setIsEditingScorecard(false);
+        await loadRankings(true);
+      } else {
+        toast.error(res.message || "Gagal menyimpan skor", { id: toastId });
+      }
+    } catch (err: any) {
+      toast.error(err.message || "Gagal terhubung ke server", { id: toastId });
+    } finally {
+      setIsSavingScore(false);
+    }
+  };
+
   // Data rankings yang aktif sesuai stage yang dipilih
   const currentRankingsList =
     activeStage === "KUALIFIKASI"
@@ -398,20 +582,46 @@ export default function QueuePage() {
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
         {/* Kolom Kiri: Antrean Scorecard (5 cols) */}
         <div className="lg:col-span-5 space-y-4">
-          <div className="bg-slate-900 border border-slate-800 rounded-xl p-4 flex items-center justify-between">
-            <div className="flex items-center gap-2">
-              <Clock className="w-4 h-4 text-amber-500" />
-              <h2 className="font-bold text-white text-sm">Antrean Scorecard Runner</h2>
+          <div className="bg-slate-900 border border-slate-800 rounded-xl p-4 space-y-3">
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-2">
+                <Clock className="w-4 h-4 text-amber-500" />
+                <h2 className="font-bold text-white text-sm">Antrean Scorecard Runner</h2>
+                <span className="text-[10px] font-mono bg-slate-800 text-slate-400 px-1.5 py-0.5 rounded">
+                  {filteredQueueItems.length}
+                </span>
+              </div>
+              <select
+                value={queueStatus}
+                onChange={(e) => setQueueStatus(e.target.value)}
+                className="bg-slate-950 border border-slate-800 rounded-lg px-2.5 py-1 text-xs text-slate-300"
+              >
+                <option value="ALL">Semua</option>
+                <option value="PENDING">Pending</option>
+                <option value="DONE">Selesai (Done)</option>
+              </select>
             </div>
-            <select
-              value={queueStatus}
-              onChange={(e) => setQueueStatus(e.target.value)}
-              className="bg-slate-950 border border-slate-800 rounded-lg px-2.5 py-1 text-xs text-slate-300"
-            >
-              <option value="ALL">Semua</option>
-              <option value="PENDING">Pending</option>
-              <option value="DONE">Selesai (Done)</option>
-            </select>
+
+            {/* Input Pencarian Antrean */}
+            <div className="relative">
+              <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+              <input
+                type="text"
+                placeholder="Cari nama atlet, ID, atau runner..."
+                value={queueSearchQuery}
+                onChange={(e) => setQueueSearchQuery(e.target.value)}
+                className="w-full bg-slate-950 border border-slate-800 rounded-lg pl-8 pr-7 py-1.5 text-xs text-slate-200 placeholder-slate-500 focus:outline-none focus:border-amber-500 transition-colors"
+              />
+              {queueSearchQuery && (
+                <button
+                  type="button"
+                  onClick={() => setQueueSearchQuery("")}
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-white text-xs"
+                >
+                  ✕
+                </button>
+              )}
+            </div>
           </div>
 
           <div className="space-y-3 max-h-[750px] overflow-y-auto pr-1">
@@ -419,12 +629,14 @@ export default function QueuePage() {
               <div className="bg-slate-900 border border-slate-800 rounded-xl p-8 text-center text-xs text-slate-500">
                 Memuat antrean...
               </div>
-            ) : queueItems.length === 0 ? (
+            ) : filteredQueueItems.length === 0 ? (
               <div className="bg-slate-900 border border-slate-800 rounded-xl p-8 text-center text-xs text-slate-500">
-                Tidak ada antrean scorecard saat ini.
+                {queueSearchQuery
+                  ? `Tidak ada antrean yang cocok dengan pencarian "${queueSearchQuery}".`
+                  : "Tidak ada antrean scorecard saat ini."}
               </div>
             ) : (
-              queueItems.map((item) => {
+              filteredQueueItems.map((item) => {
                 const photo = getPhotoUrl(item.photoUrl || item["URL Foto"]);
                 const dataEntryName = item["Data-Entry"] || item.dataEntryName || item.data_entry_name || "";
                 const hasDataEntry = Boolean(dataEntryName && dataEntryName !== "-" && dataEntryName !== "");
@@ -836,9 +1048,13 @@ export default function QueuePage() {
                                                 <tr
                                                   key={rbIdx}
                                                   onClick={() => {
+                                                    const catObj = categories.find((c) => c.id === selectedCatId || c.slug === selectedCatId);
+                                                    const catSlug = catObj?.slug || "";
                                                     setSelectedScorecard({
                                                       pesertaName: displayName,
                                                       uniqueId: displayUniqueId,
+                                                      participantId: r.participantId,
+                                                      categorySlug: catSlug,
                                                       rambahanNomor: rb.nomor || rbIdx + 1,
                                                       arrows: rb.arrows || [],
                                                       total: rb.totalRambahan ?? "-",
@@ -847,16 +1063,31 @@ export default function QueuePage() {
                                                       dataEntryName: rb.dataEntryName,
                                                       timestamp: rb.timestamp,
                                                     });
+                                                    setIsEditingScorecard(false);
                                                   }}
                                                   className="hover:bg-slate-900/80 cursor-pointer transition-colors group"
-                                                  title="Klik untuk melihat foto scorecard & detail runner/data-entry"
+                                                  title="Klik untuk melihat rincian scorecard"
                                                 >
-                                                  <td className="py-1.5 px-3 text-left font-sans font-medium text-slate-300 flex items-center justify-between">
+                                                  <td className="py-1.5 px-3 text-left font-sans font-medium text-slate-300 flex items-center justify-between gap-2">
                                                     <span>Rambahan {rb.nomor || rbIdx + 1}</span>
-                                                    <span className="text-[10px] text-amber-500/80 group-hover:text-amber-400 font-normal flex items-center gap-0.5 opacity-60 group-hover:opacity-100">
-                                                      <Eye className="w-2.5 h-2.5" />
-                                                      <span>Scorecard</span>
-                                                    </span>
+                                                    <div className="flex items-center gap-1.5">
+                                                      <button
+                                                        type="button"
+                                                        onClick={(e) => {
+                                                          e.stopPropagation();
+                                                          openScorecardForEdit(r, rb, rbIdx);
+                                                        }}
+                                                        className="px-2 py-0.5 rounded text-[10px] bg-amber-500/10 hover:bg-amber-500/25 text-amber-300 border border-amber-500/30 font-medium flex items-center gap-1 transition-colors"
+                                                        title="Koreksi / Validasi skor rambahan ini sebagai Admin Validator"
+                                                      >
+                                                        <Edit3 className="w-2.5 h-2.5" />
+                                                        <span>Validasi</span>
+                                                      </button>
+                                                      <span className="text-[10px] text-slate-400 group-hover:text-slate-200 font-normal flex items-center gap-0.5 opacity-60 group-hover:opacity-100">
+                                                        <Eye className="w-2.5 h-2.5" />
+                                                        <span>Scorecard</span>
+                                                      </span>
+                                                    </div>
                                                   </td>
                                                   {Array.from({ length: maxArr }, (_, aIdx) => {
                                                     const val = rb.arrows?.[aIdx];
@@ -956,21 +1187,34 @@ export default function QueuePage() {
         </div>
       )}
 
-      {/* ── MODAL 2: DETAIL SCORECARD RUNNER & DATA-ENTRY PER RAMBAHAN ── */}
+      {/* ── MODAL 2: DETAIL & VALIDASI SCORECARD RUNNER & DATA-ENTRY PER RAMBAHAN ── */}
       {selectedScorecard && (
         <div
           className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm p-4 animate-in fade-in duration-200"
-          onClick={() => setSelectedScorecard(null)}
+          onClick={() => {
+            setSelectedScorecard(null);
+            setIsEditingScorecard(false);
+          }}
         >
           <div
-            className="bg-slate-900 border border-slate-700 rounded-2xl shadow-2xl max-w-2xl w-full overflow-hidden flex flex-col max-h-[90vh]"
+            className={`bg-slate-900 border border-slate-700 rounded-2xl shadow-2xl w-full overflow-hidden flex flex-col max-h-[92vh] transition-all duration-300 ${
+              isEditingScorecard ? "max-w-4xl" : "max-w-2xl"
+            }`}
             onClick={(e) => e.stopPropagation()}
           >
+            {/* Modal Header */}
             <div className="flex items-center justify-between px-5 py-4 border-b border-slate-800 bg-gradient-to-r from-red-950/60 to-slate-950">
               <div>
-                <span className="text-[10px] font-mono text-red-400 tracking-wider uppercase font-semibold">
-                  Scorecard Rambahan {selectedScorecard.rambahanNomor}
-                </span>
+                <div className="flex items-center gap-2">
+                  <span className="text-[10px] font-mono text-red-400 tracking-wider uppercase font-semibold">
+                    Scorecard Rambahan {selectedScorecard.rambahanNomor}
+                  </span>
+                  {isEditingScorecard && (
+                    <span className="px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-300 border border-amber-500/40 text-[10px] font-bold animate-pulse">
+                      Mode Validasi Aktif
+                    </span>
+                  )}
+                </div>
                 <h3 className="font-bold text-white text-base leading-tight mt-0.5">
                   {selectedScorecard.pesertaName}
                 </h3>
@@ -978,109 +1222,407 @@ export default function QueuePage() {
                   ID: {selectedScorecard.uniqueId}
                 </span>
               </div>
-              <button
-                onClick={() => setSelectedScorecard(null)}
-                className="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 transition-colors"
-              >
-                <X className="w-5 h-5" />
-              </button>
+              <div className="flex items-center gap-2">
+                {!isEditingScorecard ? (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const arrows = (selectedScorecard.arrows || []).map((a: any) => String(a ?? "").trim());
+                      while (arrows.length < 6) arrows.push("");
+                      setEditArrowValues(arrows);
+                      setActiveArrowIndex(0);
+                      setIsEditingScorecard(true);
+                    }}
+                    className="px-3 py-1.5 rounded-lg bg-amber-500/20 hover:bg-amber-500/30 text-amber-300 border border-amber-500/40 text-xs font-semibold flex items-center gap-1.5 transition-colors"
+                  >
+                    <Edit3 className="w-3.5 h-3.5" />
+                    <span>Koreksi / Validasi</span>
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => setIsEditingScorecard(false)}
+                    className="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-semibold flex items-center gap-1.5 transition-colors"
+                  >
+                    <span>Mode Tinjau</span>
+                  </button>
+                )}
+                <button
+                  onClick={() => {
+                    setSelectedScorecard(null);
+                    setIsEditingScorecard(false);
+                  }}
+                  className="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 transition-colors"
+                >
+                  <X className="w-5 h-5" />
+                </button>
+              </div>
             </div>
 
-            <div className="p-5 space-y-4 overflow-y-auto">
-              {/* Info Runner & Data Entry Badge */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 bg-slate-950/80 border border-slate-800 rounded-xl p-3 text-xs">
-                <div>
-                  <span className="text-slate-500 block text-[10px] uppercase font-bold tracking-wider">
-                    Petugas Runner
-                  </span>
-                  <p className="font-semibold text-slate-200 mt-0.5">
-                    {selectedScorecard.runnerName || "—"}
-                  </p>
-                  {selectedScorecard.timestamp && (
-                    <span className="text-[11px] text-slate-500 font-mono">
-                      Waktu: {selectedScorecard.timestamp}
+            {/* Modal Body */}
+            <div className="p-5 overflow-y-auto">
+              {isEditingScorecard ? (
+                /* ── TAMPILAN MODE EDIT VALIDATOR ADMIN ── */
+                <div className="grid grid-cols-1 md:grid-cols-12 gap-5">
+                  {/* Kolom Kiri: Foto Fisik Scorecard sebagai Referensi */}
+                  <div className="md:col-span-5 space-y-2">
+                    <span className="text-xs font-bold text-slate-300 block">
+                      Foto Lembar Skor (Referensi):
                     </span>
-                  )}
-                </div>
-                <div>
-                  <span className="text-slate-500 block text-[10px] uppercase font-bold tracking-wider">
-                    Petugas Data-Entry
-                  </span>
-                  <div className="flex items-center gap-1.5 mt-0.5 text-emerald-400 font-semibold">
-                    <UserCheck className="w-3.5 h-3.5" />
-                    <span>{selectedScorecard.dataEntryName || "—"}</span>
-                  </div>
-                </div>
-              </div>
-
-              {/* Rincian Poin Arrow */}
-              <div>
-                <span className="text-xs font-bold text-slate-300 block mb-2">
-                  Nilai Anak Panah Rambahan #{selectedScorecard.rambahanNomor}:
-                </span>
-                <div className="flex items-center justify-between bg-slate-950 border border-slate-800 rounded-xl p-3">
-                  <div className="flex flex-wrap items-center gap-2">
-                    {selectedScorecard.arrows.map((arr: any, aIdx: number) => {
-                      const str = arr !== undefined && arr !== null && arr !== "" ? String(arr).trim() : "-";
-                      const isPlus = str === "+" || str.toUpperCase() === "X";
-                      const is6 = str === "6";
-                      const is5 = str === "5";
-                      return (
-                        <div
-                          key={aIdx}
-                          className={`w-9 h-9 rounded-lg flex flex-col items-center justify-center font-mono font-bold text-xs ${
-                            isPlus
-                              ? "bg-red-500/20 border border-red-500/40 text-red-400 text-sm"
-                              : is6
-                              ? "bg-blue-500/20 border border-blue-500/40 text-blue-400"
-                              : is5
-                              ? "bg-emerald-500/20 border border-emerald-500/40 text-emerald-400"
-                              : "bg-slate-900 border border-slate-800 text-slate-300"
-                          }`}
+                    {selectedScorecard.photoUrl ? (
+                      <div className="relative rounded-xl overflow-hidden border border-slate-800 bg-black/60 group flex flex-col items-center">
+                        <img
+                          src={selectedScorecard.photoUrl}
+                          alt="Foto Scorecard"
+                          className="w-full max-h-[380px] object-contain rounded-lg"
+                        />
+                        <a
+                          href={selectedScorecard.photoUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="absolute bottom-2 right-2 px-2.5 py-1 rounded bg-slate-900/90 hover:bg-slate-800 text-white text-[11px] font-medium flex items-center gap-1 border border-slate-700"
                         >
-                          <span className="text-[8px] text-slate-500 font-sans -mb-0.5">A{aIdx + 1}</span>
-                          <span>{str}</span>
+                          <span>Buka Foto Penuh</span>
+                          <ExternalLink className="w-3 h-3" />
+                        </a>
+                      </div>
+                    ) : (
+                      <div className="p-8 text-center bg-slate-950 border border-slate-800 rounded-xl text-xs text-slate-500">
+                        Foto fisik lembar skor tidak ditemukan di antrean runner.
+                      </div>
+                    )}
+                    <div className="bg-slate-950/80 border border-slate-800 rounded-xl p-3 text-[11px] space-y-1">
+                      <div className="flex justify-between text-slate-400">
+                        <span>Runner:</span>
+                        <span className="font-semibold text-slate-200">{selectedScorecard.runnerName || "—"}</span>
+                      </div>
+                      <div className="flex justify-between text-slate-400">
+                        <span>Entri Sebelumnya:</span>
+                        <span className="font-semibold text-emerald-400">{selectedScorecard.dataEntryName || "—"}</span>
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Kolom Kanan: Keypad FESPATI & Kotak Arrow Interaktif */}
+                  <div className="md:col-span-7 space-y-4">
+                    {/* Kotak-kotak Arrow Interaktif */}
+                    <div>
+                      <div className="flex items-center justify-between mb-2">
+                        <span className="text-xs font-bold text-slate-300">
+                          Kotak Nilai Panah (Pilih kotak untuk mengedit):
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => handleKeypadEdit("CLR")}
+                          className="text-[11px] text-red-400 hover:text-red-300 flex items-center gap-1 font-medium transition-colors"
+                        >
+                          <RotateCcw className="w-3 h-3" />
+                          <span>Reset Semua</span>
+                        </button>
+                      </div>
+                      <div className="grid grid-cols-6 gap-2">
+                        {editArrowValues.map((arrVal, aIdx) => {
+                          const str = String(arrVal || "").trim();
+                          const isActive = activeArrowIndex === aIdx;
+                          const isPlus = str === "+" || str.toUpperCase() === "X";
+                          const is6 = str === "6";
+                          const is5 = str === "5";
+                          const isMiss = str.toUpperCase() === "M";
+
+                          return (
+                            <button
+                              key={aIdx}
+                              type="button"
+                              onClick={() => setActiveArrowIndex(aIdx)}
+                              className={`h-14 rounded-xl flex flex-col items-center justify-center font-mono font-bold text-base transition-all ${
+                                isActive
+                                  ? "ring-2 ring-amber-400 bg-amber-500/20 border-2 border-amber-400 scale-105 shadow-lg shadow-amber-500/10 text-white"
+                                  : isPlus
+                                  ? "bg-red-500/20 border border-red-500/40 text-red-400"
+                                  : is6
+                                  ? "bg-blue-500/20 border border-blue-500/40 text-blue-400"
+                                  : is5
+                                  ? "bg-emerald-500/20 border border-emerald-500/40 text-emerald-400"
+                                  : isMiss
+                                  ? "bg-slate-900 border border-slate-700 text-slate-500"
+                                  : "bg-slate-950 border border-slate-800 text-slate-400 hover:border-slate-700"
+                              }`}
+                            >
+                              <span className="text-[9px] font-sans text-slate-500 -mt-1 font-normal">A{aIdx + 1}</span>
+                              <span className="text-lg leading-tight">{str || "·"}</span>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+
+                    {/* Live Summary Kalkulasi Skor */}
+                    {(() => {
+                      const calc = calculateLocalScores(editArrowValues);
+                      return (
+                        <div className="grid grid-cols-4 gap-2 bg-slate-950 border border-slate-800 rounded-xl p-3 text-center font-mono">
+                          <div>
+                            <span className="text-[10px] text-slate-500 uppercase font-sans font-bold block">Total</span>
+                            <span className="text-xl font-bold text-white">{calc.total}</span>
+                          </div>
+                          <div>
+                            <span className="text-[10px] text-red-400 uppercase font-sans font-bold block">Jml (+)</span>
+                            <span className="text-xl font-bold text-red-400">{calc.jmlPlus}</span>
+                          </div>
+                          <div>
+                            <span className="text-[10px] text-blue-400 uppercase font-sans font-bold block">Jml (6)</span>
+                            <span className="text-xl font-bold text-blue-400">{calc.jml6}</span>
+                          </div>
+                          <div>
+                            <span className="text-[10px] text-emerald-400 uppercase font-sans font-bold block">Jml (5)</span>
+                            <span className="text-xl font-bold text-emerald-400">{calc.jml5}</span>
+                          </div>
                         </div>
                       );
-                    })}
-                  </div>
-                  <div className="text-right pl-3 border-l border-slate-800">
-                    <span className="text-[10px] text-slate-500 block uppercase font-bold">Total</span>
-                    <span className="text-xl font-bold font-mono text-white">
-                      {selectedScorecard.total}
-                    </span>
+                    })()}
+
+                    {/* Keypad FESPATI On-screen */}
+                    <div className="space-y-2 pt-1">
+                      <div className="grid grid-cols-3 gap-2">
+                        <button
+                          type="button"
+                          onClick={() => handleKeypadEdit("+")}
+                          className="h-12 rounded-xl bg-red-600 hover:bg-red-500 text-white font-black text-xl flex items-center justify-center shadow transition-colors active:scale-95"
+                          title="Inner Ten (+ / X) bernilai 6 poin"
+                        >
+                          +
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleKeypadEdit("6")}
+                          className="h-12 rounded-xl bg-blue-600 hover:bg-blue-500 text-white font-bold text-lg flex items-center justify-center shadow transition-colors active:scale-95"
+                        >
+                          6
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleKeypadEdit("5")}
+                          className="h-12 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-lg flex items-center justify-center shadow transition-colors active:scale-95"
+                        >
+                          5
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleKeypadEdit("4")}
+                          className="h-12 rounded-xl bg-slate-800 hover:bg-slate-700 text-white font-bold text-base flex items-center justify-center shadow transition-colors active:scale-95"
+                        >
+                          4
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleKeypadEdit("3")}
+                          className="h-12 rounded-xl bg-slate-800 hover:bg-slate-700 text-white font-bold text-base flex items-center justify-center shadow transition-colors active:scale-95"
+                        >
+                          3
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleKeypadEdit("2")}
+                          className="h-12 rounded-xl bg-slate-800 hover:bg-slate-700 text-white font-bold text-base flex items-center justify-center shadow transition-colors active:scale-95"
+                        >
+                          2
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleKeypadEdit("1")}
+                          className="h-12 rounded-xl bg-slate-800 hover:bg-slate-700 text-white font-bold text-base flex items-center justify-center shadow transition-colors active:scale-95"
+                        >
+                          1
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleKeypadEdit("M")}
+                          className="h-12 rounded-xl bg-slate-900 border border-slate-700 hover:bg-slate-800 text-slate-300 font-bold text-sm flex items-center justify-center shadow transition-colors active:scale-95"
+                          title="Miss (0 Poin)"
+                        >
+                          M (Miss)
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleKeypadEdit("DEL")}
+                          className="h-12 rounded-xl bg-slate-800 hover:bg-amber-950/60 text-amber-400 hover:text-amber-300 border border-slate-700 font-semibold text-xs flex items-center justify-center shadow transition-colors active:scale-95"
+                          title="Hapus panah aktif"
+                        >
+                          DEL
+                        </button>
+                      </div>
+
+                      {/* Tombol Navigasi Panah Sebelumnya / Selanjutnya */}
+                      <div className="grid grid-cols-2 gap-2 pt-1 text-xs">
+                        <button
+                          type="button"
+                          onClick={() => setActiveArrowIndex((idx) => Math.max(0, idx - 1))}
+                          disabled={activeArrowIndex === 0}
+                          className="py-2 rounded-lg bg-slate-800/80 hover:bg-slate-800 disabled:opacity-40 text-slate-300 font-medium transition-colors"
+                        >
+                          ◀ Panah Sebelumnya
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setActiveArrowIndex((idx) => Math.min(editArrowValues.length - 1, idx + 1))}
+                          disabled={activeArrowIndex === editArrowValues.length - 1}
+                          className="py-2 rounded-lg bg-slate-800/80 hover:bg-slate-800 disabled:opacity-40 text-slate-300 font-medium transition-colors"
+                        >
+                          Panah Berikutnya ▶
+                        </button>
+                      </div>
+
+                      <p className="text-[10px] text-slate-500 text-center italic pt-1">
+                        Tip: Anda juga dapat menggunakan keyboard fisik (angka 1-6, +, x, m, Backspace, panah kiri/kanan).
+                      </p>
+                    </div>
+
+                    {/* Tombol Aksi Simpan & Batal */}
+                    <div className="pt-3 border-t border-slate-800 flex items-center justify-end gap-3">
+                      <button
+                        type="button"
+                        onClick={() => setIsEditingScorecard(false)}
+                        disabled={isSavingScore}
+                        className="px-4 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-semibold transition-colors disabled:opacity-50"
+                      >
+                        Batal
+                      </button>
+                      <button
+                        type="button"
+                        onClick={handleSaveScoreValidation}
+                        disabled={isSavingScore}
+                        className="px-5 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-bold flex items-center gap-2 shadow-lg shadow-amber-500/20 transition-all disabled:opacity-50 active:scale-95"
+                      >
+                        {isSavingScore ? (
+                          <>
+                            <RefreshCw className="w-4 h-4 animate-spin" />
+                            <span>Menyimpan...</span>
+                          </>
+                        ) : (
+                          <>
+                            <Save className="w-4 h-4" />
+                            <span>Simpan Validasi Skor</span>
+                          </>
+                        )}
+                      </button>
+                    </div>
                   </div>
                 </div>
-              </div>
+              ) : (
+                /* ── TAMPILAN MODE TINJAU / PREVIEW BIASA ── */
+                <div className="space-y-4">
+                  {/* Info Runner & Data Entry Badge */}
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 bg-slate-950/80 border border-slate-800 rounded-xl p-3 text-xs">
+                    <div>
+                      <span className="text-slate-500 block text-[10px] uppercase font-bold tracking-wider">
+                        Petugas Runner
+                      </span>
+                      <p className="font-semibold text-slate-200 mt-0.5">
+                        {selectedScorecard.runnerName || "—"}
+                      </p>
+                      {selectedScorecard.timestamp && (
+                        <span className="text-[11px] text-slate-500 font-mono">
+                          Waktu: {selectedScorecard.timestamp}
+                        </span>
+                      )}
+                    </div>
+                    <div>
+                      <span className="text-slate-500 block text-[10px] uppercase font-bold tracking-wider">
+                        Petugas Data-Entry
+                      </span>
+                      <div className="flex items-center gap-1.5 mt-0.5 text-emerald-400 font-semibold">
+                        <UserCheck className="w-3.5 h-3.5" />
+                        <span>{selectedScorecard.dataEntryName || "—"}</span>
+                      </div>
+                    </div>
+                  </div>
 
-              {/* Foto Fisik Scorecard jika ada */}
-              <div>
-                <span className="text-xs font-bold text-slate-300 block mb-2">
-                  Foto Fisik Lembar Scorecard:
-                </span>
-                {selectedScorecard.photoUrl ? (
-                  <div className="relative rounded-xl overflow-hidden border border-slate-800 bg-black/60 group">
-                    <img
-                      src={selectedScorecard.photoUrl}
-                      alt="Foto Scorecard"
-                      className="w-full max-h-[340px] object-contain rounded-lg"
-                    />
-                    <a
-                      href={selectedScorecard.photoUrl}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="absolute bottom-3 right-3 px-3 py-1.5 rounded-lg bg-slate-900/90 hover:bg-slate-800 text-white text-xs font-medium flex items-center gap-1.5 shadow border border-slate-700"
-                    >
-                      <span>Buka Foto Penuh</span>
-                      <ExternalLink className="w-3.5 h-3.5" />
-                    </a>
+                  {/* Rincian Poin Arrow */}
+                  <div>
+                    <div className="flex items-center justify-between mb-2">
+                      <span className="text-xs font-bold text-slate-300">
+                        Nilai Anak Panah Rambahan #{selectedScorecard.rambahanNomor}:
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const arrows = (selectedScorecard.arrows || []).map((a: any) => String(a ?? "").trim());
+                          while (arrows.length < 6) arrows.push("");
+                          setEditArrowValues(arrows);
+                          setActiveArrowIndex(0);
+                          setIsEditingScorecard(true);
+                        }}
+                        className="text-xs text-amber-400 hover:text-amber-300 flex items-center gap-1 font-semibold"
+                      >
+                        <Edit3 className="w-3.5 h-3.5" />
+                        <span>Koreksi Nilai Ini</span>
+                      </button>
+                    </div>
+                    <div className="flex items-center justify-between bg-slate-950 border border-slate-800 rounded-xl p-3">
+                      <div className="flex flex-wrap items-center gap-2">
+                        {selectedScorecard.arrows.map((arr: any, aIdx: number) => {
+                          const str = arr !== undefined && arr !== null && arr !== "" ? String(arr).trim() : "-";
+                          const isPlus = str === "+" || str.toUpperCase() === "X";
+                          const is6 = str === "6";
+                          const is5 = str === "5";
+                          return (
+                            <div
+                              key={aIdx}
+                              className={`w-9 h-9 rounded-lg flex flex-col items-center justify-center font-mono font-bold text-xs ${
+                                isPlus
+                                  ? "bg-red-500/20 border border-red-500/40 text-red-400 text-sm"
+                                  : is6
+                                  ? "bg-blue-500/20 border border-blue-500/40 text-blue-400"
+                                  : is5
+                                  ? "bg-emerald-500/20 border border-emerald-500/40 text-emerald-400"
+                                  : "bg-slate-900 border border-slate-800 text-slate-300"
+                              }`}
+                            >
+                              <span className="text-[8px] text-slate-500 font-sans -mb-0.5">A{aIdx + 1}</span>
+                              <span>{str}</span>
+                            </div>
+                          );
+                        })}
+                      </div>
+                      <div className="text-right pl-3 border-l border-slate-800">
+                        <span className="text-[10px] text-slate-500 block uppercase font-bold">Total</span>
+                        <span className="text-xl font-bold font-mono text-white">
+                          {selectedScorecard.total}
+                        </span>
+                      </div>
+                    </div>
                   </div>
-                ) : (
-                  <div className="p-8 text-center bg-slate-950 border border-slate-800 rounded-xl text-xs text-slate-500">
-                    Foto fisik lembar skor belum diunggah atau tidak ditemukan di antrean runner.
+
+                  {/* Foto Fisik Scorecard jika ada */}
+                  <div>
+                    <span className="text-xs font-bold text-slate-300 block mb-2">
+                      Foto Fisik Lembar Scorecard:
+                    </span>
+                    {selectedScorecard.photoUrl ? (
+                      <div className="relative rounded-xl overflow-hidden border border-slate-800 bg-black/60 group">
+                        <img
+                          src={selectedScorecard.photoUrl}
+                          alt="Foto Scorecard"
+                          className="w-full max-h-[340px] object-contain rounded-lg"
+                        />
+                        <a
+                          href={selectedScorecard.photoUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="absolute bottom-3 right-3 px-3 py-1.5 rounded-lg bg-slate-900/90 hover:bg-slate-800 text-white text-xs font-medium flex items-center gap-1.5 shadow border border-slate-700"
+                        >
+                          <span>Buka Foto Penuh</span>
+                          <ExternalLink className="w-3.5 h-3.5" />
+                        </a>
+                      </div>
+                    ) : (
+                      <div className="p-8 text-center bg-slate-950 border border-slate-800 rounded-xl text-xs text-slate-500">
+                        Foto fisik lembar skor belum diunggah atau tidak ditemukan di antrean runner.
+                      </div>
+                    )}
                   </div>
-                )}
-              </div>
+                </div>
+              )}
             </div>
           </div>
         </div>
