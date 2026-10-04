@@ -110,8 +110,12 @@ export async function middleware(request: NextRequest) {
       return response;
     }
   } catch (err) {
-    console.warn("⚠️ API Verifikasi offline saat middleware berjalan:", err);
-    // Jika backend offline sementara, loloskan agar client-side interceptor yang menangani
+    console.warn("⚠️ API Verifikasi offline/timeout saat middleware berjalan:", err);
+    // SECURITY: Fail-closed — jika backend tidak bisa dihubungi, tolak akses.
+    // Client-side fetchApi() interceptor akan menangani re-auth saat API kembali online.
+    const response = NextResponse.redirect(new URL("/login", request.url));
+    clearAdminCookies(response, host);
+    return response;
   }
 
   return NextResponse.next();
