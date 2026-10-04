@@ -4,6 +4,10 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.57.2] - 2026-10-04
+### Changed
+- feat(queue): admin score validation with interactive keypad and runner queue search
+
 ## [2.57.1] - 2026-10-04
 ### Changed
 - fix(security): fail-closed middleware on verify API timeout
