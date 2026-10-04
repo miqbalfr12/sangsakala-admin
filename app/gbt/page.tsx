@@ -304,15 +304,15 @@ export default function GbtManagerPage() {
   return (
     <div className="space-y-6">
       {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 sm:gap-4">
         <div>
-          <h1 className="text-2xl font-bold text-white tracking-tight">G-BT Manager</h1>
-          <p className="text-sm text-slate-400">
+          <h1 className="text-xl sm:text-2xl font-bold text-white tracking-tight">G-BT Manager</h1>
+          <p className="text-xs sm:text-sm text-slate-400">
             Pusat konfigurasi, visualisasi bantalan, dan susun padat otomatis kualifikasi FESPATI
           </p>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           {stageTab === "KUALIFIKASI" && (
             <>
               <button
@@ -328,20 +328,20 @@ export default function GbtManagerPage() {
                   })
                 }
                 disabled={!categoryData}
-                className="flex items-center gap-2 bg-emerald-700/80 hover:bg-emerald-600 text-white px-3.5 py-2 rounded-lg text-xs font-semibold shadow-md shadow-emerald-700/20 transition-all border border-emerald-600/50 disabled:opacity-50"
+                className="flex items-center gap-1.5 sm:gap-2 bg-emerald-700/80 hover:bg-emerald-600 text-white px-3 py-2 rounded-lg text-xs font-semibold shadow-md shadow-emerald-700/20 transition-all border border-emerald-600/50 disabled:opacity-50 flex-1 sm:flex-none justify-center cursor-pointer"
                 title="Kirim pengumuman alokasi gelombang & bantalan kualifikasi ke WhatsApp"
               >
                 <MessageSquare className="w-3.5 h-3.5 text-emerald-300" />
-                <span>Broadcast G-BT Kualifikasi</span>
+                <span>Broadcast G-BT</span>
               </button>
 
               <button
                 onClick={handleAutoPack}
                 disabled={packing || loading}
-                className="flex items-center gap-2 bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white px-4 py-2 rounded-lg text-xs font-semibold shadow-md shadow-emerald-600/20 transition-all disabled:opacity-50"
+                className="flex items-center gap-1.5 sm:gap-2 bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white px-3.5 py-2 rounded-lg text-xs font-semibold shadow-md shadow-emerald-600/20 transition-all disabled:opacity-50 flex-1 sm:flex-none justify-center cursor-pointer"
               >
                 <Wand2 className={`w-3.5 h-3.5 ${packing ? "animate-spin" : ""}`} />
-                <span>{packing ? "Menyusun..." : "Auto-Pack Padat 1-Klik"}</span>
+                <span>{packing ? "Menyusun..." : "Auto-Pack"}</span>
               </button>
             </>
           )}
@@ -349,7 +349,7 @@ export default function GbtManagerPage() {
           <button
             onClick={loadGbtData}
             disabled={loading}
-            className="flex items-center gap-2 bg-slate-800 hover:bg-slate-700 text-slate-200 px-3 py-2 rounded-lg text-xs font-semibold border border-slate-700 transition-all"
+            className="flex items-center gap-1.5 sm:gap-2 bg-slate-800 hover:bg-slate-700 text-slate-200 px-3 py-2 rounded-lg text-xs font-semibold border border-slate-700 transition-all flex-1 sm:flex-none justify-center cursor-pointer"
           >
             <RefreshCw className={`w-3.5 h-3.5 ${loading ? "animate-spin" : ""}`} />
             <span>Segarkan</span>
@@ -357,46 +357,46 @@ export default function GbtManagerPage() {
         </div>
       </div>
 
-{/* Top Stage Switcher (Kualifikasi vs Eliminasi vs Aduan) */}
-      <div className="flex flex-wrap items-center justify-between gap-3 bg-slate-900/90 p-2.5 rounded-2xl border border-slate-800 shadow-sm">
-        <div className="flex flex-wrap items-center gap-2">
+      {/* Top Stage Switcher (Kualifikasi vs Eliminasi vs Aduan) */}
+      <div className="flex flex-col md:flex-row items-stretch md:items-center justify-between gap-3 bg-slate-900/90 p-2 sm:p-2.5 rounded-2xl border border-slate-800 shadow-sm">
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-1.5 sm:gap-2 w-full md:w-auto">
           <button
             type="button"
             onClick={() => setStageTab("KUALIFIKASI")}
-            className={`flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-bold transition-all ${
+            className={`flex items-center justify-center gap-2 px-3 sm:px-4 py-2.5 rounded-xl text-xs font-bold transition-all ${
               stageTab === "KUALIFIKASI"
                 ? "bg-red-600 text-white shadow-lg shadow-red-600/30"
                 : "text-slate-400 hover:text-white hover:bg-slate-800/60"
             }`}
           >
             <Target className="w-4 h-4" />
-            <span>1. G-BT Kualifikasi</span>
+            <span>1. Kualifikasi</span>
           </button>
 
           <button
             type="button"
             onClick={() => setStageTab("ELIMINASI")}
-            className={`flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-bold transition-all ${
+            className={`flex items-center justify-center gap-2 px-3 sm:px-4 py-2.5 rounded-xl text-xs font-bold transition-all ${
               stageTab === "ELIMINASI"
                 ? "bg-amber-600 text-white shadow-lg shadow-amber-600/30"
                 : "text-slate-400 hover:text-white hover:bg-slate-800/60"
             }`}
           >
             <Layers className="w-4 h-4" />
-            <span>2. G-BT Eliminasi (32 Besar)</span>
+            <span>2. Eliminasi</span>
           </button>
 
           <button
             type="button"
             onClick={() => setStageTab("ADUAN")}
-            className={`flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-bold transition-all ${
+            className={`flex items-center justify-center gap-2 px-3 sm:px-4 py-2.5 rounded-xl text-xs font-bold transition-all ${
               stageTab === "ADUAN"
                 ? "bg-rose-600 text-white shadow-lg shadow-rose-600/30"
                 : "text-slate-400 hover:text-white hover:bg-slate-800/60"
             }`}
           >
             <Swords className="w-4 h-4" />
-            <span>3. G-BT Aduan (Bagan 1v1)</span>
+            <span>3. Aduan (1v1)</span>
           </button>
         </div>
 
@@ -407,10 +407,10 @@ export default function GbtManagerPage() {
             setShootoffTahap(stageTab === "ELIMINASI" ? "ELIMINASI" : stageTab === "ADUAN" ? "ADUAN" : "KUALIFIKASI");
             setShootoffModalOpen(true);
           }}
-          className="flex items-center gap-2 px-4 py-2 bg-gradient-to-r from-amber-500 to-orange-600 hover:from-amber-400 hover:to-orange-500 text-white rounded-xl text-xs font-bold shadow-md shadow-orange-500/20 transition-all"
+          className="flex items-center justify-center gap-2 px-4 py-2.5 bg-gradient-to-r from-amber-500 to-orange-600 hover:from-amber-400 hover:to-orange-500 text-white rounded-xl text-xs font-bold shadow-md shadow-orange-500/20 transition-all w-full md:w-auto"
         >
           <Target className="w-4 h-4" />
-          <span>🎯 Input Shoot-Off {stageTab === "ELIMINASI" ? "Eliminasi" : stageTab === "ADUAN" ? "Aduan" : "Kualifikasi"}</span>
+          <span>🎯 Shoot-Off {stageTab === "ELIMINASI" ? "Eliminasi" : stageTab === "ADUAN" ? "Aduan" : "Kualifikasi"}</span>
         </button>
       </div>
 
@@ -418,45 +418,45 @@ export default function GbtManagerPage() {
       {stageTab === "KUALIFIKASI" && (
         <>
           {/* Category Tabs */}
-      <div className="flex gap-2 overflow-x-auto pb-2 scrollbar-thin">
-        {categories.map((c) => (
-          <button
-            key={c.id}
-            onClick={() => setSelectedCatId(c.id)}
-            className={`px-4 py-2 rounded-lg text-xs font-semibold whitespace-nowrap transition-all flex items-center gap-2 ${
-              selectedCatId === c.id
-                ? "bg-red-600 text-white shadow-md shadow-red-600/30"
-                : "bg-slate-900 hover:bg-slate-800 text-slate-400 border border-slate-800"
-            }`}
-          >
-            <Target className="w-3.5 h-3.5" />
-            <span>{c.name}</span>
-          </button>
-        ))}
-      </div>
+          <div className="flex gap-2 overflow-x-auto pb-2 scrollbar-thin">
+            {categories.map((c) => (
+              <button
+                key={c.id}
+                onClick={() => setSelectedCatId(c.id)}
+                className={`px-3.5 sm:px-4 py-2 rounded-lg text-xs font-semibold whitespace-nowrap transition-all flex items-center gap-2 flex-shrink-0 cursor-pointer ${
+                  selectedCatId === c.id
+                    ? "bg-red-600 text-white shadow-md shadow-red-600/30"
+                    : "bg-slate-900 hover:bg-slate-800 text-slate-400 border border-slate-800"
+                }`}
+              >
+                <Target className="w-3.5 h-3.5" />
+                <span>{c.name}</span>
+              </button>
+            ))}
+          </div>
 
-      {/* Category Info Banner */}
-      {categoryData && (
-        <div className="bg-slate-900 border border-slate-800 rounded-xl p-4 flex flex-wrap items-center justify-between gap-4 text-xs">
-          <div className="flex items-center gap-3">
-            <span className="text-slate-400">Total Atlet Lunas:</span>
-            <strong className="text-white text-sm font-mono">{slots.length} Atlet</strong>
-          </div>
-          <div className="flex flex-wrap items-center gap-4 text-slate-400">
-            <span>Gelombang Awal: <strong className="text-slate-200">{categoryData.startGelombang}</strong></span>
-            <span>Bantalan Awal: <strong className="text-slate-200">{categoryData.startBantalan}</strong></span>
-            <span>Bantalan Max: <strong className="text-slate-200">{categoryData.maxBantalan}</strong></span>
-            <span>Target/Bantalan: <strong className="text-slate-200">{categoryData.targetPerBantalan} ({categoryData.targetPerBantalan === 2 ? "A, B" : categoryData.targetPerBantalan === 4 ? "A, B, C, D" : "A, B, C"})</strong></span>
-          </div>
-          <button
-            onClick={openConfigModal}
-            className="flex items-center gap-1.5 px-3 py-1.5 bg-blue-600/20 hover:bg-blue-600 border border-blue-500/40 text-blue-300 hover:text-white rounded-lg text-xs font-semibold transition-all shadow-sm"
-          >
-            <Settings className="w-3.5 h-3.5" />
-            <span>Ubah Konfigurasi G-BT</span>
-          </button>
-        </div>
-      )}
+          {/* Category Info Banner */}
+          {categoryData && (
+            <div className="bg-slate-900 border border-slate-800 rounded-xl p-3.5 sm:p-4 flex flex-col md:flex-row md:items-center justify-between gap-3 text-xs">
+              <div className="flex items-center gap-2 sm:gap-3">
+                <span className="text-slate-400">Total Atlet Lunas:</span>
+                <strong className="text-white text-sm font-mono">{slots.length} Atlet</strong>
+              </div>
+              <div className="grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-2 sm:gap-4 text-slate-400">
+                <span>Gel Awal: <strong className="text-slate-200">{categoryData.startGelombang}</strong></span>
+                <span>Bantalan Awal: <strong className="text-slate-200">{categoryData.startBantalan}</strong></span>
+                <span>Bantalan Max: <strong className="text-slate-200">{categoryData.maxBantalan}</strong></span>
+                <span>Target: <strong className="text-slate-200">{categoryData.targetPerBantalan} ({categoryData.targetPerBantalan === 2 ? "A, B" : categoryData.targetPerBantalan === 4 ? "A, B, C, D" : "A, B, C"})</strong></span>
+              </div>
+              <button
+                onClick={openConfigModal}
+                className="flex items-center justify-center gap-1.5 px-3 py-2 bg-blue-600/20 hover:bg-blue-600 border border-blue-500/40 text-blue-300 hover:text-white rounded-lg text-xs font-semibold transition-all shadow-sm w-full md:w-auto cursor-pointer"
+              >
+                <Settings className="w-3.5 h-3.5" />
+                <span>Ubah Konfigurasi G-BT</span>
+              </button>
+            </div>
+          )}
 
       {/* Visual Bantalan Grid per Gelombang */}
       {loading ? (
@@ -620,8 +620,8 @@ export default function GbtManagerPage() {
 
       {/* Manual Override Modal */}
       {overrideModal && (
-        <div className="fixed inset-0 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4 z-50">
-          <div className="bg-slate-900 border border-slate-800 rounded-2xl w-full max-w-md p-6 shadow-2xl relative">
+        <div className="fixed inset-0 bg-black/75 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4 z-50 overflow-y-auto">
+          <div className="bg-slate-900 border border-slate-800 rounded-2xl w-full max-w-md p-4 sm:p-6 shadow-2xl relative my-auto max-h-[92vh] overflow-y-auto">
             <button
               onClick={() => setOverrideModal(null)}
               className="absolute top-4 right-4 text-slate-400 hover:text-white p-1 rounded-lg hover:bg-slate-800 transition-colors"
@@ -629,8 +629,8 @@ export default function GbtManagerPage() {
               <X className="w-5 h-5" />
             </button>
 
-            <h2 className="text-lg font-bold text-white mb-1">Manual Override Bantalan</h2>
-            <p className="text-xs text-slate-400 mb-6">
+            <h2 className="text-base sm:text-lg font-bold text-white mb-1">Manual Override Bantalan</h2>
+            <p className="text-xs text-slate-400 mb-5">
               Pindahkan atlet <strong className="text-white">{overrideModal.name}</strong> ke posisi bantalan lain
             </p>
 
@@ -678,13 +678,13 @@ export default function GbtManagerPage() {
                 </select>
               </div>
 
-              <div className="pt-4 flex items-center justify-between gap-3 border-t border-slate-800">
+              <div className="pt-4 flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 border-t border-slate-800">
                 {overrideModal.isManual ? (
                   <button
                     type="button"
                     onClick={handleCancelOverride}
                     disabled={cancelingOverride}
-                    className="px-3.5 py-2 rounded-lg text-xs font-semibold text-amber-300 hover:text-white bg-amber-600/20 hover:bg-amber-600 border border-amber-500/30 transition-all flex items-center gap-1.5 disabled:opacity-50"
+                    className="px-3.5 py-2 rounded-lg text-xs font-semibold text-amber-300 hover:text-white bg-amber-600/20 hover:bg-amber-600 border border-amber-500/30 transition-all flex items-center justify-center gap-1.5 disabled:opacity-50"
                   >
                     <RotateCcw className={`w-3.5 h-3.5 ${cancelingOverride ? "animate-spin" : ""}`} />
                     <span>{cancelingOverride ? "Mereset..." : "Batal Manual Override"}</span>
@@ -696,16 +696,16 @@ export default function GbtManagerPage() {
                   <button
                     type="button"
                     onClick={() => setOverrideModal(null)}
-                    className="px-4 py-2 rounded-lg text-xs font-semibold text-slate-400 hover:text-white bg-slate-800 hover:bg-slate-700 transition-colors"
+                    className="flex-1 sm:flex-none px-4 py-2 rounded-lg text-xs font-semibold text-slate-400 hover:text-white bg-slate-800 hover:bg-slate-700 transition-colors"
                   >
                     Batal
                   </button>
                   <button
                     type="submit"
                     disabled={savingOverride}
-                    className="px-5 py-2 rounded-lg text-xs font-semibold text-white bg-red-600 hover:bg-red-500 shadow-md shadow-red-600/30 transition-all disabled:opacity-50"
+                    className="flex-1 sm:flex-none px-5 py-2 rounded-lg text-xs font-semibold text-white bg-red-600 hover:bg-red-500 shadow-md shadow-red-600/30 transition-all disabled:opacity-50"
                   >
-                    {savingOverride ? "Menyimpan..." : "Terapkan Posisi Baru"}
+                    {savingOverride ? "Menyimpan..." : "Terapkan"}
                   </button>
                 </div>
               </div>
@@ -716,12 +716,12 @@ export default function GbtManagerPage() {
 
       {/* 3-Stage Format Configuration Modal */}
       {configModalOpen && categoryData && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 backdrop-blur-sm p-4 overflow-y-auto">
-          <div className="bg-slate-900 border border-slate-800 rounded-2xl w-full max-w-4xl p-6 shadow-2xl space-y-5 my-8">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm p-3 sm:p-4 overflow-y-auto">
+          <div className="bg-slate-900 border border-slate-800 rounded-2xl w-full max-w-4xl p-4 sm:p-6 shadow-2xl space-y-4 sm:space-y-5 my-auto max-h-[92vh] overflow-y-auto">
             <div className="flex items-center justify-between border-b border-slate-800 pb-3">
-              <div className="flex items-center gap-2 text-white font-bold text-base">
-                <Settings className="w-5 h-5 text-blue-400" />
-                <span>PENGATURAN FORMAT PERTANDINGAN: {categoryData.name}</span>
+              <div className="flex items-center gap-2 text-white font-bold text-sm sm:text-base">
+                <Settings className="w-4 sm:w-5 h-4 sm:h-5 text-blue-400 flex-shrink-0" />
+                <span className="truncate">FORMAT: {categoryData.name}</span>
               </div>
               <button
                 onClick={() => setConfigModalOpen(false)}

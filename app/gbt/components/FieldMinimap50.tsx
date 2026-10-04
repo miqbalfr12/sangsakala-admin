@@ -110,9 +110,9 @@ export default function FieldMinimap50({
   };
 
   return (
-    <div className="bg-white rounded-xl border border-slate-200 p-4 shadow-sm mb-6">
-      <div className="flex flex-wrap items-center justify-between gap-3 mb-3">
-        <div className="flex items-center gap-2">
+    <div className="bg-white rounded-xl border border-slate-200 p-3 sm:p-4 shadow-sm mb-6">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 sm:gap-3 mb-3">
+        <div className="flex flex-wrap items-center gap-2">
           <span className="p-1.5 rounded-lg bg-slate-100 text-slate-700 font-bold text-xs uppercase tracking-wider">
             Denah Lapangan {TOTAL_BUTTS} Bantalan
           </span>
@@ -122,21 +122,21 @@ export default function FieldMinimap50({
         </div>
 
         {/* Legend Konsisten Berbasis Gender */}
-        <div className="flex items-center gap-3 text-xs">
+        <div className="flex flex-wrap items-center gap-2.5 sm:gap-3 text-xs">
           <div className="flex items-center gap-1.5">
             <span className="w-3 h-3 rounded bg-sky-600 inline-block border border-sky-700"></span>
-            <span className="text-slate-600 font-medium">Putra (PA)</span>
+            <span className="text-slate-600 font-medium text-[11px] sm:text-xs">Putra (PA)</span>
           </div>
           <div className="flex items-center gap-1.5">
             <span className="w-3 h-3 rounded bg-pink-600 inline-block border border-pink-700"></span>
-            <span className="text-slate-600 font-medium">Putri (PI)</span>
+            <span className="text-slate-600 font-medium text-[11px] sm:text-xs">Putri (PI)</span>
           </div>
           <div className="flex items-center gap-1.5">
             <span className="w-3 h-3 rounded bg-slate-200 border border-slate-300 inline-block"></span>
-            <span className="text-slate-500 font-medium">GAP (Buffer Kosong)</span>
+            <span className="text-slate-500 font-medium text-[11px] sm:text-xs">GAP (Buffer)</span>
           </div>
           {buttCollisions.length > 0 && (
-            <div className="flex items-center gap-1.5 text-rose-600 font-bold animate-pulse">
+            <div className="flex items-center gap-1.5 text-rose-600 font-bold animate-pulse text-[11px] sm:text-xs">
               <span className="w-3 h-3 rounded bg-rose-500 border border-rose-700 inline-block"></span>
               <span>Bentrok!</span>
             </div>
