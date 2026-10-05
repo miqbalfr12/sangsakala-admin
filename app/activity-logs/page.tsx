@@ -20,6 +20,10 @@ import {
   Clock,
   Sparkles,
   Award,
+  Building2,
+  Layers,
+  Settings,
+  Users,
 } from "lucide-react";
 
 interface ActivityLogItem {
@@ -84,6 +88,7 @@ export default function ActivityLogsPage() {
     let tolak = 0;
     let freePass = 0;
     let peserta = 0;
+    let klub = 0;
     let skorAbsen = 0;
 
     for (const l of logs) {
@@ -91,6 +96,7 @@ export default function ActivityLogsPage() {
       else if (l.action === "reject_payment") tolak++;
       else if (l.action === "toggle_category_free_pass" || l.action === "payments_free_bypass") freePass++;
       else if (l.action.includes("participant")) peserta++;
+      else if (l.action.includes("club")) klub++;
       else if (l.action === "input_score" || l.action === "absen_checkin" || l.action === "runner_upload") skorAbsen++;
     }
 
@@ -100,6 +106,7 @@ export default function ActivityLogsPage() {
       tolak,
       freePass,
       peserta,
+      klub,
       skorAbsen,
     };
   }, [logs]);
@@ -122,10 +129,49 @@ export default function ActivityLogsPage() {
         return { label: "Edit Peserta", color: "bg-sky-500/10 text-sky-400 border-sky-500/20", icon: User };
       case "delete_participant":
         return { label: "Hapus Peserta", color: "bg-rose-500/10 text-rose-400 border-rose-500/20", icon: XCircle };
+      case "create_club":
+        return { label: "Tambah Klub", color: "bg-emerald-500/10 text-emerald-400 border-emerald-500/20", icon: Building2 };
+      case "update_club":
+        return { label: "Edit Klub", color: "bg-sky-500/10 text-sky-400 border-sky-500/20", icon: Building2 };
+      case "delete_club":
+        return { label: "Hapus Klub", color: "bg-rose-500/10 text-rose-400 border-rose-500/20", icon: XCircle };
+      case "update_stage":
+        return { label: "Ubah Tahapan Kategori", color: "bg-amber-500/10 text-amber-400 border-amber-500/20", icon: Layers };
+      case "batch_stage":
+        return { label: "Tahapan Massal", color: "bg-indigo-500/10 text-indigo-400 border-indigo-500/20", icon: Layers };
+      case "update_event_config":
+      case "change_active_event":
+        return { label: "Pengaturan Event", color: "bg-cyan-500/10 text-cyan-400 border-cyan-500/20", icon: Settings };
+      case "update_maintenance":
+        return { label: "Mode Maintenance", color: "bg-amber-500/10 text-amber-400 border-amber-500/20", icon: Shield };
+      case "reset_aduan":
+        return { label: "Reset Bagan Aduan", color: "bg-rose-500/10 text-rose-400 border-rose-500/20", icon: XCircle };
+      case "update_certificate_config":
+        return { label: "Setting Sertifikat", color: "bg-purple-500/10 text-purple-400 border-purple-500/20", icon: Award };
       case "gbt_manual_override":
       case "gbt_bulk_repack":
       case "sync_gbt_to_participants":
         return { label: "Atur G-BT / Repack", color: "bg-amber-500/10 text-amber-400 border-amber-500/20", icon: Target };
+      case "publish_gbt_eliminasi":
+        return { label: "Rilis G-BT Eliminasi", color: "bg-teal-500/10 text-teal-400 border-teal-500/20", icon: Target };
+      case "gbt_draft_aduan":
+        return { label: "Draft Bagan Aduan", color: "bg-amber-500/10 text-amber-400 border-amber-500/20", icon: Target };
+      case "gbt_publish_aduan":
+        return { label: "Rilis Bagan Aduan", color: "bg-emerald-500/10 text-emerald-400 border-emerald-500/20", icon: Target };
+      case "gbt_lock_aduan":
+        return { label: "Kunci Bagan Aduan", color: "bg-rose-500/10 text-rose-400 border-rose-500/20", icon: Target };
+      case "gbt_update_juara":
+        return { label: "Update Juara", color: "bg-amber-500/10 text-amber-400 border-amber-500/20", icon: Award };
+      case "gbt_cancel_manual_override":
+        return { label: "Batal Override G-BT", color: "bg-slate-500/10 text-slate-400 border-slate-500/20", icon: Target };
+      case "create_panitia_user":
+        return { label: "Tambah Panitia", color: "bg-emerald-500/10 text-emerald-400 border-emerald-500/20", icon: Users };
+      case "update_panitia_user":
+        return { label: "Edit Panitia", color: "bg-sky-500/10 text-sky-400 border-sky-500/20", icon: Users };
+      case "delete_panitia_user":
+        return { label: "Hapus Panitia", color: "bg-rose-500/10 text-rose-400 border-rose-500/20", icon: XCircle };
+      case "broadcast_whatsapp":
+        return { label: "Broadcast WhatsApp", color: "bg-emerald-500/10 text-emerald-400 border-emerald-500/20", icon: Sparkles };
       case "input_score":
         return { label: "Input Skor", color: "bg-amber-500/10 text-amber-400 border-amber-500/20", icon: Award };
       case "absen_checkin":
@@ -157,6 +203,46 @@ export default function ActivityLogsPage() {
         return `Ubah ${d.name || "-"} (${d.uniqueId || "-"}) | Kolom: ${d.changedFields?.join(", ") || "Data Peserta"}`;
       case "delete_participant":
         return `Hapus ${d.participantName || "-"} (${d.uniqueId || "-"})`;
+      case "create_club":
+        return `Tambah klub "${d.name || "-"}" | SK: ${d.skNumber || "-"} (${d.status || "ACTIVE"})`;
+      case "update_club":
+        return `Ubah klub "${d.name || "-"}" | Perubahan: ${d.changedFields?.join(", ") || "Data Klub"}`;
+      case "delete_club":
+        return `Hapus klub "${d.name || "-"}" | SK: ${d.skNumber || "-"}`;
+      case "update_stage":
+        return `Kategori: ${d.categoryName || "-"} | Status: ${Object.entries(d.changes || {}).map(([k, v]) => `${k.replace('show', '')}: ${v ? 'Buka' : 'Kunci'}`).join(", ")}`;
+      case "batch_stage":
+        return `${d.message || d.batchAction || "-"}`;
+      case "update_event_config":
+        return `Event: ${d.eventName || "-"} | Config: ${Object.keys(d.changes || {}).join(", ")}`;
+      case "change_active_event":
+        return `Event aktif beralih ke: "${d.eventName || d.slug || "-"}"`;
+      case "update_maintenance":
+        return `Mode Maintenance: ${d.enabled ? "DIAKTIFKAN 🔒" : "DINONAKTIFKAN 🔓"} (${d.estimatedEndTime || "-"})`;
+      case "reset_aduan":
+        return `${d.message || (d.resetAll ? "Reset seluruh match aduan semua kategori" : `Reset aduan kategori ${d.categoryName || "-"}`)}`;
+      case "update_certificate_config":
+        return `Konfigurasi sertifikat event "${d.eventName || d.eventSlug || "-"}" disimpan`;
+      case "publish_gbt_eliminasi":
+        return `Kategori: ${d.categoryName || "-"} | Kuota: ${d.kuota || "-"} | Gel: ${d.gelombang || "-"} (${d.totalQualified || "-"} atlet)`;
+      case "gbt_draft_aduan":
+        return `Draft aduan ${d.categoryName || "-"} (${d.targetRound || "all"}) | Kuota: ${d.quotaAduan || "-"}`;
+      case "gbt_publish_aduan":
+        return `Rilis resmi aduan ${d.categoryName || "-"} (${d.roundTitle || d.targetRound || "all"})`;
+      case "gbt_lock_aduan":
+        return `Kunci aduan ${d.categoryName || "-"} (${d.targetRound || "all"}) -> Status DRAFT`;
+      case "gbt_update_juara":
+        return `Update juara atlet ID: ${d.pCatId || "-"} -> ${d.juaraLabel || "Dibersihkan"}`;
+      case "gbt_cancel_manual_override":
+        return `Batal override atlet ID: ${d.pCatId || "-"} (susun otomatis)`;
+      case "create_panitia_user":
+        return `Tambah user panitia: ${d.name || "-"} | Role: ${d.role || "-"} (${d.status || "active"})`;
+      case "update_panitia_user":
+        return `Ubah user panitia: ${d.after?.name || d.name || "-"} | Role: ${d.after?.role || d.role || "-"}`;
+      case "delete_panitia_user":
+        return `Hapus user panitia: ${d.name || "-"} | Role: ${d.role || "-"}`;
+      case "broadcast_whatsapp":
+        return `Broadcast WA ke ${d.totalRecipients || "-"} peserta (${d.template || "Pemberitahuan"})`;
       case "gbt_manual_override":
         return `Peserta: ${d.participantName || d.uniqueId || "-"} -> G-BT: ${d.gbtLabel || "-"}`;
       case "input_score":
@@ -238,7 +324,7 @@ export default function ActivityLogsPage() {
       </div>
 
       {/* KPI Cards */}
-      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
+      <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-3">
         <div className="p-4 bg-slate-900/80 border border-slate-800 rounded-xl">
           <p className="text-xs text-slate-400 font-medium">Total Aktivitas</p>
           <p className="text-xl font-bold text-white mt-1">{stats.total}</p>
@@ -259,6 +345,10 @@ export default function ActivityLogsPage() {
           <p className="text-xs text-blue-400 font-medium">Ubah Peserta</p>
           <p className="text-xl font-bold text-blue-300 mt-1">{stats.peserta}</p>
         </div>
+        <div className="p-4 bg-sky-950/20 border border-sky-800/30 rounded-xl">
+          <p className="text-xs text-sky-400 font-medium">Klub FESPATI</p>
+          <p className="text-xl font-bold text-sky-300 mt-1">{stats.klub}</p>
+        </div>
         <div className="p-4 bg-amber-950/20 border border-amber-800/30 rounded-xl">
           <p className="text-xs text-amber-400 font-medium">Skor & Absen</p>
           <p className="text-xl font-bold text-amber-300 mt-1">{stats.skorAbsen}</p>
@@ -275,8 +365,12 @@ export default function ActivityLogsPage() {
             { id: "tolak_pembayaran", label: "Penolakan Bukti" },
             { id: "free_pass", label: "Free Pass (Rp 0)" },
             { id: "peserta", label: "Perubahan Peserta" },
-            { id: "gbt", label: "G-BT & Alokasi" },
+            { id: "klub", label: "Klub FESPATI" },
+            { id: "gbt", label: "G-BT & Aduan" },
+            { id: "tahapan", label: "Tahapan & Kunci Tab" },
             { id: "skor_absen", label: "Skor & Absensi" },
+            { id: "pengaturan", label: "Pengaturan Event" },
+            { id: "panitia", label: "User Panitia" },
             { id: "login", label: "Login Panitia" },
           ].map((tab) => (
             <button
