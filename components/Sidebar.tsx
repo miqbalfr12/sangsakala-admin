@@ -19,6 +19,7 @@ import {
   BarChart3,
   History,
   ShieldCheck,
+  Scissors,
   X,
 } from "lucide-react";
 import { clearStoredToken, getStoredUser } from "@/lib/api";
@@ -37,6 +38,7 @@ const NAV_ITEMS = [
   { label: "G-BT Manager", href: "/gbt", icon: Target },
   { label: "Antrean & Skor", href: "/queue", icon: Clock },
   { label: "Bagan Aduan", href: "/bracket", icon: GitBranch },
+  { label: "Foto Cutout (RemoveBG)", href: "/removebg", icon: Scissors },
   { label: "Cetak Dokumen", href: "/print", icon: Printer },
   { label: "Pengaturan", href: "/settings", icon: Settings },
 ];
