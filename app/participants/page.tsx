@@ -49,6 +49,7 @@ export default function ParticipantsPage() {
   const [eventSlug, setEventSlug] = useState<string>(
     process.env.NEXT_PUBLIC_EVENT_SLUG || "scoring-day-selekcab-garut-2026"
   );
+  const [eventName, setEventName] = useState<string>("");
 
   const getScoreViewerBaseUrl = () => {
     const slug = eventSlug || process.env.NEXT_PUBLIC_EVENT_SLUG || "scoring-day-selekcab-garut-2026";
@@ -164,9 +165,11 @@ export default function ParticipantsPage() {
     return `${base.replace(/\/+$/, "")}${url.startsWith("/") ? "" : "/"}${url}`;
   };
 
-  const loadOrdersSummary = async () => {
+  const loadOrdersSummary = async (slug?: string) => {
     try {
-      const res = await fetchApi("/admin/orders-summary");
+      const targetSlug = slug || eventSlug;
+      const url = targetSlug ? `/admin/orders-summary?eventSlug=${encodeURIComponent(targetSlug)}` : "/admin/orders-summary";
+      const res = await fetchApi(url);
       if (res.success) {
         setOrdersSummary(res.orders || []);
       }
@@ -186,16 +189,24 @@ export default function ParticipantsPage() {
       const [pRes, sRes] = await Promise.all([
         fetchApi(`/admin/participants?${query.toString()}`),
         fetchApi("/admin/stats"),
-        loadOrdersSummary(),
       ]);
 
+      let currentSlug = eventSlug;
       if (pRes.success) {
         setParticipants(pRes.participants || []);
-        if (pRes.eventSlug) setEventSlug(pRes.eventSlug);
+        if (pRes.eventSlug) {
+          setEventSlug(pRes.eventSlug);
+          currentSlug = pRes.eventSlug;
+        }
+        if (pRes.eventName) setEventName(pRes.eventName);
       }
       if (sRes.success) {
         setCategories(sortCategoriesCanonical(sRes.categories || []));
+        if (sRes.activeEvent?.name) {
+          setEventName(sRes.activeEvent.name);
+        }
       }
+      await loadOrdersSummary(currentSlug);
     } catch (err: any) {
       toast.error("Gagal mengambil data peserta");
     } finally {
@@ -268,9 +279,10 @@ export default function ParticipantsPage() {
   }, [participants, sortField, sortDirection]);
 
   const openAddModal = () => {
+    const defaultOrder = ordersSummary.length > 0 ? ordersSummary[0] : null;
     setAddForm({
-      targetMode: ordersSummary.length > 0 ? "EXISTING_ORDER" : "NEW_ORDER",
-      orderId: ordersSummary[0]?.orderId || "",
+      targetMode: defaultOrder ? "EXISTING_ORDER" : "NEW_ORDER",
+      orderId: defaultOrder ? defaultOrder.orderId : "",
       name: "",
       gender: "L",
       birthDate: "",
@@ -285,12 +297,12 @@ export default function ParticipantsPage() {
       evaluationTag: "",
       categoryIds: [],
       paymentStatus: "LUNAS",
-      koordinatorName: "",
-      koordinatorWhatsapp: "",
-      koordinatorEmail: "",
-      koordinatorKlub: "",
-      koordinatorProvinsi: "",
-      koordinatorKabupatenKota: "",
+      koordinatorName: defaultOrder && defaultOrder.koordinatorName !== "-" ? defaultOrder.koordinatorName || "" : "",
+      koordinatorWhatsapp: defaultOrder && defaultOrder.koordinatorWhatsapp !== "-" ? defaultOrder.koordinatorWhatsapp || "" : "",
+      koordinatorEmail: defaultOrder && defaultOrder.koordinatorEmail !== "-" ? defaultOrder.koordinatorEmail || "" : "",
+      koordinatorKlub: defaultOrder && defaultOrder.koordinatorKlub !== "-" ? defaultOrder.koordinatorKlub || "" : "",
+      koordinatorProvinsi: defaultOrder && defaultOrder.koordinatorProvinsi !== "-" ? defaultOrder.koordinatorProvinsi || "" : "",
+      koordinatorKabupatenKota: defaultOrder && defaultOrder.koordinatorKabupatenKota !== "-" ? defaultOrder.koordinatorKabupatenKota || "" : "",
     });
     setAddFreePassCategoryIds([]);
     setOrderSearch("");
@@ -316,6 +328,7 @@ export default function ParticipantsPage() {
     try {
       const payload = {
         ...addForm,
+        eventSlug,
         freePassCategoryIds: addFreePassCategoryIds,
         categories: addForm.categoryIds.map((id) => ({
           categoryId: id,
@@ -1696,9 +1709,15 @@ export default function ParticipantsPage() {
                   <UserPlus className="w-5 h-5 text-red-500" />
                   <span>Tambah Peserta / Official Manual</span>
                 </h2>
-                <p className="text-xs text-slate-400 mt-0.5">
-                  Daftarkan atlet atau official baru langsung ke dalam sistem, baik ke Order yang sudah ada ataupun Order baru.
-                </p>
+                <div className="flex items-center gap-2 mt-1.5 flex-wrap">
+                  <span className="inline-flex items-center gap-1.5 text-[11px] px-2.5 py-0.5 rounded-md bg-amber-500/10 text-amber-400 border border-amber-500/20 font-semibold">
+                    <span className="w-1.5 h-1.5 rounded-full bg-amber-400 animate-pulse"></span>
+                    Event: {eventName || eventSlug || "Event Aktif"}
+                  </span>
+                  <span className="text-xs text-slate-400">
+                    Daftarkan atlet atau official baru langsung ke dalam sistem.
+                  </span>
+                </div>
               </div>
               <button
                 type="button"
