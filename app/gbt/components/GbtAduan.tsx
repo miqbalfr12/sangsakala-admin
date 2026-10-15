@@ -854,11 +854,21 @@ export default function GbtAduan({
                       }
 
                       const cfg = c.aduanRoundsConfig || {};
-                      const qAduan = [4, 8].includes(Number(c.quotaAduan)) ? Number(c.quotaAduan) : 16;
-                      const rounds = qAduan === 4
+                      const qAduan = [2, 4, 8, 32].includes(Number(c.quotaAduan)) ? Number(c.quotaAduan) : 16;
+                      const rounds = qAduan === 2
+                        ? [{ id: "final", title: "Final Emas", count: 1 }]
+                        : qAduan === 4
                         ? [{ id: "r4", title: "Semifinal", count: 2 }, { id: "final", title: "Final", count: 2 }]
                         : qAduan === 8
                         ? [{ id: "r8", title: "8 Besar", count: 4 }, { id: "r4", title: "Semifinal", count: 2 }, { id: "final", title: "Final", count: 2 }]
+                        : qAduan === 32
+                        ? [
+                            { id: "r32", title: "32 Besar", count: 16 },
+                            { id: "r16", title: "16 Besar", count: 8 },
+                            { id: "r8", title: "8 Besar", count: 4 },
+                            { id: "r4", title: "Semifinal", count: 2 },
+                            { id: "final", title: "Final", count: 2 },
+                          ]
                         : [
                             { id: "r16", title: "16 Besar", count: 8 },
                             { id: "r8", title: "8 Besar", count: 4 },

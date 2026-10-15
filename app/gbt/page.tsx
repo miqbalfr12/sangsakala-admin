@@ -966,6 +966,7 @@ export default function GbtManagerPage() {
                         onChange={(e) => setConfigForm({ ...configForm, quotaAduan: parseInt(e.target.value) || 8 })}
                         className="w-full bg-slate-900 border border-slate-800 rounded-lg px-2 py-1.5 text-sm text-white focus:outline-none focus:border-blue-500"
                       >
+                        <option value={2}>2 (Final Langsung)</option>
                         <option value={4}>4 (SF)</option>
                         <option value={8}>8 (QF)</option>
                         <option value={16}>16 (1/8)</option>
