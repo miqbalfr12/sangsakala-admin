@@ -21,6 +21,7 @@ import {
   Tag,
   UserCheck,
   UserPlus,
+  User,
   Users,
   Layers,
   FileSpreadsheet,
@@ -45,6 +46,17 @@ export default function ParticipantsPage() {
   const [selectedCat, setSelectedCat] = useState("");
   const [selectedStatus, setSelectedStatus] = useState("");
   const [loading, setLoading] = useState(true);
+  const [eventSlug, setEventSlug] = useState<string>(
+    process.env.NEXT_PUBLIC_EVENT_SLUG || "scoring-day-selekcab-garut-2026"
+  );
+
+  const getScoreViewerBaseUrl = () => {
+    const slug = eventSlug || process.env.NEXT_PUBLIC_EVENT_SLUG || "scoring-day-selekcab-garut-2026";
+    if (typeof window !== "undefined" && window.location.hostname.includes("sangsakala.com")) {
+      return `https://${slug}.sangsakala.com`;
+    }
+    return process.env.NEXT_PUBLIC_SCORE_VIEWER_URL || "http://localhost:3000";
+  };
 
   // Sorting State
   const [sortField, setSortField] = useState<SortField>("regNum");
@@ -179,6 +191,7 @@ export default function ParticipantsPage() {
 
       if (pRes.success) {
         setParticipants(pRes.participants || []);
+        if (pRes.eventSlug) setEventSlug(pRes.eventSlug);
       }
       if (sRes.success) {
         setCategories(sortCategoriesCanonical(sRes.categories || []));
@@ -1051,6 +1064,30 @@ export default function ParticipantsPage() {
                     </td>
                     <td className="px-5 py-4 text-center">
                       <div className="flex items-center justify-center gap-1.5">
+                        {/* Tombol Dashboard Peserta (Individual) */}
+                        <a
+                          href={`${getScoreViewerBaseUrl()}/dashboard?peserta=${encodeURIComponent(p.uniqueId)}`}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="p-1.5 rounded-lg bg-cyan-950/50 hover:bg-cyan-900/70 text-cyan-400 hover:text-cyan-200 transition-all border border-cyan-800/60"
+                          title={`Buka Dashboard Peserta (${p.uniqueId} — ${p.name})`}
+                        >
+                          <User className="w-3.5 h-3.5" />
+                        </a>
+
+                        {/* Tombol Dashboard Kolektif (Jika Kolektif / Multi-Order) */}
+                        {(p.registrationType === "Kolektif" || (p.orderMembersCount && p.orderMembersCount > 1)) && p.orderId && p.orderId !== "-" && (
+                          <a
+                            href={`${getScoreViewerBaseUrl()}/dashboard?kolektif=${encodeURIComponent(p.orderId)}`}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="p-1.5 rounded-lg bg-indigo-950/50 hover:bg-indigo-900/70 text-indigo-400 hover:text-indigo-200 transition-all border border-indigo-800/60"
+                            title={`Buka Dashboard Kolektif (${p.orderId})`}
+                          >
+                            <Users className="w-3.5 h-3.5" />
+                          </a>
+                        )}
+
                         <button
                           onClick={() => openEditModal(p)}
                           className="p-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white transition-all border border-slate-700"
