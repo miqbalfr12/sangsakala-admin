@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useState, useMemo } from "react";
+import { useEffect, useState, useMemo, useRef } from "react";
+import { io, Socket } from "socket.io-client";
 import { fetchApi } from "@/lib/api";
 import {
   FileSpreadsheet,
@@ -13,9 +14,58 @@ import {
   Swords,
   CheckCircle2,
   ArrowUpDown,
+  Edit3,
+  X,
+  Save,
+  Clock,
+  UserCheck,
+  ExternalLink,
+  RotateCcw,
+  AlertCircle,
+  Eye,
 } from "lucide-react";
 import { toast } from "sonner";
 import { sortCategoriesCanonical } from "@/lib/categoryOrder";
+
+// Helper kalkulasi skor lokal untuk live feedback
+function calculateLocalScores(arrows: string[]) {
+  let total = 0;
+  let jmlPlus = 0;
+  let jml6 = 0;
+  let jml5 = 0;
+
+  for (const a of arrows) {
+    const s = String(a || "").trim();
+    if (!s || s === "-" || s.toUpperCase() === "M") continue;
+
+    if (s === "+" || s.toUpperCase() === "X") {
+      total += 6;
+      jmlPlus += 1;
+    } else {
+      const num = parseInt(s, 10);
+      if (!isNaN(num)) {
+        total += num;
+        if (num === 6) jml6 += 1;
+        else if (num === 5) jml5 += 1;
+      }
+    }
+  }
+
+  return { total, jmlPlus, jml6, jml5 };
+}
+
+// Helper URL foto
+function getPhotoUrl(path?: string): string {
+  if (!path) return "";
+  if (path.startsWith("http://") || path.startsWith("https://") || path.startsWith("data:")) return path;
+  const defaultBase =
+    typeof window !== "undefined" && window.location.hostname.includes("sangsakala.com")
+      ? "https://api.sangsakala.com"
+      : "http://localhost:4000";
+  const apiBase = process.env.NEXT_PUBLIC_API_URL || defaultBase;
+  const cleanPath = path.startsWith("/") ? path : `/${path}`;
+  return `${apiBase}${cleanPath}`;
+}
 
 // Helper konversi index angka ke huruf kolom Excel (0 -> A, 25 -> Z, 26 -> AA, dst)
 function getColumnLetter(colIndex: number): string {
@@ -38,6 +88,28 @@ export default function CategorySheetPage() {
   const [filterStatus, setFilterStatus] = useState("all");
   const [viewStage, setViewStage] = useState<"all" | "kualifikasi" | "eliminasi" | "aduan">("all");
   const [sortBy, setSortBy] = useState<"gbt" | "reg_asc" | "rank_kual" | "name">("gbt");
+  const [isSocketConnected, setIsSocketConnected] = useState(false);
+
+  // State Modal Validasi Skor
+  const [selectedValidationModal, setSelectedValidationModal] = useState<{
+    participant: any;
+    stage: "KUALIFIKASI" | "ELIMINASI";
+    activeRNum: number;
+    arrowCount: number;
+    numRambahans: number;
+    allRambahans: any[];
+    photoUrl?: string;
+  } | null>(null);
+
+  const [editArrowValues, setEditArrowValues] = useState<string[]>([]);
+  const [activeArrowIndex, setActiveArrowIndex] = useState(0);
+  const [modifiedRambahans, setModifiedRambahans] = useState<Record<number, string[]>>({});
+  const [isSavingScore, setIsSavingScore] = useState(false);
+
+  const selectedCatIdRef = useRef(selectedCatId);
+  useEffect(() => {
+    selectedCatIdRef.current = selectedCatId;
+  }, [selectedCatId]);
 
   // Load Categories list
   const loadCategories = async () => {
@@ -59,20 +131,20 @@ export default function CategorySheetPage() {
   };
 
   // Load Sheet Data for selected category
-  const loadSheetData = async (catId: string) => {
+  const loadSheetData = async (catId: string, isSilent = false) => {
     if (!catId) return;
-    setLoading(true);
+    if (!isSilent) setLoading(true);
     try {
       const res = await fetchApi(`/admin/category-sheet/${catId}`);
       if (res.success) {
         setSheetData(res);
       } else {
-        toast.error(res.message || "Gagal memuat data sheet");
+        if (!isSilent) toast.error(res.message || "Gagal memuat data sheet");
       }
     } catch {
-      toast.error("Terjadi kesalahan jaringan");
+      if (!isSilent) toast.error("Terjadi kesalahan jaringan");
     } finally {
-      setLoading(false);
+      if (!isSilent) setLoading(false);
     }
   };
 
@@ -86,9 +158,324 @@ export default function CategorySheetPage() {
     }
   }, [selectedCatId]);
 
+  // Realtime Socket.io listeners
+  useEffect(() => {
+    const defaultSocketUrl =
+      typeof window !== "undefined" && window.location.hostname.includes("sangsakala.com")
+        ? "https://socket.sangsakala.com"
+        : "http://localhost:3002";
+    const SOCKET_URL = process.env.NEXT_PUBLIC_SOCKET_URL || defaultSocketUrl;
+
+    const socket: Socket = io(SOCKET_URL, {
+      transports: ["websocket", "polling"],
+      reconnectionAttempts: 10,
+      reconnectionDelay: 2000,
+    });
+
+    socket.on("connect", () => {
+      setIsSocketConnected(true);
+      if (selectedCatIdRef.current) loadSheetData(selectedCatIdRef.current, true);
+    });
+
+    socket.on("disconnect", () => {
+      setIsSocketConnected(false);
+    });
+
+    let refreshDebounce: NodeJS.Timeout | null = null;
+    const triggerSilentRefresh = () => {
+      if (refreshDebounce) clearTimeout(refreshDebounce);
+      refreshDebounce = setTimeout(() => {
+        if (selectedCatIdRef.current) loadSheetData(selectedCatIdRef.current, true);
+      }, 500);
+    };
+
+    socket.on("livescore_updated", triggerSilentRefresh);
+    socket.on("score_updated", triggerSilentRefresh);
+    socket.on("item_completed", triggerSilentRefresh);
+    socket.on("queue_completed", triggerSilentRefresh);
+    socket.on("queue_added", triggerSilentRefresh);
+
+    const fallbackInterval = setInterval(() => {
+      if (!socket.connected && selectedCatIdRef.current) {
+        loadSheetData(selectedCatIdRef.current, true);
+      }
+    }, 60000);
+
+    return () => {
+      if (refreshDebounce) clearTimeout(refreshDebounce);
+      clearInterval(fallbackInterval);
+      socket.disconnect();
+    };
+  }, []);
+
   const activeCategory = sheetData?.category || categories.find((c) => c.id === selectedCatId);
   const numRambahanKual = activeCategory?.rambahanKualifikasi || 6;
   const numRambahanElim = activeCategory?.rambahanEliminasi || 6;
+
+  // Helper buka modal validasi skor
+  const openValidationModal = (row: any, stage: "KUALIFIKASI" | "ELIMINASI", rNum: number) => {
+    const arrowCount =
+      (stage === "ELIMINASI" ? activeCategory?.arrowEliminasi : activeCategory?.arrowKualifikasi) || 6;
+    const numR = (stage === "ELIMINASI" ? numRambahanElim : numRambahanKual) || 6;
+    const allRambahans = (stage === "ELIMINASI" ? row.eliminasi?.rambahans : row.kualifikasi?.rambahans) || [];
+
+    const targetRb = allRambahans.find((rb: any) => Number(rb.nomor) === rNum);
+    const arrows = (targetRb?.arrows || []).map((a: any) => String(a ?? "").trim());
+    while (arrows.length < arrowCount) arrows.push("");
+
+    const photo = targetRb?.photoUrl || row.photoUrl || undefined;
+
+    setSelectedValidationModal({
+      participant: row,
+      stage,
+      activeRNum: rNum,
+      arrowCount,
+      numRambahans: numR,
+      allRambahans,
+      photoUrl: photo ? getPhotoUrl(photo) : undefined,
+    });
+    setModifiedRambahans({});
+    setEditArrowValues(arrows.slice(0, arrowCount));
+    setActiveArrowIndex(0);
+  };
+
+  // Helper display nilai & status rambahan modal
+  const getModalRambahanDisplay = (rNum: number) => {
+    if (!selectedValidationModal) return { arrows: [], total: "-", isModified: false, hasOriginal: false };
+    const modified = modifiedRambahans[rNum];
+    if (modified) {
+      const calc = calculateLocalScores(modified);
+      return {
+        arrows: modified,
+        total: calc.total,
+        isModified: true,
+        hasOriginal: true,
+      };
+    }
+
+    const orig = selectedValidationModal.allRambahans.find((rb: any) => Number(rb.nomor) === rNum);
+    if (orig) {
+      return {
+        arrows: orig.arrows || [],
+        total: orig.totalRambahan ?? calculateLocalScores(orig.arrows || []).total,
+        isModified: false,
+        hasOriginal: true,
+      };
+    }
+
+    return {
+      arrows: [],
+      total: "-",
+      isModified: false,
+      hasOriginal: false,
+    };
+  };
+
+  // Hitung Total Kumulatif Modal
+  const modalCumulativeScore = useMemo(() => {
+    if (!selectedValidationModal) return 0;
+    let sum = 0;
+    for (let r = 1; r <= selectedValidationModal.numRambahans; r++) {
+      const disp = getModalRambahanDisplay(r);
+      if (typeof disp.total === "number") {
+        sum += disp.total;
+      }
+    }
+    return sum;
+  }, [selectedValidationModal, modifiedRambahans, editArrowValues]);
+
+  // Beralih Rambahan dalam Modal
+  const switchModalRambahan = (targetRNum: number) => {
+    if (!selectedValidationModal || selectedValidationModal.activeRNum === targetRNum) return;
+
+    const currentRNum = selectedValidationModal.activeRNum;
+    const currentArrows = [...editArrowValues];
+
+    // Simpan rambahan saat ini ke modifiedRambahans jika ada nilainya
+    const hasValues = currentArrows.some((v) => v.trim() !== "" && v.trim() !== "-");
+    const updatedModified = { ...modifiedRambahans };
+    if (hasValues) {
+      updatedModified[currentRNum] = currentArrows;
+      setModifiedRambahans(updatedModified);
+    }
+
+    // Ambil panah rambahan target
+    const maxA = selectedValidationModal.arrowCount;
+    let nextArrows: string[] = [];
+    if (updatedModified[targetRNum]) {
+      nextArrows = [...updatedModified[targetRNum]];
+    } else {
+      const targetRb = selectedValidationModal.allRambahans.find((rb: any) => Number(rb.nomor) === targetRNum);
+      if (targetRb?.arrows && targetRb.arrows.length > 0) {
+        nextArrows = targetRb.arrows.map((a: any) => String(a ?? "").trim());
+      }
+    }
+    while (nextArrows.length < maxA) nextArrows.push("");
+    nextArrows = nextArrows.slice(0, maxA);
+
+    // Cari foto spesifik rambahan jika ada
+    const targetRbObj = selectedValidationModal.allRambahans.find((rb: any) => Number(rb.nomor) === targetRNum);
+    const photo = targetRbObj?.photoUrl || selectedValidationModal.participant.photoUrl || undefined;
+
+    setSelectedValidationModal((prev) =>
+      prev
+        ? {
+            ...prev,
+            activeRNum: targetRNum,
+            photoUrl: photo ? getPhotoUrl(photo) : undefined,
+          }
+        : null
+    );
+
+    setEditArrowValues(nextArrows);
+    setActiveArrowIndex(0);
+  };
+
+  // Handler Keypad
+  const handleKeypadEdit = (val: string) => {
+    setEditArrowValues((prev) => {
+      const next = [...prev];
+      if (val === "DEL") {
+        next[activeArrowIndex] = "";
+      } else if (val === "CLR") {
+        const cleared = new Array(next.length).fill("");
+        if (selectedValidationModal) {
+          const curR = selectedValidationModal.activeRNum;
+          setModifiedRambahans((m) => ({ ...m, [curR]: cleared }));
+        }
+        return cleared;
+      } else {
+        next[activeArrowIndex] = val;
+        if (activeArrowIndex < next.length - 1) {
+          setActiveArrowIndex((idx) => idx + 1);
+        }
+      }
+      if (selectedValidationModal) {
+        const curR = selectedValidationModal.activeRNum;
+        setModifiedRambahans((m) => ({ ...m, [curR]: next }));
+      }
+      return next;
+    });
+  };
+
+  // Keyboard Listener saat Modal Aktif
+  useEffect(() => {
+    if (!selectedValidationModal) return;
+
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if ((e.target as HTMLElement)?.tagName === "INPUT" || (e.target as HTMLElement)?.tagName === "TEXTAREA") return;
+
+      const key = e.key;
+      if (["1", "2", "3", "4", "5", "6"].includes(key)) {
+        e.preventDefault();
+        handleKeypadEdit(key);
+      } else if (key === "+" || key.toLowerCase() === "x") {
+        e.preventDefault();
+        handleKeypadEdit("+");
+      } else if (key.toLowerCase() === "m" || key === "0") {
+        e.preventDefault();
+        handleKeypadEdit("M");
+      } else if (key === "Backspace" || key === "Delete") {
+        e.preventDefault();
+        handleKeypadEdit("DEL");
+      } else if (key === "ArrowLeft") {
+        e.preventDefault();
+        setActiveArrowIndex((idx) => Math.max(0, idx - 1));
+      } else if (key === "ArrowRight") {
+        e.preventDefault();
+        setActiveArrowIndex((idx) => Math.min(editArrowValues.length - 1, idx + 1));
+      }
+    };
+
+    window.addEventListener("keydown", handleKeyDown);
+    return () => {
+      window.removeEventListener("keydown", handleKeyDown);
+    };
+  }, [selectedValidationModal, activeArrowIndex, editArrowValues.length]);
+
+  // Simpan Validasi Skor Batch Multi-Rambahan
+  const handleSaveScoreValidation = async () => {
+    if (!selectedValidationModal) return;
+
+    const currentRNum = selectedValidationModal.activeRNum;
+    const updatedModified = { ...modifiedRambahans };
+    const activeArrows = editArrowValues.map((s) => s.trim()).filter((s) => s !== "" && s !== "-");
+    if (activeArrows.length > 0) {
+      updatedModified[currentRNum] = [...editArrowValues];
+    }
+
+    const rambahansPayload: { rambahan: number; scores: string[] }[] = [];
+    for (const [rNumStr, arr] of Object.entries(updatedModified)) {
+      const rNum = parseInt(rNumStr, 10);
+      const cleanScores = arr.map((s) => s.trim()).filter((s) => s !== "" && s !== "-");
+      if (cleanScores.length > 0) {
+        rambahansPayload.push({
+          rambahan: rNum,
+          scores: cleanScores,
+        });
+      }
+    }
+
+    if (rambahansPayload.length === 0 && activeArrows.length > 0) {
+      rambahansPayload.push({
+        rambahan: currentRNum,
+        scores: activeArrows,
+      });
+    }
+
+    if (rambahansPayload.length === 0) {
+      toast.error("Skor anak panah tidak boleh kosong");
+      return;
+    }
+
+    setIsSavingScore(true);
+    const toastId = toast.loading(
+      rambahansPayload.length > 1
+        ? `Menyimpan validasi skor ${rambahansPayload.length} rambahan...`
+        : `Menyimpan validasi skor Rambahan #${currentRNum}...`
+    );
+    try {
+      const catSlug = activeCategory?.slug || selectedCatId;
+      const idToSubmit =
+        selectedValidationModal.participant.uniqueId &&
+        !selectedValidationModal.participant.uniqueId.startsWith("Bantalan ") &&
+        selectedValidationModal.participant.uniqueId !== "-"
+          ? selectedValidationModal.participant.uniqueId
+          : selectedValidationModal.participant.participantId;
+
+      const res = await fetchApi("/scores/input", {
+        method: "POST",
+        body: JSON.stringify({
+          idPeserta: idToSubmit,
+          kategori: catSlug,
+          tahapan: selectedValidationModal.stage,
+          rambahans: rambahansPayload,
+          dataEntryName: "Admin (Sheet Validator)",
+          photoUrl: selectedValidationModal.photoUrl,
+        }),
+      });
+
+      if (res.success) {
+        toast.success(
+          rambahansPayload.length > 1
+            ? `Berhasil memvalidasi skor ${rambahansPayload.length} rambahan (${selectedValidationModal.participant.name})`
+            : `Berhasil memvalidasi skor Rambahan #${currentRNum} (${selectedValidationModal.participant.name})`,
+          { id: toastId }
+        );
+        setSelectedValidationModal(null);
+        setModifiedRambahans({});
+        if (selectedCatId) {
+          loadSheetData(selectedCatId, true);
+        }
+      } else {
+        toast.error(res.message || "Gagal menyimpan validasi skor", { id: toastId });
+      }
+    } catch {
+      toast.error("Gagal terhubung ke server untuk menyimpan skor", { id: toastId });
+    } finally {
+      setIsSavingScore(false);
+    }
+  };
 
   // Filtered & Sorted rows based on search, status & sort option
   const filteredRows = useMemo(() => {
@@ -475,6 +862,26 @@ export default function CategorySheetPage() {
 
         {/* Action Controls */}
         <div className="flex flex-wrap items-center gap-2">
+          {/* Status Socket Connection Indicator */}
+          <div className="flex items-center gap-2 bg-slate-900 border border-slate-800 px-3 py-2 rounded-lg text-xs print:hidden shadow-sm">
+            <span className="relative flex h-2 w-2">
+              {isSocketConnected ? (
+                <>
+                  <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
+                  <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-500"></span>
+                </>
+              ) : (
+                <>
+                  <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-amber-400 opacity-75"></span>
+                  <span className="relative inline-flex rounded-full h-2 w-2 bg-amber-500"></span>
+                </>
+              )}
+            </span>
+            <span className={isSocketConnected ? "text-emerald-400 font-medium" : "text-amber-400 font-medium"}>
+              {isSocketConnected ? "Live Socket Aktif" : "Menghubungkan Socket..."}
+            </span>
+          </div>
+
           <button
             onClick={handleExportExcel}
             disabled={loading || !filteredRows.length}
@@ -970,9 +1377,13 @@ export default function CategorySheetPage() {
                             return (
                               <td
                                 key={kIdx}
-                                className="py-1.5 px-1 text-center border-r border-slate-800/80 text-emerald-400/90"
+                                onClick={() => openValidationModal(r, "KUALIFIKASI", kIdx + 1)}
+                                className="py-1.5 px-1 text-center border-r border-slate-800/80 text-emerald-400/90 hover:bg-emerald-500/20 cursor-pointer font-bold transition-colors group/cell select-none"
+                                title={`Klik untuk validasi / koreksi skor Rambahan ${kIdx + 1} (${r.name})`}
                               >
-                                {val !== undefined && val !== null ? val : "-"}
+                                <span className="group-hover/cell:underline decoration-emerald-400">
+                                  {val !== undefined && val !== null ? val : "-"}
+                                </span>
                               </td>
                             );
                           })}
@@ -1004,9 +1415,13 @@ export default function CategorySheetPage() {
                             return (
                               <td
                                 key={eIdx}
-                                className="py-1.5 px-1 text-center border-r border-slate-800/80 text-amber-400/90"
+                                onClick={() => openValidationModal(r, "ELIMINASI", eIdx + 1)}
+                                className="py-1.5 px-1 text-center border-r border-slate-800/80 text-amber-400/90 hover:bg-amber-500/20 cursor-pointer font-bold transition-colors group/cell select-none"
+                                title={`Klik untuk validasi / koreksi skor Rambahan ${eIdx + 1} (${r.name})`}
                               >
-                                {val !== undefined && val !== null ? val : "-"}
+                                <span className="group-hover/cell:underline decoration-amber-400">
+                                  {val !== undefined && val !== null ? val : "-"}
+                                </span>
                               </td>
                             );
                           })}
@@ -1127,6 +1542,408 @@ export default function CategorySheetPage() {
           </table>
         </div>
       </div>
+
+      {/* ── MODAL VALIDASI SKOR DARI SPREADSHEET CATEGORY-SHEET ── */}
+      {selectedValidationModal && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm p-3 sm:p-4 animate-in fade-in duration-200"
+          onClick={() => setSelectedValidationModal(null)}
+        >
+          <div
+            className="bg-slate-900 border border-slate-700 rounded-2xl shadow-2xl max-w-4xl w-full overflow-hidden flex flex-col max-h-[92vh]"
+            onClick={(e) => e.stopPropagation()}
+          >
+            {/* Modal Header */}
+            <div className="flex items-center justify-between px-5 py-3.5 border-b border-slate-800 bg-gradient-to-r from-amber-950/60 to-slate-950">
+              <div className="flex items-center gap-2.5">
+                <Target className="w-5 h-5 text-amber-500" />
+                <div>
+                  <div className="flex items-center gap-2">
+                    <span className="text-[10px] font-mono text-amber-400 tracking-wider uppercase font-bold">
+                      Validasi Skor {selectedValidationModal.stage} #{selectedValidationModal.activeRNum}
+                    </span>
+                    <span className="text-[10px] bg-slate-800 text-slate-300 px-1.5 py-0.2 rounded font-mono">
+                      {activeCategory?.name}
+                    </span>
+                  </div>
+                  <h3 className="font-bold text-white text-base leading-tight">
+                    {selectedValidationModal.participant.name}
+                    <span className="text-xs font-normal text-slate-400 ml-2 font-mono">
+                      (ID: {selectedValidationModal.participant.uniqueId})
+                    </span>
+                    {selectedValidationModal.participant.gbt && selectedValidationModal.participant.gbt !== "-" && (
+                      <span className="text-xs font-bold text-red-400 ml-2 font-mono bg-red-950/60 border border-red-800/60 px-1.5 py-0.5 rounded">
+                        G-BT: {selectedValidationModal.participant.gbt}
+                      </span>
+                    )}
+                  </h3>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setSelectedValidationModal(null)}
+                className="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 transition-colors"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            {/* Modal Sub-Header: Matriks Scorecard Interaktif */}
+            <div className="bg-slate-950/90 border-b border-slate-800 px-5 py-2.5 flex flex-wrap items-center justify-between gap-3">
+              <div className="flex items-center gap-2">
+                <span className="text-xs font-bold text-slate-300">Pilih Rambahan:</span>
+                <div className="flex flex-wrap items-center gap-1.5">
+                  {[...Array(selectedValidationModal.numRambahans)].map((_, idx) => {
+                    const rNum = idx + 1;
+                    const isActive = selectedValidationModal.activeRNum === rNum;
+                    const disp = getModalRambahanDisplay(rNum);
+
+                    return (
+                      <button
+                        key={rNum}
+                        type="button"
+                        onClick={() => switchModalRambahan(rNum)}
+                        className={`px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition-all cursor-pointer ${
+                          isActive
+                            ? "bg-amber-500 text-slate-950 shadow-md font-bold scale-105"
+                            : disp.isModified
+                            ? "bg-amber-500/20 text-amber-300 border border-amber-500/40"
+                            : disp.hasOriginal
+                            ? "bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700"
+                            : "bg-slate-900/60 text-slate-500 hover:text-slate-300 border border-slate-800"
+                        }`}
+                      >
+                        <span>R{rNum}</span>
+                        {disp.isModified ? (
+                          <span
+                            className={`text-[10px] px-1 py-0.2 rounded font-mono font-bold ${
+                              isActive ? "bg-slate-950 text-amber-400" : "bg-amber-500/30 text-amber-300"
+                            }`}
+                          >
+                            {disp.total}*
+                          </span>
+                        ) : disp.hasOriginal ? (
+                          <span
+                            className={`text-[10px] px-1 py-0.2 rounded font-mono ${
+                              isActive ? "bg-slate-950 text-slate-200" : "bg-slate-900 text-slate-400"
+                            }`}
+                          >
+                            {disp.total}
+                          </span>
+                        ) : null}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* Total Kumulatif Modal */}
+              <div className="flex items-center gap-2 bg-slate-900/90 border border-slate-800 px-3 py-1 rounded-lg">
+                <span className="text-[11px] uppercase font-bold text-slate-400">Total Kumulatif:</span>
+                <span className="text-base font-bold font-mono text-amber-400">
+                  {modalCumulativeScore} <span className="text-[10px] text-slate-400 font-normal">pts</span>
+                </span>
+              </div>
+            </div>
+
+            {/* Modal Body */}
+            <div className="p-4 sm:p-5 overflow-y-auto flex-1 space-y-4">
+              <div className="grid grid-cols-1 md:grid-cols-12 gap-5">
+                {/* Kolom Kiri: Foto Lembar Fisik Scorecard jika ada */}
+                <div className="md:col-span-5 space-y-3">
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-bold text-slate-300">Foto Lembar Scorecard:</span>
+                    {selectedValidationModal.photoUrl && (
+                      <a
+                        href={selectedValidationModal.photoUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="text-[11px] text-amber-400 hover:text-amber-300 flex items-center gap-1 font-medium"
+                      >
+                        <span>Buka Tab Baru</span>
+                        <ExternalLink className="w-3 h-3" />
+                      </a>
+                    )}
+                  </div>
+
+                  {selectedValidationModal.photoUrl ? (
+                    <div className="relative rounded-xl overflow-hidden border border-slate-800 bg-black/60 group flex flex-col items-center">
+                      <img
+                        src={selectedValidationModal.photoUrl}
+                        alt="Foto Scorecard"
+                        className="w-full max-h-[380px] object-contain rounded-lg"
+                      />
+                      <a
+                        href={selectedValidationModal.photoUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="absolute bottom-2 right-2 px-2.5 py-1 rounded bg-slate-900/90 hover:bg-slate-800 text-white text-[11px] font-medium flex items-center gap-1 border border-slate-700"
+                      >
+                        <span>Buka Foto Penuh</span>
+                        <ExternalLink className="w-3 h-3" />
+                      </a>
+                    </div>
+                  ) : (
+                    <div className="p-6 text-center bg-slate-950 border border-slate-800 rounded-xl space-y-2">
+                      <AlertCircle className="w-8 h-8 text-amber-500/70 mx-auto" />
+                      <p className="text-xs text-slate-300 font-semibold">
+                        Foto fisik lembar skor tidak ditemukan di sistem.
+                      </p>
+                      <p className="text-[11px] text-slate-500 leading-relaxed">
+                        Verifikasi nilai anak panah dapat dilakukan langsung dari lembar kertas fisik yang diserahkan wasit / runner.
+                      </p>
+                    </div>
+                  )}
+
+                  <div className="bg-slate-950/80 border border-slate-800 rounded-xl p-3 text-[11px] space-y-1 font-sans">
+                    <div className="flex justify-between text-slate-400">
+                      <span>Klub / Kontingen:</span>
+                      <span className="font-semibold text-slate-200 truncate ml-2">
+                        {selectedValidationModal.participant.kontingen || "—"}
+                      </span>
+                    </div>
+                    <div className="flex justify-between text-slate-400">
+                      <span>Asal Sekolah:</span>
+                      <span className="font-semibold text-slate-200 truncate ml-2">
+                        {selectedValidationModal.participant.sekolah || "—"}
+                      </span>
+                    </div>
+                    <div className="flex justify-between text-slate-400">
+                      <span>Kabupaten / Kota:</span>
+                      <span className="font-semibold text-slate-200 truncate ml-2">
+                        {selectedValidationModal.participant.kabupatenKota || "—"}
+                      </span>
+                    </div>
+                  </div>
+                </div>
+
+                {/* Kolom Kanan: Keypad FESPATI & Kotak Arrow Interaktif */}
+                <div className="md:col-span-7 space-y-4">
+                  {/* Kotak-kotak Arrow Interaktif */}
+                  <div>
+                    <div className="flex items-center justify-between mb-2">
+                      <span className="text-xs font-bold text-slate-300">
+                        Kotak Nilai Panah Rambahan #{selectedValidationModal.activeRNum}:
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => handleKeypadEdit("CLR")}
+                        className="text-[11px] text-red-400 hover:text-red-300 flex items-center gap-1 font-medium transition-colors"
+                      >
+                        <RotateCcw className="w-3 h-3" />
+                        <span>Reset Semua</span>
+                      </button>
+                    </div>
+                    <div
+                      className={`grid gap-2 ${
+                        editArrowValues.length === 9
+                          ? "grid-cols-3 sm:grid-cols-9"
+                          : editArrowValues.length === 8
+                          ? "grid-cols-4 sm:grid-cols-8"
+                          : editArrowValues.length === 5
+                          ? "grid-cols-5"
+                          : editArrowValues.length === 4
+                          ? "grid-cols-4"
+                          : editArrowValues.length === 3
+                          ? "grid-cols-3"
+                          : editArrowValues.length === 10
+                          ? "grid-cols-5 sm:grid-cols-10"
+                          : "grid-cols-6"
+                      }`}
+                    >
+                      {editArrowValues.map((arrVal, aIdx) => {
+                        const str = String(arrVal || "").trim();
+                        const isActive = activeArrowIndex === aIdx;
+                        const isPlus = str === "+" || str.toUpperCase() === "X";
+                        const is6 = str === "6";
+                        const is5 = str === "5";
+                        const isMiss = str.toUpperCase() === "M";
+
+                        return (
+                          <button
+                            key={aIdx}
+                            type="button"
+                            onClick={() => setActiveArrowIndex(aIdx)}
+                            className={`h-14 rounded-xl flex flex-col items-center justify-center font-mono font-bold text-base transition-all ${
+                              isActive
+                                ? "ring-2 ring-amber-400 bg-amber-500/20 border-2 border-amber-400 scale-105 shadow-lg shadow-amber-500/10 text-white"
+                                : isPlus
+                                ? "bg-red-500/20 border border-red-500/40 text-red-400"
+                                : is6
+                                ? "bg-blue-500/20 border border-blue-500/40 text-blue-400"
+                                : is5
+                                ? "bg-emerald-500/20 border border-emerald-500/40 text-emerald-400"
+                                : isMiss
+                                ? "bg-slate-900 border border-slate-700 text-slate-500"
+                                : "bg-slate-950 border border-slate-800 text-slate-400 hover:border-slate-700"
+                            }`}
+                          >
+                            <span className="text-[9px] font-sans text-slate-500 -mt-1 font-normal">A{aIdx + 1}</span>
+                            <span className="text-lg leading-tight">{str || "·"}</span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  {/* Live Summary Kalkulasi Skor */}
+                  {(() => {
+                    const calc = calculateLocalScores(editArrowValues);
+                    return (
+                      <div className="grid grid-cols-4 gap-2 bg-slate-950 border border-slate-800 rounded-xl p-3 text-center font-mono">
+                        <div>
+                          <span className="text-[10px] text-slate-500 uppercase font-sans font-bold block">Total</span>
+                          <span className="text-xl font-bold text-white">{calc.total}</span>
+                        </div>
+                        <div>
+                          <span className="text-[10px] text-red-400 uppercase font-sans font-bold block">Jml (+)</span>
+                          <span className="text-xl font-bold text-red-400">{calc.jmlPlus}</span>
+                        </div>
+                        <div>
+                          <span className="text-[10px] text-blue-400 uppercase font-sans font-bold block">Jml (6)</span>
+                          <span className="text-xl font-bold text-blue-400">{calc.jml6}</span>
+                        </div>
+                        <div>
+                          <span className="text-[10px] text-emerald-400 uppercase font-sans font-bold block">Jml (5)</span>
+                          <span className="text-xl font-bold text-emerald-400">{calc.jml5}</span>
+                        </div>
+                      </div>
+                    );
+                  })()}
+
+                  {/* Keypad FESPATI On-screen */}
+                  <div className="space-y-2 pt-1">
+                    <div className="grid grid-cols-3 gap-2">
+                      <button
+                        type="button"
+                        onClick={() => handleKeypadEdit("+")}
+                        className="h-12 rounded-xl bg-red-600 hover:bg-red-500 text-white font-black text-xl flex items-center justify-center shadow transition-colors active:scale-95"
+                        title="Inner Ten (+ / X) bernilai 6 poin"
+                      >
+                        +
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleKeypadEdit("6")}
+                        className="h-12 rounded-xl bg-blue-600 hover:bg-blue-500 text-white font-bold text-lg flex items-center justify-center shadow transition-colors active:scale-95"
+                      >
+                        6
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleKeypadEdit("5")}
+                        className="h-12 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-lg flex items-center justify-center shadow transition-colors active:scale-95"
+                      >
+                        5
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleKeypadEdit("4")}
+                        className="h-12 rounded-xl bg-slate-800 hover:bg-slate-700 text-white font-bold text-base flex items-center justify-center shadow transition-colors active:scale-95"
+                      >
+                        4
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleKeypadEdit("3")}
+                        className="h-12 rounded-xl bg-slate-800 hover:bg-slate-700 text-white font-bold text-base flex items-center justify-center shadow transition-colors active:scale-95"
+                      >
+                        3
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleKeypadEdit("2")}
+                        className="h-12 rounded-xl bg-slate-800 hover:bg-slate-700 text-white font-bold text-base flex items-center justify-center shadow transition-colors active:scale-95"
+                      >
+                        2
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleKeypadEdit("1")}
+                        className="h-12 rounded-xl bg-slate-800 hover:bg-slate-700 text-white font-bold text-base flex items-center justify-center shadow transition-colors active:scale-95"
+                      >
+                        1
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleKeypadEdit("M")}
+                        className="h-12 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-400 font-bold text-base flex items-center justify-center shadow transition-colors active:scale-95"
+                        title="Miss (0 Poin)"
+                      >
+                        M
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleKeypadEdit("DEL")}
+                        className="h-12 rounded-xl bg-red-950/80 hover:bg-red-900 border border-red-800/80 text-red-300 font-bold text-xs flex items-center justify-center shadow transition-colors active:scale-95 uppercase tracking-wider"
+                      >
+                        Hapus
+                      </button>
+                    </div>
+
+                    <div className="grid grid-cols-2 gap-2 text-xs pt-1">
+                      <button
+                        type="button"
+                        onClick={() => setActiveArrowIndex((idx) => Math.max(0, idx - 1))}
+                        disabled={activeArrowIndex === 0}
+                        className="py-2 rounded-lg bg-slate-800/80 hover:bg-slate-800 disabled:opacity-40 text-slate-300 font-medium transition-colors"
+                      >
+                        ◀ Panah Sebelumnya
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setActiveArrowIndex((idx) => Math.min(editArrowValues.length - 1, idx + 1))}
+                        disabled={activeArrowIndex === editArrowValues.length - 1}
+                        className="py-2 rounded-lg bg-slate-800/80 hover:bg-slate-800 disabled:opacity-40 text-slate-300 font-medium transition-colors"
+                      >
+                        Panah Berikutnya ▶
+                      </button>
+                    </div>
+
+                    <p className="text-[10px] text-slate-500 text-center italic pt-1">
+                      Tip: Anda juga dapat menggunakan keyboard fisik (angka 1-6, +, x, m, Backspace, panah kiri/kanan).
+                    </p>
+                  </div>
+
+                  {/* Tombol Aksi Simpan & Batal */}
+                  <div className="pt-3 border-t border-slate-800 flex items-center justify-end gap-3">
+                    <button
+                      type="button"
+                      onClick={() => setSelectedValidationModal(null)}
+                      disabled={isSavingScore}
+                      className="px-4 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-semibold transition-colors disabled:opacity-50"
+                    >
+                      Batal
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handleSaveScoreValidation}
+                      disabled={isSavingScore}
+                      className="px-5 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-bold flex items-center gap-2 shadow-lg shadow-amber-500/20 transition-all disabled:opacity-50 active:scale-95"
+                    >
+                      {isSavingScore ? (
+                        <>
+                          <RefreshCw className="w-4 h-4 animate-spin" />
+                          <span>Menyimpan...</span>
+                        </>
+                      ) : (
+                        <>
+                          <Save className="w-4 h-4" />
+                          <span>
+                            {Object.keys(modifiedRambahans).length > 1
+                              ? `Simpan Validasi (${Object.keys(modifiedRambahans).length} Rambahan)`
+                              : "Simpan Validasi Skor"}
+                          </span>
+                        </>
+                      )}
+                    </button>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

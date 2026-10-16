@@ -63,19 +63,23 @@ export default function QueuePage() {
     displayId?: string;
     participantId?: string;
     categorySlug?: string;
-    rambahanNomor: number | string;
+    rambahanNomor: number;
     arrows: any[];
     total: number | string;
     photoUrl?: string;
     runnerName?: string;
     dataEntryName?: string;
     timestamp?: string;
+    allRambahans?: any[];
+    arrowCount?: number;
+    numRambahans?: number;
   } | null>(null);
 
   // State untuk mode edit validator skor admin
   const [isEditingScorecard, setIsEditingScorecard] = useState(false);
   const [editArrowValues, setEditArrowValues] = useState<string[]>([]);
   const [activeArrowIndex, setActiveArrowIndex] = useState(0);
+  const [modifiedRambahans, setModifiedRambahans] = useState<Record<number, string[]>>({});
   const [isSavingScore, setIsSavingScore] = useState(false);
   const [selectedMatch, setSelectedMatch] = useState<any | null>(null);
 
@@ -371,26 +375,257 @@ export default function QueuePage() {
     return { total, jmlPlus, jml6, jml5 };
   };
 
+  // Helper Tampilan tiap Rambahan dalam Modal Scorecard
+  const getModalRambahanDisplay = (rNum: number) => {
+    if (!selectedScorecard) return { total: "-" as number | string, hasScores: false, isModified: false, scores: [] as string[] };
+    const isActive = selectedScorecard.rambahanNomor === rNum;
+    const currentModified = isActive && isEditingScorecard ? editArrowValues : modifiedRambahans[rNum];
+
+    if (currentModified && currentModified.some((v) => v.trim() !== "" && v.trim() !== "-")) {
+      const calc = calculateLocalScores(currentModified);
+      return {
+        total: calc.total,
+        hasScores: true,
+        isModified: Boolean(modifiedRambahans[rNum] || (isActive && isEditingScorecard)),
+        scores: currentModified.filter((s) => s.trim() !== "" && s.trim() !== "-"),
+      };
+    }
+
+    const rec = (selectedScorecard.allRambahans || []).find((r: any) => Number(r.nomor) === rNum);
+    if (rec && rec.arrows && rec.arrows.some((v: any) => v !== undefined && v !== null && v !== "" && v !== "-")) {
+      return {
+        total: rec.totalRambahan ?? calculateLocalScores(rec.arrows).total,
+        hasScores: true,
+        isModified: false,
+        scores: (rec.arrows || []).filter((s: any) => s !== "" && s !== "-"),
+      };
+    }
+
+    return {
+      total: "-",
+      hasScores: false,
+      isModified: false,
+      scores: [] as string[],
+    };
+  };
+
+  // Total kumulatif seluruh rambahan dalam modal
+  const modalCumulativeScore = useMemo(() => {
+    if (!selectedScorecard) return 0;
+    const numR = selectedScorecard.numRambahans || selectedScorecard.allRambahans?.length || 6;
+    let sum = 0;
+    for (let r = 1; r <= numR; r++) {
+      const disp = getModalRambahanDisplay(r);
+      if (typeof disp.total === "number") {
+        sum += disp.total;
+      }
+    }
+    return sum;
+  }, [selectedScorecard, editArrowValues, modifiedRambahans, isEditingScorecard]);
+
+  // Berpindah antar rambahan di dalam modal
+  const switchModalRambahan = (targetRNum: number) => {
+    if (!selectedScorecard || targetRNum === selectedScorecard.rambahanNomor) return;
+
+    const currentRNum = Number(selectedScorecard.rambahanNomor);
+    const updatedModified = { ...modifiedRambahans };
+    if (isEditingScorecard) {
+      updatedModified[currentRNum] = [...editArrowValues];
+      setModifiedRambahans(updatedModified);
+    }
+
+    const arrowCount = selectedScorecard.arrowCount || 6;
+    let nextArrows: string[] = [];
+    if (updatedModified[targetRNum]) {
+      nextArrows = [...updatedModified[targetRNum]];
+    } else {
+      const targetRec = (selectedScorecard.allRambahans || []).find(
+        (r: any) => Number(r.nomor) === targetRNum
+      );
+      if (targetRec && targetRec.arrows && targetRec.arrows.length > 0) {
+        nextArrows = targetRec.arrows.map((a: any) => String(a ?? "").trim());
+      }
+    }
+    while (nextArrows.length < arrowCount) nextArrows.push("");
+
+    const targetRec = (selectedScorecard.allRambahans || []).find(
+      (r: any) => Number(r.nomor) === targetRNum
+    );
+    const nextPhoto = targetRec?.photoUrl ? getPhotoUrl(targetRec.photoUrl) : selectedScorecard.photoUrl;
+    const nextRunner = targetRec?.runnerName || selectedScorecard.runnerName;
+    const nextDataEntry = targetRec?.dataEntryName || selectedScorecard.dataEntryName;
+    const nextTimestamp = targetRec?.timestamp || selectedScorecard.timestamp;
+
+    setSelectedScorecard((prev) =>
+      prev
+        ? {
+            ...prev,
+            rambahanNomor: targetRNum,
+            arrows: nextArrows,
+            total: targetRec?.totalRambahan ?? "-",
+            photoUrl: nextPhoto,
+            runnerName: nextRunner,
+            dataEntryName: nextDataEntry,
+            timestamp: nextTimestamp,
+          }
+        : null
+    );
+
+    setEditArrowValues(nextArrows);
+    setActiveArrowIndex(0);
+  };
+
   // Buka Modal Langsung dalam Mode Validasi / Edit
   const openScorecardForEdit = (participant: any, rb: any, rbIdx: number) => {
     const catObj = categories.find((c) => c.id === selectedCatId || c.slug === selectedCatId);
     const catSlug = catObj?.slug || "";
+    const arrowCount =
+      (activeStage === "ELIMINASI" ? catObj?.arrowEliminasi : catObj?.arrowKualifikasi) ||
+      rb.arrows?.length ||
+      6;
+    const numR =
+      (activeStage === "ELIMINASI" ? catObj?.rambahanEliminasi : catObj?.rambahanKualifikasi) ||
+      participant.rambahanData?.length ||
+      6;
     const arrows = (rb.arrows || []).map((a: any) => String(a ?? "").trim());
-    while (arrows.length < 6) arrows.push("");
+    while (arrows.length < arrowCount) arrows.push("");
+
+    const realUniqueId = participant.uniqueId || participant.participantId || "";
+    const displayId =
+      participant.uniqueId ||
+      (participant.bantalan
+        ? `Bantalan ${participant.bantalan}`
+        : participant.participantId
+        ? participant.participantId.slice(0, 8)
+        : "-");
+
+    const rNum = Number(rb.nomor || rbIdx + 1);
 
     setSelectedScorecard({
       pesertaName: participant.nama || participant.name || "Peserta",
-      uniqueId: participant.uniqueId || "-",
+      uniqueId: realUniqueId,
+      displayId: displayId,
       participantId: participant.participantId,
       categorySlug: catSlug,
-      rambahanNomor: rb.nomor || rbIdx + 1,
-      arrows: rb.arrows || [],
+      rambahanNomor: rNum,
+      arrows: arrows,
       total: rb.totalRambahan ?? "-",
       photoUrl: rb.photoUrl ? getPhotoUrl(rb.photoUrl) : undefined,
       runnerName: rb.runnerName,
       dataEntryName: rb.dataEntryName,
       timestamp: rb.timestamp,
+      allRambahans: participant.rambahanData || [],
+      arrowCount: arrowCount,
+      numRambahans: numR,
     });
+    setModifiedRambahans({});
+    setEditArrowValues(arrows);
+    setActiveArrowIndex(0);
+    setIsEditingScorecard(true);
+  };
+
+  // Buka Modal Validasi Skor dari Antrean Runner (Kolom Kiri)
+  const openScorecardForQueueItem = async (item: any) => {
+    const photo = getPhotoUrl(item.photoUrl || item["URL Foto"]);
+    const catSlug = item.kategoriSlug || item.Kategori || "";
+    const catObj = categories.find(
+      (c) =>
+        c.slug === catSlug ||
+        c.id === catSlug ||
+        c.name.toLowerCase() === (item.kategoriNama || item.Kategori || "").toLowerCase()
+    );
+    const resolvedCatSlug = catObj?.slug || catSlug;
+
+    // Tentukan tahap & target rambahan
+    const tahapanStr = String(item.Tahapan || item.tahapan || "KUALIFIKASI").toUpperCase();
+    const stage = tahapanStr.includes("ELIM") ? "ELIMINASI" : "KUALIFIKASI";
+    if (activeStage !== stage && (stage === "KUALIFIKASI" || stage === "ELIMINASI")) {
+      setActiveStage(stage);
+    }
+
+    const arrowCount =
+      (stage === "ELIMINASI" ? catObj?.arrowEliminasi : catObj?.arrowKualifikasi) ||
+      Number(item.arrowCount || item.Arrow || 6);
+    const numR = (stage === "ELIMINASI" ? catObj?.rambahanEliminasi : catObj?.rambahanKualifikasi) || 6;
+
+    let targetRNum = 1;
+    if (typeof item.targetRambahan === "number" && item.targetRambahan > 0) {
+      targetRNum = item.targetRambahan;
+    } else if (typeof item.TargetRambahan === "number" && item.TargetRambahan > 0) {
+      targetRNum = item.TargetRambahan;
+    } else {
+      const match = tahapanStr.match(/rambahan\s*(\d+)/i) || tahapanStr.match(/r(\d+)/i);
+      if (match) targetRNum = parseInt(match[1], 10);
+    }
+
+    // Ambil rambahan yang sudah ada jika peserta ada di viewerData
+    const participantId = item.participantId;
+    const uniqueId = item["ID Peserta"] || item.uniqueId || "";
+    const currentList = stage === "ELIMINASI" ? viewerData.eliminasi : viewerData.kualifikasi;
+    let participant = currentList.find(
+      (p: any) =>
+        (participantId && p.participantId === participantId) ||
+        (uniqueId && (p.uniqueId === uniqueId || p.participantId === uniqueId))
+    );
+
+    let allRambahans = participant?.rambahanData || [];
+
+    // Jika belum ada di viewerData saat ini (misal kategori beda), fetch viewer data secara spesifik
+    if (allRambahans.length === 0 && catObj?.id) {
+      try {
+        const evSlug = activeEventRef.current?.slug;
+        const evQuery = evSlug ? `?event=${encodeURIComponent(evSlug)}` : "";
+        const res = await fetchApi(`/scores/viewer/${catObj.id}${evQuery}`);
+        if (res.success) {
+          const list = stage === "ELIMINASI" ? res.parsedEliminasiData : res.parsedPesertaData;
+          const found = (list || []).find(
+            (p: any) =>
+              (participantId && p.participantId === participantId) ||
+              (uniqueId && (p.uniqueId === uniqueId || p.participantId === uniqueId))
+          );
+          if (found?.rambahanData) {
+            allRambahans = found.rambahanData;
+            participant = found;
+          }
+        }
+      } catch (e) {
+        console.error("Gagal load viewer data for queue item", e);
+      }
+    }
+
+    // Cari skor panah rambahan target
+    const targetRb = allRambahans.find((rb: any) => Number(rb.nomor) === targetRNum);
+    let arrows: string[] = [];
+    if (targetRb?.arrows && targetRb.arrows.length > 0) {
+      arrows = targetRb.arrows.map((a: any) => String(a ?? "").trim());
+    } else if (item.scores && Array.isArray(item.scores) && item.scores.length > 0) {
+      arrows = item.scores.map((a: any) => String(a ?? "").trim());
+    }
+    while (arrows.length < arrowCount) arrows.push("");
+
+    // Jika kategori berbeda dari yang sedang aktif di kanan, ganti kategori agar sinkron
+    if (catObj?.id && catObj.id !== selectedCatId) {
+      setSelectedCatId(catObj.id);
+    }
+
+    setSelectedScorecard({
+      pesertaName: item["Nama Peserta"] || item.participantName || "Peserta",
+      uniqueId: uniqueId,
+      displayId: uniqueId || (participant?.bantalan ? `Bantalan ${participant.bantalan}` : "-"),
+      participantId: participantId || participant?.participantId,
+      categorySlug: resolvedCatSlug,
+      rambahanNomor: targetRNum,
+      arrows: arrows,
+      total: targetRb?.totalRambahan ?? (item.totalRambahan || "-"),
+      photoUrl: photo,
+      runnerName: item.Runner || item.runnerName,
+      dataEntryName: item["Data-Entry"] || item.dataEntryName,
+      timestamp: item.Timestamp || item.createdAt,
+      allRambahans: allRambahans,
+      arrowCount: arrowCount,
+      numRambahans: numR,
+    });
+    setModifiedRambahans({});
     setEditArrowValues(arrows);
     setActiveArrowIndex(0);
     setIsEditingScorecard(true);
@@ -403,12 +638,21 @@ export default function QueuePage() {
       if (val === "DEL") {
         next[activeArrowIndex] = "";
       } else if (val === "CLR") {
-        return new Array(next.length).fill("");
+        const cleared = new Array(next.length).fill("");
+        if (selectedScorecard) {
+          const curR = Number(selectedScorecard.rambahanNomor);
+          setModifiedRambahans((m) => ({ ...m, [curR]: cleared }));
+        }
+        return cleared;
       } else {
         next[activeArrowIndex] = val;
         if (activeArrowIndex < next.length - 1) {
           setActiveArrowIndex((idx) => idx + 1);
         }
+      }
+      if (selectedScorecard) {
+        const curR = Number(selectedScorecard.rambahanNomor);
+        setModifiedRambahans((m) => ({ ...m, [curR]: next }));
       }
       return next;
     });
@@ -449,18 +693,47 @@ export default function QueuePage() {
     };
   }, [selectedScorecard, isEditingScorecard, activeArrowIndex, editArrowValues.length]);
 
-  // Simpan Koreksi Skor oleh Admin Validator
+  // Simpan Koreksi Skor oleh Admin Validator (Mendukung Batch Multi-Rambahan)
   const handleSaveScoreValidation = async () => {
     if (!selectedScorecard) return;
 
-    const validArrows = editArrowValues.map((s) => s.trim()).filter((s) => s !== "");
-    if (validArrows.length === 0) {
+    const currentRNum = Number(selectedScorecard.rambahanNomor);
+    const updatedModified = { ...modifiedRambahans };
+    const activeArrows = editArrowValues.map((s) => s.trim()).filter((s) => s !== "" && s !== "-");
+    if (activeArrows.length > 0) {
+      updatedModified[currentRNum] = [...editArrowValues];
+    }
+
+    const rambahansPayload: { rambahan: number; scores: string[] }[] = [];
+    for (const [rNumStr, arr] of Object.entries(updatedModified)) {
+      const rNum = parseInt(rNumStr, 10);
+      const cleanScores = arr.map((s) => s.trim()).filter((s) => s !== "" && s !== "-");
+      if (cleanScores.length > 0) {
+        rambahansPayload.push({
+          rambahan: rNum,
+          scores: cleanScores,
+        });
+      }
+    }
+
+    if (rambahansPayload.length === 0 && activeArrows.length > 0) {
+      rambahansPayload.push({
+        rambahan: currentRNum,
+        scores: activeArrows,
+      });
+    }
+
+    if (rambahansPayload.length === 0) {
       toast.error("Skor anak panah tidak boleh kosong");
       return;
     }
 
     setIsSavingScore(true);
-    const toastId = toast.loading("Menyimpan validasi skor...");
+    const toastId = toast.loading(
+      rambahansPayload.length > 1
+        ? `Menyimpan validasi skor ${rambahansPayload.length} rambahan...`
+        : `Menyimpan validasi skor Rambahan #${currentRNum}...`
+    );
     try {
       const targetCat = categories.find((c) => c.id === selectedCatId || c.slug === selectedCatId);
       const catSlug = selectedScorecard.categorySlug || targetCat?.slug || selectedCatId;
@@ -478,27 +751,22 @@ export default function QueuePage() {
           idPeserta: idToSubmit,
           kategori: catSlug,
           tahapan: activeStage,
-          rambahan: Number(selectedScorecard.rambahanNomor),
-          scores: validArrows,
+          rambahans: rambahansPayload,
           dataEntryName: "Admin (Validator)",
           photoUrl: selectedScorecard.photoUrl,
         }),
       });
 
       if (res.success) {
-        toast.success(`Skor Rambahan #${selectedScorecard.rambahanNomor} berhasil divalidasi & diperbarui!`, { id: toastId });
-        const calc = calculateLocalScores(validArrows);
-        setSelectedScorecard((prev) =>
-          prev
-            ? {
-                ...prev,
-                arrows: validArrows,
-                total: calc.total,
-                dataEntryName: "Admin (Validator)",
-              }
-            : null
+        toast.success(
+          rambahansPayload.length > 1
+            ? `Skor ${rambahansPayload.length} rambahan berhasil divalidasi & diperbarui!`
+            : `Skor Rambahan #${currentRNum} berhasil divalidasi & diperbarui!`,
+          { id: toastId }
         );
+        setModifiedRambahans({});
         setIsEditingScorecard(false);
+        setSelectedScorecard(null);
         await loadRankings(true);
       } else {
         toast.error(res.message || "Gagal menyimpan skor", { id: toastId });
@@ -658,12 +926,8 @@ export default function QueuePage() {
                     {photo ? (
                       <button
                         type="button"
-                        onClick={() =>
-                          setPreviewPhoto({
-                            url: photo,
-                            title: `Scorecard - ${item["Nama Peserta"] || item.participantName || item["ID Peserta"] || item.uniqueId}`,
-                          })
-                        }
+                        onClick={() => openScorecardForQueueItem(item)}
+                        title="Klik untuk membuka validasi skor & foto"
                         className="w-16 h-20 rounded-lg bg-slate-950 border border-slate-800 overflow-hidden flex-shrink-0 relative group text-left cursor-pointer focus:outline-none focus:ring-1 focus:ring-red-500"
                       >
                         <img
@@ -676,9 +940,15 @@ export default function QueuePage() {
                         </div>
                       </button>
                     ) : (
-                      <div className="w-16 h-20 rounded-lg bg-slate-950 border border-slate-800 flex items-center justify-center text-[10px] text-slate-600 flex-shrink-0">
-                        No Photo
-                      </div>
+                      <button
+                        type="button"
+                        onClick={() => openScorecardForQueueItem(item)}
+                        className="w-16 h-20 rounded-lg bg-slate-950 border border-slate-800 hover:border-slate-700 flex flex-col items-center justify-center text-[10px] text-slate-500 flex-shrink-0 cursor-pointer"
+                        title="Buka validasi skor"
+                      >
+                        <Edit3 className="w-4 h-4 mb-1 text-slate-600" />
+                        <span>No Photo</span>
+                      </button>
                     )}
 
                     <div className="flex-1 min-w-0 flex flex-col justify-between">
@@ -687,20 +957,34 @@ export default function QueuePage() {
                           <span className="font-mono text-xs font-bold text-red-400">
                             {item["ID Peserta"] || item.uniqueId}
                           </span>
-                          {item.Status === "DONE" || item.status === "DONE" ? (
-                            <span className="inline-flex items-center gap-1 text-[10px] font-bold text-emerald-400 bg-emerald-500/10 px-2 py-0.5 rounded border border-emerald-500/20">
-                              <CheckCircle2 className="w-3 h-3" />
-                              DONE
-                            </span>
-                          ) : (
-                            <span className="inline-flex items-center gap-1 text-[10px] font-bold text-amber-400 bg-amber-500/10 px-2 py-0.5 rounded border border-amber-500/20">
-                              <Clock className="w-3 h-3" />
-                              PENDING
-                            </span>
-                          )}
+                          <div className="flex items-center gap-1.5">
+                            {item.Status === "DONE" || item.status === "DONE" ? (
+                              <span className="inline-flex items-center gap-1 text-[10px] font-bold text-emerald-400 bg-emerald-500/10 px-2 py-0.5 rounded border border-emerald-500/20">
+                                <CheckCircle2 className="w-3 h-3" />
+                                DONE
+                              </span>
+                            ) : (
+                              <span className="inline-flex items-center gap-1 text-[10px] font-bold text-amber-400 bg-amber-500/10 px-2 py-0.5 rounded border border-amber-500/20">
+                                <Clock className="w-3 h-3" />
+                                PENDING
+                              </span>
+                            )}
+                            <button
+                              type="button"
+                              onClick={() => openScorecardForQueueItem(item)}
+                              className="px-2 py-0.5 rounded bg-amber-500/10 hover:bg-amber-500/20 text-amber-400 border border-amber-500/30 text-[10px] font-bold flex items-center gap-1 transition-colors cursor-pointer"
+                              title="Buka modal validasi skor"
+                            >
+                              <Edit3 className="w-3 h-3" />
+                              <span>Validasi</span>
+                            </button>
+                          </div>
                         </div>
 
-                        <h4 className="font-semibold text-white text-sm truncate mt-0.5">
+                        <h4
+                          onClick={() => openScorecardForQueueItem(item)}
+                          className="font-semibold text-white text-sm truncate mt-0.5 hover:text-amber-400 cursor-pointer transition-colors"
+                        >
                           {item["Nama Peserta"] || item.participantName}
                         </h4>
                         <p className="text-xs text-slate-400 truncate">{item.Tahapan || item.tahapan}</p>
@@ -1058,22 +1342,48 @@ export default function QueuePage() {
                                                   onClick={() => {
                                                     const catObj = categories.find((c) => c.id === selectedCatId || c.slug === selectedCatId);
                                                     const catSlug = catObj?.slug || "";
+                                                    const arrowCount =
+                                                      (activeStage === "ELIMINASI" ? catObj?.arrowEliminasi : catObj?.arrowKualifikasi) ||
+                                                      rb.arrows?.length ||
+                                                      6;
+                                                    const numR =
+                                                      (activeStage === "ELIMINASI" ? catObj?.rambahanEliminasi : catObj?.rambahanKualifikasi) ||
+                                                      r.rambahanData?.length ||
+                                                      6;
+                                                    const arrows = (rb.arrows || []).map((a: any) => String(a ?? "").trim());
+                                                    while (arrows.length < arrowCount) arrows.push("");
+
                                                     const realUniqueId = r.uniqueId || r.participantId || "";
-                                                    const displayId = r.uniqueId || (r.bantalan ? `Bantalan ${r.bantalan}` : (r.participantId ? r.participantId.slice(0, 8) : "-"));
+                                                    const displayId =
+                                                      r.uniqueId ||
+                                                      (r.bantalan
+                                                        ? `Bantalan ${r.bantalan}`
+                                                        : r.participantId
+                                                        ? r.participantId.slice(0, 8)
+                                                        : "-");
+
+                                                    const rNum = Number(rb.nomor || rbIdx + 1);
+
                                                     setSelectedScorecard({
                                                       pesertaName: displayName,
                                                       uniqueId: realUniqueId,
                                                       displayId: displayId,
                                                       participantId: r.participantId,
                                                       categorySlug: catSlug,
-                                                      rambahanNomor: rb.nomor || rbIdx + 1,
-                                                      arrows: rb.arrows || [],
+                                                      rambahanNomor: rNum,
+                                                      arrows: arrows,
                                                       total: rb.totalRambahan ?? "-",
                                                       photoUrl: rb.photoUrl ? getPhotoUrl(rb.photoUrl) : undefined,
                                                       runnerName: rb.runnerName,
                                                       dataEntryName: rb.dataEntryName,
                                                       timestamp: rb.timestamp,
+                                                      allRambahans: r.rambahanData || [],
+                                                      arrowCount: arrowCount,
+                                                      numRambahans: numR,
                                                     });
+                                                    setModifiedRambahans({});
+                                                    setEditArrowValues(arrows);
+                                                    setActiveArrowIndex(0);
                                                     setIsEditingScorecard(false);
                                                   }}
                                                   className="hover:bg-slate-900/80 cursor-pointer transition-colors group"
@@ -1238,8 +1548,9 @@ export default function QueuePage() {
                   <button
                     type="button"
                     onClick={() => {
+                      const arrowCount = selectedScorecard.arrowCount || 6;
                       const arrows = (selectedScorecard.arrows || []).map((a: any) => String(a ?? "").trim());
-                      while (arrows.length < 6) arrows.push("");
+                      while (arrows.length < arrowCount) arrows.push("");
                       setEditArrowValues(arrows);
                       setActiveArrowIndex(0);
                       setIsEditingScorecard(true);
@@ -1272,6 +1583,84 @@ export default function QueuePage() {
 
             {/* Modal Body */}
             <div className="p-5 overflow-y-auto">
+              {/* Matriks Scorecard (Pilihan Seluruh Rambahan - Sinkron Multi-Rambahan) */}
+              <div className="mb-5 bg-slate-950/90 p-3.5 rounded-xl border border-slate-800 shadow-inner">
+                <div className="flex items-center justify-between mb-2.5">
+                  <div className="flex items-center gap-2">
+                    <Target className="w-4 h-4 text-amber-400" />
+                    <span className="text-xs font-bold uppercase tracking-wider text-slate-200">
+                      Matriks Scorecard ({selectedScorecard.numRambahans || 6} Rambahan)
+                    </span>
+                    {Object.keys(modifiedRambahans).length > 0 && (
+                      <span className="text-[10px] bg-amber-500/20 text-amber-300 border border-amber-500/40 px-2 py-0.5 rounded-full font-semibold flex items-center gap-1">
+                        <Edit3 className="w-3 h-3" />
+                        <span>{Object.keys(modifiedRambahans).length} Rambahan Diedit</span>
+                      </span>
+                    )}
+                  </div>
+                  <div className="text-right flex items-center gap-1.5">
+                    <span className="text-xs text-slate-400">Total Kumulatif:</span>
+                    <span className="text-lg font-black font-mono text-amber-400">{modalCumulativeScore}</span>
+                    <span className="text-xs text-slate-400">pts</span>
+                  </div>
+                </div>
+                <div className="grid grid-cols-3 sm:grid-cols-5 md:grid-cols-7 gap-2">
+                  {Array.from({ length: selectedScorecard.numRambahans || 6 }, (_, i) => i + 1).map((rNum) => {
+                    const rData = getModalRambahanDisplay(rNum);
+                    const isActive = selectedScorecard.rambahanNomor === rNum;
+                    const isModified = Boolean(modifiedRambahans[rNum]);
+
+                    return (
+                      <button
+                        key={rNum}
+                        type="button"
+                        onClick={() => switchModalRambahan(rNum)}
+                        className={`p-2 rounded-lg border text-left transition-all relative flex flex-col justify-between min-h-[58px] cursor-pointer ${
+                          isActive
+                            ? "border-amber-500 bg-amber-950/80 ring-2 ring-amber-500 shadow-md text-white scale-[1.02]"
+                            : isModified
+                            ? "border-emerald-600 bg-emerald-950/40 hover:bg-emerald-900/50 text-emerald-100"
+                            : rData.hasScores
+                            ? "border-slate-700 bg-slate-900 hover:bg-slate-800 text-slate-200"
+                            : "border-slate-800 bg-slate-950 hover:bg-slate-900/60 text-slate-500"
+                        }`}
+                      >
+                        <div className="flex items-center justify-between w-full">
+                          <span className="text-xs font-bold flex items-center gap-1">
+                            R{rNum}
+                          </span>
+                          {isActive ? (
+                            <span className="text-[9px] bg-amber-500 text-slate-950 font-bold px-1.5 py-0.2 rounded">
+                              Aktif
+                            </span>
+                          ) : isModified ? (
+                            <span className="text-[9px] text-emerald-400 font-bold">
+                              ✏️ Edit
+                            </span>
+                          ) : rData.hasScores ? (
+                            <span className="text-[9px] text-emerald-400/90 font-bold">
+                              ✓
+                            </span>
+                          ) : (
+                            <span className="text-[9px] text-slate-600">-</span>
+                          )}
+                        </div>
+                        <div className="mt-1 flex items-baseline justify-between w-full">
+                          <span className="text-sm font-black font-mono">
+                            {rData.hasScores ? rData.total : "-"}
+                          </span>
+                          {rData.hasScores && rData.scores.length > 0 && (
+                            <span className="text-[9px] text-slate-400 font-mono truncate max-w-[65px]">
+                              {rData.scores.join(" ")}
+                            </span>
+                          )}
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
               {isEditingScorecard ? (
                 /* ── TAMPILAN MODE EDIT VALIDATOR ADMIN ── */
                 <div className="grid grid-cols-1 md:grid-cols-12 gap-5">
@@ -1331,7 +1720,23 @@ export default function QueuePage() {
                           <span>Reset Semua</span>
                         </button>
                       </div>
-                      <div className="grid grid-cols-6 gap-2">
+                      <div
+                        className={`grid gap-2 ${
+                          editArrowValues.length === 9
+                            ? "grid-cols-3 sm:grid-cols-9"
+                            : editArrowValues.length === 8
+                            ? "grid-cols-4 sm:grid-cols-8"
+                            : editArrowValues.length === 5
+                            ? "grid-cols-5"
+                            : editArrowValues.length === 4
+                            ? "grid-cols-4"
+                            : editArrowValues.length === 3
+                            ? "grid-cols-3"
+                            : editArrowValues.length === 10
+                            ? "grid-cols-5 sm:grid-cols-10"
+                            : "grid-cols-6"
+                        }`}
+                      >
                         {editArrowValues.map((arrVal, aIdx) => {
                           const str = String(arrVal || "").trim();
                           const isActive = activeArrowIndex === aIdx;
@@ -1512,7 +1917,11 @@ export default function QueuePage() {
                         ) : (
                           <>
                             <Save className="w-4 h-4" />
-                            <span>Simpan Validasi Skor</span>
+                            <span>
+                              {Object.keys(modifiedRambahans).length > 1
+                                ? `Simpan Validasi (${Object.keys(modifiedRambahans).length} Rambahan)`
+                                : "Simpan Validasi Skor"}
+                            </span>
                           </>
                         )}
                       </button>
@@ -1557,9 +1966,12 @@ export default function QueuePage() {
                       <button
                         type="button"
                         onClick={() => {
-                          const arrows = (selectedScorecard.arrows || []).map((a: any) => String(a ?? "").trim());
-                          while (arrows.length < 6) arrows.push("");
-                          setEditArrowValues(arrows);
+                          const maxA = selectedScorecard.arrowCount || 6;
+                          const curRNum = selectedScorecard.rambahanNomor || 1;
+                          const currentSrc = modifiedRambahans[curRNum] || (selectedScorecard.arrows || []);
+                          const arrows = currentSrc.map((a: any) => String(a ?? "").trim());
+                          while (arrows.length < maxA) arrows.push("");
+                          setEditArrowValues(arrows.slice(0, maxA));
                           setActiveArrowIndex(0);
                           setIsEditingScorecard(true);
                         }}
@@ -1571,34 +1983,41 @@ export default function QueuePage() {
                     </div>
                     <div className="flex items-center justify-between bg-slate-950 border border-slate-800 rounded-xl p-3">
                       <div className="flex flex-wrap items-center gap-2">
-                        {selectedScorecard.arrows.map((arr: any, aIdx: number) => {
-                          const str = arr !== undefined && arr !== null && arr !== "" ? String(arr).trim() : "-";
-                          const isPlus = str === "+" || str.toUpperCase() === "X";
-                          const is6 = str === "6";
-                          const is5 = str === "5";
-                          return (
-                            <div
-                              key={aIdx}
-                              className={`w-9 h-9 rounded-lg flex flex-col items-center justify-center font-mono font-bold text-xs ${
-                                isPlus
-                                  ? "bg-red-500/20 border border-red-500/40 text-red-400 text-sm"
-                                  : is6
-                                  ? "bg-blue-500/20 border border-blue-500/40 text-blue-400"
-                                  : is5
-                                  ? "bg-emerald-500/20 border border-emerald-500/40 text-emerald-400"
-                                  : "bg-slate-900 border border-slate-800 text-slate-300"
-                              }`}
-                            >
-                              <span className="text-[8px] text-slate-500 font-sans -mb-0.5">A{aIdx + 1}</span>
-                              <span>{str}</span>
-                            </div>
-                          );
-                        })}
+                        {(() => {
+                          const curRNum = selectedScorecard.rambahanNomor || 1;
+                          const currentArrows = modifiedRambahans[curRNum] || selectedScorecard.arrows || [];
+                          return currentArrows.map((arr: any, aIdx: number) => {
+                            const str = arr !== undefined && arr !== null && arr !== "" ? String(arr).trim() : "-";
+                            const isPlus = str === "+" || str.toUpperCase() === "X";
+                            const is6 = str === "6";
+                            const is5 = str === "5";
+                            return (
+                              <div
+                                key={aIdx}
+                                className={`w-9 h-9 rounded-lg flex flex-col items-center justify-center font-mono font-bold text-xs ${
+                                  isPlus
+                                    ? "bg-red-500/20 border border-red-500/40 text-red-400 text-sm"
+                                    : is6
+                                    ? "bg-blue-500/20 border border-blue-500/40 text-blue-400"
+                                    : is5
+                                    ? "bg-emerald-500/20 border border-emerald-500/40 text-emerald-400"
+                                    : "bg-slate-900 border border-slate-800 text-slate-300"
+                                }`}
+                              >
+                                <span className="text-[8px] text-slate-500 font-sans -mb-0.5">A{aIdx + 1}</span>
+                                <span>{str}</span>
+                              </div>
+                            );
+                          });
+                        })()}
                       </div>
                       <div className="text-right pl-3 border-l border-slate-800">
                         <span className="text-[10px] text-slate-500 block uppercase font-bold">Total</span>
                         <span className="text-xl font-bold font-mono text-white">
-                          {selectedScorecard.total}
+                          {(() => {
+                            const curRNum = selectedScorecard.rambahanNomor || 1;
+                            return getModalRambahanDisplay(curRNum).total;
+                          })()}
                         </span>
                       </div>
                     </div>
