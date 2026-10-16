@@ -66,7 +66,7 @@ export default function ParticipantsPage() {
   // Add Participant / Official Modal State
   const [isAddOpen, setIsAddOpen] = useState(false);
   const [addForm, setAddForm] = useState({
-    targetMode: "EXISTING_ORDER" as "EXISTING_ORDER" | "NEW_ORDER",
+    targetMode: "NEW_ORDER" as "EXISTING_ORDER" | "NEW_ORDER",
     orderId: "",
     name: "",
     gender: "L",
@@ -279,10 +279,10 @@ export default function ParticipantsPage() {
   }, [participants, sortField, sortDirection]);
 
   const openAddModal = () => {
-    const defaultOrder = ordersSummary.length > 0 ? ordersSummary[0] : null;
+    loadOrdersSummary(eventSlug);
     setAddForm({
-      targetMode: defaultOrder ? "EXISTING_ORDER" : "NEW_ORDER",
-      orderId: defaultOrder ? defaultOrder.orderId : "",
+      targetMode: "NEW_ORDER",
+      orderId: "",
       name: "",
       gender: "L",
       birthDate: "",
@@ -297,12 +297,12 @@ export default function ParticipantsPage() {
       evaluationTag: "",
       categoryIds: [],
       paymentStatus: "LUNAS",
-      koordinatorName: defaultOrder && defaultOrder.koordinatorName !== "-" ? defaultOrder.koordinatorName || "" : "",
-      koordinatorWhatsapp: defaultOrder && defaultOrder.koordinatorWhatsapp !== "-" ? defaultOrder.koordinatorWhatsapp || "" : "",
-      koordinatorEmail: defaultOrder && defaultOrder.koordinatorEmail !== "-" ? defaultOrder.koordinatorEmail || "" : "",
-      koordinatorKlub: defaultOrder && defaultOrder.koordinatorKlub !== "-" ? defaultOrder.koordinatorKlub || "" : "",
-      koordinatorProvinsi: defaultOrder && defaultOrder.koordinatorProvinsi !== "-" ? defaultOrder.koordinatorProvinsi || "" : "",
-      koordinatorKabupatenKota: defaultOrder && defaultOrder.koordinatorKabupatenKota !== "-" ? defaultOrder.koordinatorKabupatenKota || "" : "",
+      koordinatorName: "",
+      koordinatorWhatsapp: "",
+      koordinatorEmail: "",
+      koordinatorKlub: "",
+      koordinatorProvinsi: "",
+      koordinatorKabupatenKota: "",
     });
     setAddFreePassCategoryIds([]);
     setOrderSearch("");
@@ -1741,6 +1741,24 @@ export default function ParticipantsPage() {
                 <div className="grid grid-cols-2 gap-3">
                   <button
                     type="button"
+                    onClick={() => setAddForm({ ...addForm, targetMode: "NEW_ORDER", orderId: "" })}
+                    className={`p-3 rounded-lg border text-left transition-all ${
+                      addForm.targetMode === "NEW_ORDER"
+                        ? "bg-red-950/40 border-red-500 text-white"
+                        : "bg-slate-900/40 border-slate-800 text-slate-400 hover:border-slate-700"
+                    }`}
+                  >
+                    <div className="font-bold text-xs flex items-center gap-1.5">
+                      <Plus className="w-3.5 h-3.5 text-red-400" />
+                      <span>Buat Order Baru (Default)</span>
+                    </div>
+                    <div className="text-[10px] text-slate-400 mt-1">
+                      Buat faktur & Order ID mandiri baru (Individu / Kolektif baru).
+                    </div>
+                  </button>
+
+                  <button
+                    type="button"
                     onClick={() => setAddForm({ ...addForm, targetMode: "EXISTING_ORDER" })}
                     className={`p-3 rounded-lg border text-left transition-all ${
                       addForm.targetMode === "EXISTING_ORDER"
@@ -1756,30 +1774,12 @@ export default function ParticipantsPage() {
                       Satukan peserta/official ini dengan tagihan order kolektif lain.
                     </div>
                   </button>
-
-                  <button
-                    type="button"
-                    onClick={() => setAddForm({ ...addForm, targetMode: "NEW_ORDER" })}
-                    className={`p-3 rounded-lg border text-left transition-all ${
-                      addForm.targetMode === "NEW_ORDER"
-                        ? "bg-red-950/40 border-red-500 text-white"
-                        : "bg-slate-900/40 border-slate-800 text-slate-400 hover:border-slate-700"
-                    }`}
-                  >
-                    <div className="font-bold text-xs flex items-center gap-1.5">
-                      <Plus className="w-3.5 h-3.5 text-red-400" />
-                      <span>Buat Order Baru</span>
-                    </div>
-                    <div className="text-[10px] text-slate-400 mt-1">
-                      Buat faktur & Order ID mandiri baru (Individu / Kolektif baru).
-                    </div>
-                  </button>
                 </div>
 
                 {addForm.targetMode === "EXISTING_ORDER" ? (
                   <div className="space-y-2 pt-2">
                     <label className="block text-slate-400 text-xs font-semibold">
-                      Cari & Pilih Order ID / Koordinator Tujuan
+                      Cari & Pilih Order ID / Koordinator Tujuan ({ordersSummary.length} order pada event ini)
                     </label>
 
                     {/* Search Input */}
