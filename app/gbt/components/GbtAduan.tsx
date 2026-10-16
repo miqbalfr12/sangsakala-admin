@@ -68,7 +68,6 @@ export default function GbtAduan({
   const [activeRoundTab, setActiveRoundTab] = useState<string>("all");
   const [gelombang, setGelombang] = useState<number>(1);
   const [startBantalan, setStartBantalan] = useState<number>(5);
-  const [quotaAduan, setQuotaAduan] = useState<number>(16);
 
   // Action states
   const [savingDraft, setSavingDraft] = useState(false);
@@ -92,8 +91,7 @@ export default function GbtAduan({
     targetRound = activeRoundTab,
     g?: number,
     sb?: number,
-    cfg?: Record<string, { gelombang: number; startBantalan: number; isPublished?: boolean }>,
-    qa?: number
+    cfg?: Record<string, { gelombang: number; startBantalan: number; isPublished?: boolean }>
   ) => {
     if (!catId) return;
     setLoading(true);
@@ -102,8 +100,6 @@ export default function GbtAduan({
       if (targetRound && targetRound !== "all") queryParams.set("targetRound", targetRound);
       if (g !== undefined) queryParams.set("gelombang", g.toString());
       if (sb !== undefined) queryParams.set("startBantalan", sb.toString());
-      const effectiveQuota = qa ?? quotaAduan;
-      if (effectiveQuota) queryParams.set("quotaAduan", effectiveQuota.toString());
       if (cfg) queryParams.set("roundsConfig", JSON.stringify(cfg));
       const queryString = queryParams.toString() ? `?${queryParams.toString()}` : "";
 
@@ -114,13 +110,6 @@ export default function GbtAduan({
         setData(res);
         const rCfg = res.roundsConfig || res.category?.aduanRoundsConfig || {};
         setRoundsConfig(rCfg);
-
-        // Update quotaAduan from backend if returned
-        if (res.quotaAduan) {
-          setQuotaAduan(Number(res.quotaAduan));
-        } else if (res.category?.quotaAduan) {
-          setQuotaAduan(Number(res.category.quotaAduan));
-        }
 
         // Update form controls based on selected targetRound
         if (targetRound && targetRound !== "all" && rCfg[targetRound]) {
@@ -138,12 +127,6 @@ export default function GbtAduan({
     } finally {
       setLoading(false);
     }
-  };
-
-  const handleQuotaChange = (newQuota: number) => {
-    setQuotaAduan(newQuota);
-    setActiveRoundTab("all");
-    loadPreview(selectedCatId, "all", gelombang, startBantalan, undefined, newQuota);
   };
 
   useEffect(() => {
@@ -234,7 +217,6 @@ export default function GbtAduan({
           gelombang,
           startBantalan,
           roundsConfig,
-          quotaAduan,
         }),
       });
 
@@ -302,7 +284,6 @@ export default function GbtAduan({
           gelombang,
           startBantalan,
           roundsConfig,
-          quotaAduan,
         }),
       });
 
@@ -325,6 +306,7 @@ export default function GbtAduan({
   const activeCategory = categories.find((c) => c.id === selectedCatId);
   const isDirect = Boolean(data?.category?.isAduanDirect ?? activeCategory?.isAduanDirect);
   const isCategoryLocked = data?.category?.isAduanLocked !== false;
+  const categoryQuota = Number(data?.category?.quotaAduan ?? 16);
   const collisions = data?.collisions || {};
   const matches = data?.matches || [];
   const rounds = data?.rounds || [];
@@ -535,7 +517,7 @@ export default function GbtAduan({
           <div className="bg-slate-900 border border-slate-800 rounded-2xl p-5 space-y-4">
             <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 border-b border-slate-800/80 pb-4">
               <div className="space-y-1">
-                <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center gap-2">
                   <span className="text-xs font-bold uppercase tracking-wider text-slate-400">
                     Status G-BT {activeRound ? `(${activeRound.title})` : "(Semua Babak)"}:
                   </span>
@@ -550,6 +532,10 @@ export default function GbtAduan({
                       RESMI DIRILIS (Tampil di Score-Viewer)
                     </span>
                   )}
+                  <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-bold bg-slate-800 text-rose-300 border border-slate-700">
+                    <Swords className="w-3 h-3 text-rose-400" />
+                    <span>Bagan: {categoryQuota === 2 ? "Final Langsung (2 Besar)" : `${categoryQuota} Besar`}</span>
+                  </span>
                 </div>
                 <p className="text-xs text-slate-400">
                   Head-to-head 1v1 match per bantalan. Rilis G-BT dapat dilakukan bertahap per babak untuk mencegah tabrakan jadwal atlet.
@@ -620,7 +606,7 @@ export default function GbtAduan({
                   title={`Kirim broadcast panggilan ${activeRound ? activeRound.title : "Babak Aduan"} ke WhatsApp`}
                 >
                   <MessageSquare className="w-3.5 h-3.5 text-emerald-400" />
-                  <span>Broadcast {activeRound ? activeRound.shortTitle : (quotaAduan === 2 ? "Final Langsung" : `${quotaAduan} Besar`)}</span>
+                  <span>Broadcast {activeRound ? activeRound.shortTitle : (categoryQuota === 2 ? "Final Langsung" : `${categoryQuota} Besar`)}</span>
                 </button>
 
                 {activeRoundTab === "final" && (
@@ -674,33 +660,7 @@ export default function GbtAduan({
             </div>
 
             {/* Quick Adjustment Controls */}
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-4 pt-1">
-              <div>
-                <label className="block text-xs font-medium text-slate-400 mb-1.5 flex items-center justify-between">
-                  <span>Bagan Aduan (Kuota)</span>
-                  <span className="text-[11px] font-semibold text-rose-400 font-mono">
-                    {quotaAduan === 2 ? "Final Langsung" : `${quotaAduan} Besar`}
-                  </span>
-                </label>
-                <div className="grid grid-cols-5 gap-1">
-                  {[2, 4, 8, 16, 32].map((sz) => (
-                    <button
-                      key={sz}
-                      type="button"
-                      onClick={() => handleQuotaChange(sz)}
-                      className={`px-2 py-2 text-xs font-bold rounded-lg border transition-all text-center ${
-                        quotaAduan === sz
-                          ? "bg-rose-600 border-rose-500 text-white shadow-sm shadow-rose-600/30"
-                          : "bg-slate-950 border-slate-800 text-slate-400 hover:text-white hover:border-slate-700"
-                      }`}
-                      title={sz === 2 ? "Bagan 2 (Final Langsung Emas)" : `Bagan ${sz} Besar`}
-                    >
-                      {sz}
-                    </button>
-                  ))}
-                </div>
-              </div>
-
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-1">
               <div>
                 <label className="block text-xs font-medium text-slate-400 mb-1.5">
                   Gelombang Lapangan {activeRound ? `(${activeRound.title})` : "(Semua Babak)"}
@@ -738,7 +698,7 @@ export default function GbtAduan({
                     s.d. Bantalan {startBantalan + Math.max(0, currentRoundButtsCount - 1)} (
                     {activeRound
                       ? `${currentRoundButtsCount} Bantalan untuk ${activeRound.title}`
-                      : `Kapasitas Maksimal ${maxButtsCapacity} Bantalan (${quotaAduan === 2 ? "Final Langsung" : `${quotaAduan} Besar`})`}
+                      : `Kapasitas Maksimal ${maxButtsCapacity} Bantalan (${categoryQuota === 2 ? "Final Langsung" : `${categoryQuota} Besar`})`}
                     )
                   </span>
                 </div>
@@ -1066,7 +1026,7 @@ export default function GbtAduan({
               <div className="flex items-center gap-2.5">
                 <Swords className="w-4 h-4 text-rose-400" />
                 <h3 className="text-sm font-bold text-white">
-                  {activeRound ? activeRound.title : `Bagan Aduan ${quotaAduan === 2 ? "Final Langsung (2 Besar)" : `${quotaAduan} Besar`} (Seluruh Babak)`}
+                  {activeRound ? activeRound.title : `Bagan Aduan ${categoryQuota === 2 ? "Final Langsung (2 Besar)" : `${categoryQuota} Besar`} (Seluruh Babak)`}
                 </h3>
               </div>
               <div className="flex items-center gap-3">
