@@ -70,6 +70,7 @@ export default function QueuePage() {
     runnerName?: string;
     dataEntryName?: string;
     timestamp?: string;
+    tahapan?: string;
     allRambahans?: any[];
     arrowCount?: number;
     numRambahans?: number;
@@ -569,15 +570,17 @@ export default function QueuePage() {
 
     // Tentukan tahap & target rambahan
     const tahapanStr = String(item.Tahapan || item.tahapan || "KUALIFIKASI").toUpperCase();
-    const stage = tahapanStr.includes("ELIM") ? "ELIMINASI" : "KUALIFIKASI";
+    const isAduan = tahapanStr.includes("ADUAN");
+    const isElim = tahapanStr.includes("ELIM");
+    const stage = isAduan ? "ADUAN" : isElim ? "ELIMINASI" : "KUALIFIKASI";
     if (activeStage !== stage && (stage === "KUALIFIKASI" || stage === "ELIMINASI")) {
       setActiveStage(stage);
     }
 
     const arrowCount =
-      (stage === "ELIMINASI" ? catObj?.arrowEliminasi : catObj?.arrowKualifikasi) ||
+      (stage === "ADUAN" ? catObj?.arrowAduan : stage === "ELIMINASI" ? catObj?.arrowEliminasi : catObj?.arrowKualifikasi) ||
       Number(item.arrowCount || item.Arrow || 6);
-    const numR = (stage === "ELIMINASI" ? catObj?.rambahanEliminasi : catObj?.rambahanKualifikasi) || 6;
+    const numR = (stage === "ADUAN" ? catObj?.rambahanAduan : stage === "ELIMINASI" ? catObj?.rambahanEliminasi : catObj?.rambahanKualifikasi) || 6;
 
     let targetRNum = 1;
     if (typeof item.targetRambahan === "number" && item.targetRambahan > 0) {
@@ -652,6 +655,7 @@ export default function QueuePage() {
       runnerName: item.Runner || item.runnerName,
       dataEntryName: item["Data-Entry"] || item.dataEntryName,
       timestamp: item.Timestamp || item.createdAt,
+      tahapan: item.Tahapan || item.tahapan || stage,
       allRambahans: allRambahans,
       arrowCount: arrowCount,
       numRambahans: numR,
@@ -781,7 +785,7 @@ export default function QueuePage() {
         body: JSON.stringify({
           idPeserta: idToSubmit,
           kategori: catSlug,
-          tahapan: activeStage,
+          tahapan: selectedScorecard.tahapan || activeStage,
           rambahans: rambahansPayload,
           dataEntryName: "Admin (Validator)",
           photoUrl: selectedScorecard.photoUrl,

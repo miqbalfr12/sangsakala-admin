@@ -1,6 +1,6 @@
 "use client";
 
-import {useEffect, useState} from "react";
+import {useEffect, useState, useMemo} from "react";
 import {fetchApi} from "@/lib/api";
 import {
  Printer,
@@ -62,9 +62,17 @@ export default function PrintCenterPage() {
  );
  const [selectedGelombang, setSelectedGelombang] = useState("all");
  const [selectedAduanRound, setSelectedAduanRound] = useState<
-  "all" | "r16" | "r8" | "r4" | "final"
+  "all" | "r32" | "r16" | "r8" | "r4" | "final"
  >("all");
  const [aduanMatches, setAduanMatches] = useState<any[]>([]);
+
+ const filteredAduanMatches = useMemo(() => {
+  if (selectedAduanRound === "all") return aduanMatches;
+  if (selectedAduanRound === "final") {
+   return aduanMatches.filter((m) => m.roundKey === "final" || m.roundKey === "j3");
+  }
+  return aduanMatches.filter((m) => m.roundKey === selectedAduanRound);
+ }, [aduanMatches, selectedAduanRound]);
  const [namaWasit, setNamaWasit] = useState("");
  const [showCertBg, setShowCertBg] = useState(true);
  const [certificateConfig, setCertificateConfig] = useState<any>(null);
@@ -359,60 +367,64 @@ export default function PrintCenterPage() {
   return (
    <div className="p-3 print:p-2 sm:p-4 h-[47%] flex flex-col justify-between">
     {/* Header / Biodata Compact */}
-    <div className="flex items-center gap-2 mb-2">
-     {/* QR ID on the left */}
-     <div className="flex flex-col items-center bg-gray-50 p-1 rounded border border-gray-300">
-      <img
-       src={qrIdUrl}
-       alt="ID"
-       className={`w-20 h-20 print:w-20 print:h-20 object-contain ${!participant ? "opacity-30" : ""}`}
-      />
-      <span className="text-[10px] font-mono font-bold mt-0.5">ID QR</span>
-     </div>
-
-     {/* Target Face & Posisi */}
-     <div className="flex flex-col items-center justify-center gap-1">
-      <div className="text-[9px] font-bold bg-slate-200 px-1.5 py-0.5 rounded text-slate-700 whitespace-nowrap border border-slate-300">
-       G{match.gelombang || "-"} - B{match.bantalan || "-"}
-      </div>
-      <div className="w-10 h-10 print:w-10 print:h-10 flex-shrink-0 bg-red-600 text-white flex items-center justify-center font-black text-xl rounded shadow-sm border border-red-800">
-       {face}
-      </div>
-     </div>
-
-     {/* Biodata */}
-     <div className="flex-1 bg-gray-50 p-2 rounded border border-gray-300 flex items-center justify-between text-xs self-stretch">
-      <div className="flex flex-col justify-center">
-       <div className="font-mono font-bold text-sm tracking-wide">
-        {p.uniqueId}
+     <div className="flex items-center gap-2 mb-2">
+      {/* QR ID on the left */}
+      {participant ? (
+       <div className="flex flex-col items-center bg-gray-50 p-1 rounded border border-gray-300 shrink-0">
+        <img
+         src={qrIdUrl}
+         alt="ID"
+         className="w-20 h-20 print:w-20 print:h-20 object-contain"
+        />
+        <span className="text-[10px] font-mono font-bold mt-0.5">ID QR</span>
        </div>
-       <div
-        className={`font-bold text-sm whitespace-nowrap overflow-hidden text-ellipsis max-w-[150px] ${!participant ? "text-red-500 italic" : ""}`}>
-        {p.name}
+      ) : (
+       <div className="w-[88px] h-[106px] print:w-[88px] print:h-[106px] rounded border border-dashed border-gray-300 shrink-0 bg-transparent" />
+      )}
+
+      {/* Target Face & Posisi (Format Standar G-BT: 14-5A) */}
+      <div className="h-[106px] px-2 flex-shrink-0 bg-red-600 text-white flex items-center justify-center font-black text-base print:text-sm rounded-lg shadow-sm border border-red-800 tracking-tight text-center min-w-[56px]">
+       {match.gelombang || "-"}-{match.bantalan || "-"}{face}
+      </div>
+
+      {/* Biodata */}
+      <div className="flex-1 bg-gray-50 p-2 rounded border border-gray-300 flex items-center justify-between text-xs self-stretch min-w-0">
+       <div className="flex flex-col justify-center min-w-0 flex-1 pr-2">
+        <div className="font-mono font-bold text-sm tracking-wide">
+         {p.uniqueId}
+        </div>
+        <div
+         className={`font-bold text-sm truncate ${!participant ? "text-red-500 italic" : "text-black"}`}
+         title={p.name}>
+         {p.name}
+        </div>
+       </div>
+       <div className="text-right flex flex-col justify-center shrink-0">
+        <div className="text-[10px] text-gray-500 font-bold">KONTINGEN</div>
+        <div className="font-bold text-xs truncate max-w-[130px]">
+         {p.kontingen || "-"}
+        </div>
        </div>
       </div>
-      <div className="text-right flex flex-col justify-center">
-       <div className="text-[10px] text-gray-500 font-bold">KONTINGEN</div>
-       <div className="font-bold whitespace-nowrap overflow-hidden text-ellipsis max-w-[120px]">
-        {p.kontingen || "-"}
+
+      {/* QR Runner */}
+      {participant ? (
+       <div className="flex flex-col items-center bg-red-50 p-1 rounded border border-red-300 shrink-0">
+        <img
+         src={qrRunnerUrl}
+         alt="Runner"
+         className="w-20 h-20 print:w-20 print:h-20 object-contain"
+        />
+        <span className="text-[10px] font-mono font-bold text-red-700 mt-0.5">
+         RUNNER
+        </span>
        </div>
-      </div>
+      ) : (
+       <div className="w-[88px] h-[106px] print:w-[88px] print:h-[106px] rounded border border-dashed border-gray-300 shrink-0 bg-transparent" />
+      )}
      </div>
 
-     {/* QR Runner */}
-     <div className="flex flex-col items-center bg-red-50 p-1 rounded border border-red-300">
-      <img
-       src={qrRunnerUrl}
-       alt="Runner"
-       className={`w-20 h-20 print:w-20 print:h-20 object-contain ${!participant ? "opacity-30" : ""}`}
-      />
-      <span className="text-[10px] font-mono font-bold text-red-700 mt-0.5">
-       RUNNER
-      </span>
-     </div>
-    </div>
-
-    {/* Score Table Compact */}
+     {/* Score Table Compact */}
     <table className="w-full table-fixed text-center border-collapse border border-black text-[10px] print:text-[10px]">
      <thead>
       <tr className="bg-gray-200">
@@ -818,7 +830,7 @@ export default function PrintCenterPage() {
            <Award className="w-4 h-4 text-blue-400 shrink-0" />
            <span>
             <strong className="text-white">
-             {aduanMatches.length} Pertandingan
+             {filteredAduanMatches.length} Pertandingan
             </strong>{" "}
             siap cetak.
            </span>
@@ -1006,7 +1018,7 @@ export default function PrintCenterPage() {
      <div className="bg-slate-900 border border-slate-800 rounded-xl p-16 text-center text-slate-500">
       Menyiapkan lembar cetak...
      </div>
-    ) : filteredSlots.length === 0 && aduanMatches.length === 0 ? (
+    ) : filteredSlots.length === 0 && filteredAduanMatches.length === 0 ? (
      <div className="bg-slate-900 border border-slate-800 rounded-xl p-16 text-center text-slate-400 space-y-2">
       <p className="text-base font-semibold text-white">
        Tidak ada lembar cetak untuk filter ini
@@ -1047,7 +1059,7 @@ export default function PrintCenterPage() {
      // ==========================================
      // TEMPLATE: SCORING SHEET ADUAN (2 per A4)
      // ==========================================
-     aduanMatches.map((match, matchIdx) => {
+     filteredAduanMatches.map((match, matchIdx) => {
       const pA = match.participantA;
       const pB = match.participantB;
       
