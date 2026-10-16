@@ -106,6 +106,48 @@ export default function CategorySheetPage() {
   const [modifiedRambahans, setModifiedRambahans] = useState<Record<number, string[]>>({});
   const [isSavingScore, setIsSavingScore] = useState(false);
 
+  // State Modal Validasi Skor Babak Aduan
+  const [selectedAduanModal, setSelectedAduanModal] = useState<{
+    row: any;
+    roundKey: string;
+    detail: any;
+    activeAthlete: "A" | "B";
+    activeRNum: number;
+    arrowCount: number;
+    numRambahans: number;
+    athleteA: {
+      id: string;
+      name: string;
+      uniqueId: string;
+      gbt: string;
+      kontingen: string;
+      allRambahans: any[];
+      photoUrl?: string;
+    };
+    athleteB?: {
+      id: string;
+      name: string;
+      uniqueId: string;
+      gbt: string;
+      kontingen: string;
+      allRambahans: any[];
+      photoUrl?: string;
+    } | null;
+  } | null>(null);
+
+  const [aduanEditArrows, setAduanEditArrows] = useState<string[]>([]);
+  const [aduanActiveArrowIndex, setAduanActiveArrowIndex] = useState(0);
+  const [aduanModifiedRambahans, setAduanModifiedRambahans] = useState<Record<string, string[]>>({});
+  const [isSavingAduanScore, setIsSavingAduanScore] = useState(false);
+
+  // Shootoff state in Aduan modal
+  const [showShootoffSection, setShowShootoffSection] = useState(false);
+  const [aduanShootoffScoreA, setAduanShootoffScoreA] = useState("");
+  const [aduanShootoffScoreB, setAduanShootoffScoreB] = useState("");
+  const [aduanShootoffWinner, setAduanShootoffWinner] = useState<"A" | "B" | null>(null);
+  const [aduanShootoffClosest, setAduanShootoffClosest] = useState<"A" | "B" | null>(null);
+  const [isSavingShootoff, setIsSavingShootoff] = useState(false);
+
   const selectedCatIdRef = useRef(selectedCatId);
   useEffect(() => {
     selectedCatIdRef.current = selectedCatId;
@@ -475,6 +517,399 @@ export default function CategorySheetPage() {
     } finally {
       setIsSavingScore(false);
     }
+  };
+
+  // ── HELPER & HANDLER MODAL VALIDASI SKOR BABAK ADUAN ──
+  const openAduanValidationModal = (row: any, roundKey: string) => {
+    const detail = row.aduan?.roundDetails?.[roundKey];
+    if (!detail) {
+      toast.error("Data babak aduan peserta belum tersedia atau belum dijadwalkan.");
+      return;
+    }
+
+    const numR = activeCategory?.rambahanAduan || 2;
+    const arrowCount = activeCategory?.arrowAduan || 6;
+
+    const athleteA = {
+      id: row.participantId,
+      name: row.name,
+      uniqueId: row.uniqueId,
+      gbt: row.gbt || (row.aduan?.seed ? `#${row.aduan.seed}` : "-"),
+      kontingen: row.kontingen || "-",
+      allRambahans: detail.rambahans || [],
+      photoUrl: detail.rambahans?.[0]?.photoUrl || row.photoUrl || undefined,
+    };
+
+    let athleteB = null;
+    if (detail.opponent) {
+      const oppRow = sheetData?.rows?.find((r: any) => r.participantId === detail.opponent.id);
+      athleteB = {
+        id: detail.opponent.id,
+        name: detail.opponent.name,
+        uniqueId: detail.opponent.uniqueId || oppRow?.uniqueId || "-",
+        gbt: detail.opponent.gbt || oppRow?.gbt || "-",
+        kontingen: detail.opponent.kontingen || oppRow?.kontingen || "-",
+        allRambahans: detail.oppRambahans || [],
+        photoUrl: detail.oppRambahans?.[0]?.photoUrl || oppRow?.photoUrl || undefined,
+      };
+    }
+
+    const initialArrows = (detail.rambahans?.[0]?.arrows || []).map((a: any) => String(a ?? "").trim());
+    while (initialArrows.length < arrowCount) initialArrows.push("");
+
+    setSelectedAduanModal({
+      row,
+      roundKey,
+      detail,
+      activeAthlete: "A",
+      activeRNum: 1,
+      arrowCount,
+      numRambahans: numR,
+      athleteA,
+      athleteB,
+    });
+    setAduanModifiedRambahans({});
+    setAduanEditArrows(initialArrows.slice(0, arrowCount));
+    setAduanActiveArrowIndex(0);
+
+    setAduanShootoffScoreA(detail.shootoffScore || "");
+    setAduanShootoffScoreB(detail.oppShootoffScore || "");
+    setAduanShootoffWinner(detail.isWinner ? "A" : (detail.status === "DONE" && detail.opponent ? "B" : null));
+    setAduanShootoffClosest(null);
+    setShowShootoffSection(Boolean(detail.shootoffScore || detail.oppShootoffScore));
+  };
+
+  const getAduanModalRambahanDisplay = (athleteKey: "A" | "B", rNum: number) => {
+    if (!selectedAduanModal) return { arrows: [], total: "-", isModified: false, hasOriginal: false };
+    const modKey = `${athleteKey}-${rNum}`;
+    const modified = aduanModifiedRambahans[modKey];
+    if (modified) {
+      const calc = calculateLocalScores(modified);
+      return {
+        arrows: modified,
+        total: calc.total,
+        isModified: true,
+        hasOriginal: true,
+      };
+    }
+
+    const athleteObj = athleteKey === "A" ? selectedAduanModal.athleteA : selectedAduanModal.athleteB;
+    const orig = athleteObj?.allRambahans?.find((rb: any) => Number(rb.nomor) === rNum);
+    if (orig) {
+      return {
+        arrows: orig.arrows || [],
+        total: orig.totalRambahan ?? calculateLocalScores(orig.arrows || []).total,
+        isModified: false,
+        hasOriginal: true,
+      };
+    }
+
+    return {
+      arrows: [],
+      total: "-",
+      isModified: false,
+      hasOriginal: false,
+    };
+  };
+
+  const switchAduanModalAthleteOrRambahan = (targetAthlete: "A" | "B", targetRNum: number) => {
+    if (!selectedAduanModal) return;
+
+    const currAthlete = selectedAduanModal.activeAthlete;
+    const currRNum = selectedAduanModal.activeRNum;
+    const currArrows = [...aduanEditArrows];
+
+    const hasValues = currArrows.some((v) => v.trim() !== "" && v.trim() !== "-");
+    const updatedModified = { ...aduanModifiedRambahans };
+    if (hasValues) {
+      updatedModified[`${currAthlete}-${currRNum}`] = currArrows;
+      setAduanModifiedRambahans(updatedModified);
+    }
+
+    const maxA = selectedAduanModal.arrowCount;
+    let nextArrows: string[] = [];
+    const targetKey = `${targetAthlete}-${targetRNum}`;
+    if (updatedModified[targetKey]) {
+      nextArrows = [...updatedModified[targetKey]];
+    } else {
+      const targetAthleteObj = targetAthlete === "A" ? selectedAduanModal.athleteA : selectedAduanModal.athleteB;
+      const targetRb = targetAthleteObj?.allRambahans?.find((rb: any) => Number(rb.nomor) === targetRNum);
+      if (targetRb?.arrows && targetRb.arrows.length > 0) {
+        nextArrows = targetRb.arrows.map((a: any) => String(a ?? "").trim());
+      }
+    }
+    while (nextArrows.length < maxA) nextArrows.push("");
+    nextArrows = nextArrows.slice(0, maxA);
+
+    setSelectedAduanModal((prev) =>
+      prev
+        ? {
+            ...prev,
+            activeAthlete: targetAthlete,
+            activeRNum: targetRNum,
+          }
+        : null
+    );
+    setAduanEditArrows(nextArrows);
+    setAduanActiveArrowIndex(0);
+  };
+
+  const getAduanAthleteCumulativeScore = (athleteKey: "A" | "B") => {
+    if (!selectedAduanModal) return 0;
+    let sum = 0;
+    for (let r = 1; r <= selectedAduanModal.numRambahans; r++) {
+      if (selectedAduanModal.activeAthlete === athleteKey && selectedAduanModal.activeRNum === r) {
+        const calc = calculateLocalScores(aduanEditArrows);
+        sum += calc.total;
+      } else {
+        const disp = getAduanModalRambahanDisplay(athleteKey, r);
+        if (typeof disp.total === "number") {
+          sum += disp.total;
+        }
+      }
+    }
+    return sum;
+  };
+
+  const handleAduanKeypadEdit = (val: string) => {
+    if (!selectedAduanModal) return;
+
+    if (val === "CLR") {
+      setAduanEditArrows(new Array(selectedAduanModal.arrowCount).fill(""));
+      setAduanActiveArrowIndex(0);
+      return;
+    }
+
+    if (val === "DEL") {
+      const copy = [...aduanEditArrows];
+      copy[aduanActiveArrowIndex] = "";
+      setAduanEditArrows(copy);
+      setAduanActiveArrowIndex((prev) => Math.max(0, prev - 1));
+      return;
+    }
+
+    const copy = [...aduanEditArrows];
+    copy[aduanActiveArrowIndex] = val;
+    setAduanEditArrows(copy);
+    setAduanActiveArrowIndex((prev) => Math.min(selectedAduanModal.arrowCount - 1, prev + 1));
+  };
+
+  // Keyboard Listener untuk Modal Aduan
+  useEffect(() => {
+    if (!selectedAduanModal) return;
+
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if ((e.target as HTMLElement)?.tagName === "INPUT" || (e.target as HTMLElement)?.tagName === "TEXTAREA") return;
+
+      const key = e.key;
+      if (key === "Escape") {
+        e.preventDefault();
+        setSelectedAduanModal(null);
+      } else if (["1", "2", "3", "4", "5", "6"].includes(key)) {
+        e.preventDefault();
+        handleAduanKeypadEdit(key);
+      } else if (key === "+" || key.toLowerCase() === "x") {
+        e.preventDefault();
+        handleAduanKeypadEdit("+");
+      } else if (key.toLowerCase() === "m" || key === "0") {
+        e.preventDefault();
+        handleAduanKeypadEdit("M");
+      } else if (key === "Backspace" || key === "Delete") {
+        e.preventDefault();
+        handleAduanKeypadEdit("DEL");
+      } else if (key === "ArrowLeft") {
+        e.preventDefault();
+        setAduanActiveArrowIndex((idx) => Math.max(0, idx - 1));
+      } else if (key === "ArrowRight") {
+        e.preventDefault();
+        setAduanActiveArrowIndex((idx) => Math.min(aduanEditArrows.length - 1, idx + 1));
+      }
+    };
+
+    window.addEventListener("keydown", handleKeyDown);
+    return () => {
+      window.removeEventListener("keydown", handleKeyDown);
+    };
+  }, [selectedAduanModal, aduanActiveArrowIndex, aduanEditArrows.length]);
+
+  const handleSaveAduanScore = async () => {
+    if (!selectedAduanModal) return;
+
+    const athleteKey = selectedAduanModal.activeAthlete;
+    const athleteObj = athleteKey === "A" ? selectedAduanModal.athleteA : selectedAduanModal.athleteB;
+    if (!athleteObj) return;
+
+    const currentRNum = selectedAduanModal.activeRNum;
+    const updatedModified = { ...aduanModifiedRambahans };
+    const activeArrows = aduanEditArrows.map((s) => s.trim()).filter((s) => s !== "" && s !== "-");
+    if (activeArrows.length > 0) {
+      updatedModified[`${athleteKey}-${currentRNum}`] = [...aduanEditArrows];
+    }
+
+    const rambahansPayload: { rambahan: number; scores: string[] }[] = [];
+    for (let r = 1; r <= selectedAduanModal.numRambahans; r++) {
+      const arr = updatedModified[`${athleteKey}-${r}`];
+      if (arr) {
+        const cleanScores = arr.map((s) => s.trim()).filter((s) => s !== "" && s !== "-");
+        if (cleanScores.length > 0) {
+          rambahansPayload.push({
+            rambahan: r,
+            scores: cleanScores,
+          });
+        }
+      } else {
+        const orig = athleteObj.allRambahans?.find((rb: any) => Number(rb.nomor) === r);
+        if (orig?.arrows && orig.arrows.length > 0) {
+          const cleanScores = orig.arrows.map((s: any) => String(s ?? "").trim()).filter((s: string) => s !== "" && s !== "-");
+          if (cleanScores.length > 0) {
+            rambahansPayload.push({
+              rambahan: r,
+              scores: cleanScores,
+            });
+          }
+        }
+      }
+    }
+
+    if (rambahansPayload.length === 0 && activeArrows.length > 0) {
+      rambahansPayload.push({
+        rambahan: currentRNum,
+        scores: activeArrows,
+      });
+    }
+
+    if (rambahansPayload.length === 0) {
+      toast.error(`Skor anak panah untuk ${athleteObj.name} tidak boleh kosong`);
+      return;
+    }
+
+    setIsSavingAduanScore(true);
+    const toastId = toast.loading(
+      `Menyimpan skor ${selectedAduanModal.detail.roundTitle} (${athleteObj.name})...`
+    );
+
+    try {
+      const catSlug = activeCategory?.slug || selectedCatId;
+      const idToSubmit =
+        athleteObj.uniqueId && !athleteObj.uniqueId.startsWith("Bantalan ") && athleteObj.uniqueId !== "-"
+          ? athleteObj.uniqueId
+          : athleteObj.id;
+
+      const res = await fetchApi("/scores/input", {
+        method: "POST",
+        body: JSON.stringify({
+          idPeserta: idToSubmit,
+          kategori: catSlug,
+          tahapan: `ADUAN - ${selectedAduanModal.detail.roundTitle}`,
+          rambahans: rambahansPayload,
+          dataEntryName: "Admin (Sheet Aduan Validator)",
+          photoUrl: athleteObj.photoUrl,
+        }),
+      });
+
+      if (res.success) {
+        toast.success(
+          `Berhasil menyimpan skor ${selectedAduanModal.detail.roundTitle} untuk ${athleteObj.name}!`,
+          { id: toastId }
+        );
+        if (selectedCatId) {
+          await loadSheetData(selectedCatId, true);
+        }
+        setSelectedAduanModal(null);
+        setAduanModifiedRambahans({});
+      } else {
+        toast.error(res.message || "Gagal menyimpan skor aduan", { id: toastId });
+      }
+    } catch {
+      toast.error("Gagal terhubung ke server untuk menyimpan skor", { id: toastId });
+    } finally {
+      setIsSavingAduanScore(false);
+    }
+  };
+
+  const handleSaveAduanShootoff = async () => {
+    if (!selectedAduanModal) return;
+
+    if (!aduanShootoffWinner) {
+      toast.error("Pilih pemenang Shoot-Off terlebih dahulu");
+      return;
+    }
+
+    const winnerId =
+      aduanShootoffWinner === "A"
+        ? selectedAduanModal.athleteA.id
+        : selectedAduanModal.athleteB?.id;
+
+    if (!winnerId) {
+      toast.error("ID Pemenang Shoot-Off tidak valid");
+      return;
+    }
+
+    setIsSavingShootoff(true);
+    const toastId = toast.loading("Menyimpan hasil Shoot-Off Aduan...");
+
+    try {
+      const res = await fetchApi("/admin/rankings/shootoff", {
+        method: "POST",
+        body: JSON.stringify({
+          categoryId: selectedCatId,
+          tahap: "ADUAN",
+          matchId: selectedAduanModal.detail.matchId,
+          winnerId,
+          shootoffScoreA: aduanShootoffScoreA.trim() || undefined,
+          shootoffScoreB: aduanShootoffScoreB.trim() || undefined,
+          shootoffClosest: aduanShootoffClosest || undefined,
+        }),
+      });
+
+      if (res.success) {
+        toast.success("Hasil Shoot-Off Aduan berhasil disimpan!", { id: toastId });
+        if (selectedCatId) {
+          await loadSheetData(selectedCatId, true);
+        }
+        setSelectedAduanModal(null);
+      } else {
+        toast.error(res.message || "Gagal menyimpan hasil Shoot-Off", { id: toastId });
+      }
+    } catch {
+      toast.error("Gagal terhubung ke server", { id: toastId });
+    } finally {
+      setIsSavingShootoff(false);
+    }
+  };
+
+  // Helper render sel tabel babak Aduan
+  const renderAduanCell = (r: any, roundKey: string) => {
+    const detail = r.aduan?.roundDetails?.[roundKey];
+    const rawText = r.aduan?.[roundKey] || "-";
+
+    if (!detail) {
+      return (
+        <span className="text-slate-600">{rawText !== "-" ? rawText : "-"}</span>
+      );
+    }
+
+    const rbs = detail.rambahans || [];
+    const hasRambahans = rbs.length > 0;
+    const r1 = rbs.find((x: any) => Number(x.nomor) === 1)?.totalRambahan;
+    const r2 = rbs.find((x: any) => Number(x.nomor) === 2)?.totalRambahan;
+
+    return (
+      <div
+        onClick={() => openAduanValidationModal(r, roundKey)}
+        className="cursor-pointer hover:bg-blue-500/20 px-1 py-1 rounded transition-colors group/cell select-none"
+        title={`Klik untuk validasi / koreksi skor Aduan ${detail.roundTitle} (${r.name})`}
+      >
+        <div className="font-semibold text-blue-300 group-hover/cell:underline leading-tight flex items-center justify-center gap-1">
+          <span>{rawText}</span>
+        </div>
+        {hasRambahans && (
+          <div className="text-[9px] text-blue-400/80 font-mono mt-0.5 whitespace-nowrap">
+            {r1 !== undefined ? `R1:${r1}` : ""}{r2 !== undefined ? ` R2:${r2}` : ""}
+          </div>
+        )}
+      </div>
+    );
   };
 
   // Filtered & Sorted rows based on search, status & sort option
@@ -1453,27 +1888,27 @@ export default function CategorySheetPage() {
 
                           {/* Babak 1/16 */}
                           <td className="py-1.5 px-2 text-center border-r border-slate-800/80 text-slate-300 font-mono text-[10px]">
-                            {r.aduan?.r16 || "-"}
+                            {renderAduanCell(r, "r16")}
                           </td>
 
                           {/* Babak 1/8 */}
                           <td className="py-1.5 px-2 text-center border-r border-slate-800/80 text-slate-300 font-mono text-[10px]">
-                            {r.aduan?.r8 || "-"}
+                            {renderAduanCell(r, "r8")}
                           </td>
 
                           {/* Quarter Final 1/4 */}
                           <td className="py-1.5 px-2 text-center border-r border-slate-800/80 text-slate-300 font-mono text-[10px]">
-                            {r.aduan?.r4 || "-"}
+                            {renderAduanCell(r, "r4")}
                           </td>
 
                           {/* Semi Final 1/2 */}
                           <td className="py-1.5 px-2 text-center border-r border-slate-800/80 text-slate-300 font-mono text-[10px]">
-                            {r.aduan?.r2 || "-"}
+                            {renderAduanCell(r, "r2")}
                           </td>
 
                           {/* Final / Juara 3 */}
                           <td className="py-1.5 px-2 text-center border-r border-slate-800/80 font-semibold text-blue-200 font-mono text-[10px]">
-                            {r.aduan?.finalJ3 || "-"}
+                            {renderAduanCell(r, "finalJ3")}
                           </td>
 
                           {/* Hasil / Medali */}
@@ -1933,6 +2368,672 @@ export default function CategorySheetPage() {
                             {Object.keys(modifiedRambahans).length > 1
                               ? `Simpan Validasi (${Object.keys(modifiedRambahans).length} Rambahan)`
                               : "Simpan Validasi Skor"}
+                          </span>
+                        </>
+                      )}
+                    </button>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ── MODAL VALIDASI SKOR BABAK ADUAN DARI CATEGORY-SHEET ── */}
+      {selectedAduanModal && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm p-3 sm:p-4 animate-in fade-in duration-200"
+          onClick={() => setSelectedAduanModal(null)}
+        >
+          <div
+            className="bg-slate-900 border border-slate-700 rounded-2xl shadow-2xl max-w-4xl w-full overflow-hidden flex flex-col max-h-[92vh]"
+            onClick={(e) => e.stopPropagation()}
+          >
+            {/* Modal Header */}
+            <div className="flex items-center justify-between px-5 py-3.5 border-b border-slate-800 bg-gradient-to-r from-blue-950/80 via-slate-900 to-slate-950">
+              <div className="flex items-center gap-2.5">
+                <Swords className="w-5 h-5 text-blue-400" />
+                <div>
+                  <div className="flex items-center gap-2">
+                    <span className="text-[10px] font-mono text-blue-400 tracking-wider uppercase font-bold">
+                      Validasi Skor Aduan — {selectedAduanModal.detail.roundTitle}
+                    </span>
+                    <span className="text-[10px] bg-blue-950 border border-blue-800 text-blue-300 px-2 py-0.5 rounded font-mono font-bold">
+                      Match #{selectedAduanModal.detail.matchNumber}
+                    </span>
+                    <span className="text-[10px] bg-slate-800 text-slate-300 px-1.5 py-0.2 rounded font-mono">
+                      {activeCategory?.name}
+                    </span>
+                  </div>
+                  <h3 className="font-bold text-white text-base leading-tight mt-0.5 flex items-center gap-2">
+                    <span>
+                      {selectedAduanModal.athleteA.name} vs{" "}
+                      {selectedAduanModal.athleteB?.name || "BYE"}
+                    </span>
+                    {selectedAduanModal.detail.bantalan && (
+                      <span className="text-xs font-bold text-amber-400 font-mono bg-amber-950/60 border border-amber-800/60 px-1.5 py-0.5 rounded">
+                        {selectedAduanModal.detail.slotLabel ||
+                          `Bantalan ${selectedAduanModal.detail.bantalan}`}
+                      </span>
+                    )}
+                  </h3>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setSelectedAduanModal(null)}
+                className="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 transition-colors"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            {/* Sub-Header: Switcher Atlet (Atlet A vs Atlet B) */}
+            <div className="bg-slate-950 px-5 py-2.5 border-b border-slate-800 flex flex-col sm:flex-row items-center justify-between gap-3">
+              <div className="flex items-center gap-2 w-full sm:w-auto">
+                <span className="text-xs font-bold text-slate-400 uppercase tracking-wider text-[10px]">
+                  Pilih Atlet:
+                </span>
+                <div className="flex items-center gap-2 flex-1 sm:flex-initial">
+                  {/* Tab Atlet A */}
+                  <button
+                    type="button"
+                    onClick={() =>
+                      switchAduanModalAthleteOrRambahan(
+                        "A",
+                        selectedAduanModal.activeRNum
+                      )
+                    }
+                    className={`flex-1 sm:flex-initial px-3 py-1.5 rounded-lg text-xs font-bold flex items-center gap-2 transition-all cursor-pointer ${
+                      selectedAduanModal.activeAthlete === "A"
+                        ? "bg-blue-600 text-white shadow-md shadow-blue-600/30 ring-2 ring-blue-400"
+                        : "bg-slate-800/80 hover:bg-slate-800 text-slate-300 border border-slate-700"
+                    }`}
+                  >
+                    <span>🎯 {selectedAduanModal.athleteA.name}</span>
+                    <span
+                      className={`text-[10px] px-1.5 py-0.5 rounded font-mono ${
+                        selectedAduanModal.activeAthlete === "A"
+                          ? "bg-blue-950 text-blue-200"
+                          : "bg-slate-900 text-slate-400"
+                      }`}
+                    >
+                      {getAduanAthleteCumulativeScore("A")} pts
+                    </span>
+                  </button>
+
+                  <span className="text-slate-500 font-bold text-xs font-mono">VS</span>
+
+                  {/* Tab Atlet B */}
+                  {selectedAduanModal.athleteB ? (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        switchAduanModalAthleteOrRambahan(
+                          "B",
+                          selectedAduanModal.activeRNum
+                        )
+                      }
+                      className={`flex-1 sm:flex-initial px-3 py-1.5 rounded-lg text-xs font-bold flex items-center gap-2 transition-all cursor-pointer ${
+                        selectedAduanModal.activeAthlete === "B"
+                          ? "bg-amber-600 text-white shadow-md shadow-amber-600/30 ring-2 ring-amber-400"
+                          : "bg-slate-800/80 hover:bg-slate-800 text-slate-300 border border-slate-700"
+                      }`}
+                    >
+                      <span>🎯 {selectedAduanModal.athleteB.name}</span>
+                      <span
+                        className={`text-[10px] px-1.5 py-0.5 rounded font-mono ${
+                          selectedAduanModal.activeAthlete === "B"
+                            ? "bg-amber-950 text-amber-200"
+                            : "bg-slate-900 text-slate-400"
+                        }`}
+                      >
+                        {getAduanAthleteCumulativeScore("B")} pts
+                      </span>
+                    </button>
+                  ) : (
+                    <span className="text-xs text-slate-500 italic px-2 py-1 bg-slate-900 border border-slate-800 rounded">
+                      BYE (Tanpa Lawan)
+                    </span>
+                  )}
+                </div>
+              </div>
+
+              {/* Status Match & Winner Indicator */}
+              <div className="flex items-center gap-2">
+                <span className="text-[10px] uppercase font-bold text-slate-400">
+                  Status:
+                </span>
+                <span
+                  className={`text-xs px-2.5 py-0.5 rounded-full font-bold font-mono ${
+                    selectedAduanModal.detail.status === "DONE"
+                      ? "bg-emerald-950 text-emerald-300 border border-emerald-800"
+                      : selectedAduanModal.detail.status === "ONGOING"
+                      ? "bg-blue-950 text-blue-300 border border-blue-800"
+                      : "bg-slate-800 text-slate-300"
+                  }`}
+                >
+                  {selectedAduanModal.detail.status}
+                </span>
+              </div>
+            </div>
+
+            {/* Sub-Header 2: Rambahan Selector for Active Athlete */}
+            <div className="bg-slate-950/70 border-b border-slate-800 px-5 py-2.5 flex flex-wrap items-center justify-between gap-3">
+              <div className="flex items-center gap-2">
+                <span className="text-xs font-bold text-slate-300">
+                  Rambahan (
+                  {selectedAduanModal.activeAthlete === "A"
+                    ? selectedAduanModal.athleteA.name
+                    : selectedAduanModal.athleteB?.name}
+                  ):
+                </span>
+                <div className="flex flex-wrap items-center gap-1.5">
+                  {[...Array(selectedAduanModal.numRambahans)].map((_, idx) => {
+                    const rNum = idx + 1;
+                    const isActive = selectedAduanModal.activeRNum === rNum;
+                    const disp = getAduanModalRambahanDisplay(
+                      selectedAduanModal.activeAthlete,
+                      rNum
+                    );
+
+                    return (
+                      <button
+                        key={rNum}
+                        type="button"
+                        onClick={() =>
+                          switchAduanModalAthleteOrRambahan(
+                            selectedAduanModal.activeAthlete,
+                            rNum
+                          )
+                        }
+                        className={`px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition-all cursor-pointer ${
+                          isActive
+                            ? selectedAduanModal.activeAthlete === "A"
+                              ? "bg-blue-500 text-white shadow-md font-bold scale-105"
+                              : "bg-amber-500 text-slate-950 shadow-md font-bold scale-105"
+                            : disp.isModified
+                            ? "bg-blue-500/20 text-blue-300 border border-blue-500/40"
+                            : disp.hasOriginal
+                            ? "bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700"
+                            : "bg-slate-900/60 text-slate-500 hover:text-slate-300 border border-slate-800"
+                        }`}
+                      >
+                        <span>R{rNum}</span>
+                        {disp.isModified ? (
+                          <span
+                            className={`text-[10px] px-1 py-0.2 rounded font-mono font-bold ${
+                              isActive
+                                ? "bg-slate-950 text-blue-400"
+                                : "bg-blue-500/30 text-blue-300"
+                            }`}
+                          >
+                            {disp.total}*
+                          </span>
+                        ) : disp.hasOriginal ? (
+                          <span
+                            className={`text-[10px] px-1 py-0.2 rounded font-mono ${
+                              isActive
+                                ? "bg-slate-950 text-slate-200"
+                                : "bg-slate-900 text-slate-400"
+                            }`}
+                          >
+                            {disp.total}
+                          </span>
+                        ) : null}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* Total Kumulatif Atlet Aktif */}
+              <div className="flex items-center gap-2 bg-slate-900/90 border border-slate-800 px-3 py-1 rounded-lg">
+                <span className="text-[11px] uppercase font-bold text-slate-400">
+                  Total Kumulatif:
+                </span>
+                <span className="text-base font-bold font-mono text-blue-400">
+                  {getAduanAthleteCumulativeScore(
+                    selectedAduanModal.activeAthlete
+                  )}{" "}
+                  <span className="text-[10px] text-slate-400 font-normal">pts</span>
+                </span>
+              </div>
+            </div>
+
+            {/* Modal Body */}
+            <div className="p-4 sm:p-5 overflow-y-auto flex-1 space-y-4">
+              <div className="grid grid-cols-1 md:grid-cols-12 gap-5">
+                {/* Kolom Kiri: Foto / Info Tanding / Shoot-Off Option */}
+                <div className="md:col-span-5 space-y-3">
+                  {/* Detail Atlet Aktif */}
+                  {(() => {
+                    const activeObj =
+                      selectedAduanModal.activeAthlete === "A"
+                        ? selectedAduanModal.athleteA
+                        : selectedAduanModal.athleteB;
+
+                    return (
+                      <div className="bg-slate-950/80 border border-slate-800 rounded-xl p-3 text-[11px] space-y-1 font-sans">
+                        <div className="flex justify-between items-center pb-1 border-b border-slate-800/80 mb-1">
+                          <span className="font-bold text-white text-xs">
+                            {activeObj?.name}
+                          </span>
+                          <span className="font-mono text-[10px] text-blue-400 bg-blue-950/60 border border-blue-800/60 px-1.5 py-0.2 rounded">
+                            {activeObj?.uniqueId}
+                          </span>
+                        </div>
+                        <div className="flex justify-between text-slate-400">
+                          <span>Klub / Kontingen:</span>
+                          <span className="font-semibold text-slate-200 truncate ml-2">
+                            {activeObj?.kontingen || "—"}
+                          </span>
+                        </div>
+                        <div className="flex justify-between text-slate-400">
+                          <span>G-BT / Seed:</span>
+                          <span className="font-semibold text-slate-200 truncate ml-2 font-mono">
+                            {activeObj?.gbt || "—"}
+                          </span>
+                        </div>
+                      </div>
+                    );
+                  })()}
+
+                  {/* Foto Lembar Fisik jika ada */}
+                  {(() => {
+                    const activeObj =
+                      selectedAduanModal.activeAthlete === "A"
+                        ? selectedAduanModal.athleteA
+                        : selectedAduanModal.athleteB;
+                    const pUrl = activeObj?.photoUrl
+                      ? getPhotoUrl(activeObj.photoUrl)
+                      : undefined;
+
+                    return pUrl ? (
+                      <div className="relative rounded-xl overflow-hidden border border-slate-800 bg-black/60 group flex flex-col items-center">
+                        <img
+                          src={pUrl}
+                          alt="Foto Scorecard"
+                          className="w-full max-h-[260px] object-contain rounded-lg"
+                        />
+                        <a
+                          href={pUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="absolute bottom-2 right-2 px-2.5 py-1 rounded bg-slate-900/90 hover:bg-slate-800 text-white text-[11px] font-medium flex items-center gap-1 border border-slate-700"
+                        >
+                          <span>Buka Foto Penuh</span>
+                          <ExternalLink className="w-3 h-3" />
+                        </a>
+                      </div>
+                    ) : (
+                      <div className="p-4 text-center bg-slate-950 border border-slate-800 rounded-xl space-y-1">
+                        <AlertCircle className="w-6 h-6 text-blue-500/70 mx-auto" />
+                        <p className="text-xs text-slate-300 font-semibold">
+                          Foto fisik lembar skor tidak diunggah.
+                        </p>
+                        <p className="text-[10px] text-slate-500 leading-relaxed">
+                          Verifikasi nilai anak panah dapat dilakukan langsung dari lembar kertas wasit.
+                        </p>
+                      </div>
+                    );
+                  })()}
+
+                  {/* Panel Shoot-Off (1 Panah Penentu jika Seri) */}
+                  <div className="border border-slate-800 rounded-xl overflow-hidden bg-slate-950/60">
+                    <button
+                      type="button"
+                      onClick={() => setShowShootoffSection(!showShootoffSection)}
+                      className="w-full px-3 py-2 text-xs font-bold text-slate-300 hover:text-white flex items-center justify-between bg-slate-900/80 hover:bg-slate-900 transition-colors"
+                    >
+                      <div className="flex items-center gap-2">
+                        <Trophy className="w-3.5 h-3.5 text-amber-400" />
+                        <span>Penetapan Shoot-Off (SO)</span>
+                      </div>
+                      <span className="text-[10px] font-mono text-slate-400">
+                        {showShootoffSection ? "▲ Tutup" : "▼ Buka"}
+                      </span>
+                    </button>
+
+                    {showShootoffSection && (
+                      <div className="p-3 space-y-3 border-t border-slate-800 text-xs">
+                        <p className="text-[10px] text-slate-400 leading-relaxed">
+                          Jika skor imbang setelah 2 rambahan, masukkan nilai 1 panah Shoot-Off dan tetapkan pemenang:
+                        </p>
+
+                        <div className="grid grid-cols-2 gap-2">
+                          <div className="space-y-1">
+                            <label className="text-[10px] text-blue-300 font-bold block truncate">
+                              SO: {selectedAduanModal.athleteA.name.split(" ")[0]}
+                            </label>
+                            <input
+                              type="text"
+                              value={aduanShootoffScoreA}
+                              onChange={(e) => setAduanShootoffScoreA(e.target.value.toUpperCase())}
+                              placeholder="Misal: 6 / +"
+                              className="w-full bg-slate-900 border border-slate-700 rounded px-2 py-1 text-center font-mono font-bold text-white uppercase text-xs focus:ring-1 focus:ring-blue-400 outline-none"
+                            />
+                          </div>
+
+                          {selectedAduanModal.athleteB && (
+                            <div className="space-y-1">
+                              <label className="text-[10px] text-amber-300 font-bold block truncate">
+                                SO: {selectedAduanModal.athleteB.name.split(" ")[0]}
+                              </label>
+                              <input
+                                type="text"
+                                value={aduanShootoffScoreB}
+                                onChange={(e) => setAduanShootoffScoreB(e.target.value.toUpperCase())}
+                                placeholder="Misal: 5"
+                                className="w-full bg-slate-900 border border-slate-700 rounded px-2 py-1 text-center font-mono font-bold text-white uppercase text-xs focus:ring-1 focus:ring-amber-400 outline-none"
+                              />
+                            </div>
+                          )}
+                        </div>
+
+                        {/* Pilihan Pemenang Shoot-Off */}
+                        <div className="space-y-1.5 pt-1">
+                          <span className="text-[10px] text-slate-400 font-bold block">
+                            Pemenang Shoot-Off:
+                          </span>
+                          <div className="grid grid-cols-2 gap-2">
+                            <button
+                              type="button"
+                              onClick={() => setAduanShootoffWinner("A")}
+                              className={`py-1.5 px-2 rounded text-xs font-semibold truncate border ${
+                                aduanShootoffWinner === "A"
+                                  ? "bg-blue-600 border-blue-400 text-white"
+                                  : "bg-slate-900 border-slate-700 text-slate-400 hover:text-white"
+                              }`}
+                            >
+                              ✓ {selectedAduanModal.athleteA.name.split(" ")[0]}
+                            </button>
+                            {selectedAduanModal.athleteB && (
+                              <button
+                                type="button"
+                                onClick={() => setAduanShootoffWinner("B")}
+                                className={`py-1.5 px-2 rounded text-xs font-semibold truncate border ${
+                                  aduanShootoffWinner === "B"
+                                    ? "bg-amber-600 border-amber-400 text-white"
+                                    : "bg-slate-900 border-slate-700 text-slate-400 hover:text-white"
+                                }`}
+                              >
+                                ✓ {selectedAduanModal.athleteB.name.split(" ")[0]}
+                              </button>
+                            )}
+                          </div>
+                        </div>
+
+                        {/* Tombol Simpan Shoot-Off */}
+                        <button
+                          type="button"
+                          onClick={handleSaveAduanShootoff}
+                          disabled={isSavingShootoff}
+                          className="w-full py-1.5 rounded-lg bg-amber-500 hover:bg-amber-400 disabled:opacity-50 text-slate-950 font-bold text-xs flex items-center justify-center gap-1.5 shadow transition-colors"
+                        >
+                          {isSavingShootoff ? (
+                            <>
+                              <RefreshCw className="w-3.5 h-3.5 animate-spin" />
+                              <span>Menyimpan Shoot-Off...</span>
+                            </>
+                          ) : (
+                            <>
+                              <Trophy className="w-3.5 h-3.5" />
+                              <span>Simpan Hasil Shoot-Off</span>
+                            </>
+                          )}
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                </div>
+
+                {/* Kolom Kanan: Kotak Arrow & Keypad On-screen */}
+                <div className="md:col-span-7 space-y-4">
+                  {/* Kotak-kotak Arrow Interaktif */}
+                  <div>
+                    <div className="flex items-center justify-between mb-2">
+                      <span className="text-xs font-bold text-slate-300">
+                        Kotak Nilai Panah R#{selectedAduanModal.activeRNum} (
+                        {selectedAduanModal.activeAthlete === "A"
+                          ? selectedAduanModal.athleteA.name
+                          : selectedAduanModal.athleteB?.name}
+                        ):
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => handleAduanKeypadEdit("CLR")}
+                        className="text-[11px] text-red-400 hover:text-red-300 flex items-center gap-1 font-medium transition-colors"
+                      >
+                        <RotateCcw className="w-3 h-3" />
+                        <span>Reset Semua</span>
+                      </button>
+                    </div>
+
+                    <div
+                      className={`grid gap-2 ${
+                        aduanEditArrows.length === 6
+                          ? "grid-cols-6"
+                          : aduanEditArrows.length === 5
+                          ? "grid-cols-5"
+                          : aduanEditArrows.length === 4
+                          ? "grid-cols-4"
+                          : aduanEditArrows.length === 3
+                          ? "grid-cols-3"
+                          : "grid-cols-6"
+                      }`}
+                    >
+                      {aduanEditArrows.map((arrVal, aIdx) => {
+                        const str = String(arrVal || "").trim();
+                        const isActive = aduanActiveArrowIndex === aIdx;
+                        const isPlus = str === "+" || str.toUpperCase() === "X";
+                        const is6 = str === "6";
+                        const is5 = str === "5";
+                        const isMiss = str.toUpperCase() === "M";
+
+                        return (
+                          <button
+                            key={aIdx}
+                            type="button"
+                            onClick={() => setAduanActiveArrowIndex(aIdx)}
+                            className={`h-14 rounded-xl flex flex-col items-center justify-center font-mono font-bold text-base transition-all ${
+                              isActive
+                                ? "ring-2 ring-blue-400 bg-blue-500/20 border-2 border-blue-400 scale-105 shadow-lg shadow-blue-500/10 text-white"
+                                : isPlus
+                                ? "bg-red-500/20 border border-red-500/40 text-red-400"
+                                : is6
+                                ? "bg-blue-500/20 border border-blue-500/40 text-blue-400"
+                                : is5
+                                ? "bg-emerald-500/20 border border-emerald-500/40 text-emerald-400"
+                                : isMiss
+                                ? "bg-slate-900 border border-slate-700 text-slate-500"
+                                : "bg-slate-950 border border-slate-800 text-slate-400 hover:border-slate-700"
+                            }`}
+                          >
+                            <span className="text-[9px] font-sans text-slate-500 -mt-1 font-normal">
+                              A{aIdx + 1}
+                            </span>
+                            <span className="text-lg leading-tight">{str || "·"}</span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  {/* Live Summary Kalkulasi Skor */}
+                  {(() => {
+                    const calc = calculateLocalScores(aduanEditArrows);
+                    return (
+                      <div className="grid grid-cols-4 gap-2 bg-slate-950 border border-slate-800 rounded-xl p-3 text-center font-mono">
+                        <div>
+                          <span className="text-[10px] text-slate-500 uppercase font-sans font-bold block">
+                            Total
+                          </span>
+                          <span className="text-xl font-bold text-white">
+                            {calc.total}
+                          </span>
+                        </div>
+                        <div>
+                          <span className="text-[10px] text-red-400 uppercase font-sans font-bold block">
+                            Jml (+)
+                          </span>
+                          <span className="text-xl font-bold text-red-400">
+                            {calc.jmlPlus}
+                          </span>
+                        </div>
+                        <div>
+                          <span className="text-[10px] text-blue-400 uppercase font-sans font-bold block">
+                            Jml (6)
+                          </span>
+                          <span className="text-xl font-bold text-blue-400">
+                            {calc.jml6}
+                          </span>
+                        </div>
+                        <div>
+                          <span className="text-[10px] text-emerald-400 uppercase font-sans font-bold block">
+                            Jml (5)
+                          </span>
+                          <span className="text-xl font-bold text-emerald-400">
+                            {calc.jml5}
+                          </span>
+                        </div>
+                      </div>
+                    );
+                  })()}
+
+                  {/* Keypad FESPATI On-screen */}
+                  <div className="space-y-2 pt-1">
+                    <div className="grid grid-cols-3 gap-2">
+                      <button
+                        type="button"
+                        onClick={() => handleAduanKeypadEdit("+")}
+                        className="h-12 rounded-xl bg-red-600 hover:bg-red-500 text-white font-black text-xl flex items-center justify-center shadow transition-colors active:scale-95"
+                        title="Inner Ten (+ / X) bernilai 6 poin"
+                      >
+                        +
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleAduanKeypadEdit("6")}
+                        className="h-12 rounded-xl bg-blue-600 hover:bg-blue-500 text-white font-bold text-lg flex items-center justify-center shadow transition-colors active:scale-95"
+                      >
+                        6
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleAduanKeypadEdit("5")}
+                        className="h-12 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-lg flex items-center justify-center shadow transition-colors active:scale-95"
+                      >
+                        5
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleAduanKeypadEdit("4")}
+                        className="h-12 rounded-xl bg-slate-800 hover:bg-slate-700 text-white font-bold text-base flex items-center justify-center shadow transition-colors active:scale-95"
+                      >
+                        4
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleAduanKeypadEdit("3")}
+                        className="h-12 rounded-xl bg-slate-800 hover:bg-slate-700 text-white font-bold text-base flex items-center justify-center shadow transition-colors active:scale-95"
+                      >
+                        3
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleAduanKeypadEdit("2")}
+                        className="h-12 rounded-xl bg-slate-800 hover:bg-slate-700 text-white font-bold text-base flex items-center justify-center shadow transition-colors active:scale-95"
+                      >
+                        2
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleAduanKeypadEdit("1")}
+                        className="h-12 rounded-xl bg-slate-800 hover:bg-slate-700 text-white font-bold text-base flex items-center justify-center shadow transition-colors active:scale-95"
+                      >
+                        1
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleAduanKeypadEdit("M")}
+                        className="h-12 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-400 font-bold text-base flex items-center justify-center shadow transition-colors active:scale-95"
+                        title="Miss (0 Poin)"
+                      >
+                        M
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleAduanKeypadEdit("DEL")}
+                        className="h-12 rounded-xl bg-red-950/80 hover:bg-red-900 border border-red-800/80 text-red-300 font-bold text-xs flex items-center justify-center shadow transition-colors active:scale-95 uppercase tracking-wider"
+                      >
+                        Hapus
+                      </button>
+                    </div>
+
+                    <div className="grid grid-cols-2 gap-2 text-xs pt-1">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setAduanActiveArrowIndex((idx) => Math.max(0, idx - 1))
+                        }
+                        disabled={aduanActiveArrowIndex === 0}
+                        className="py-2 rounded-lg bg-slate-800/80 hover:bg-slate-800 disabled:opacity-40 text-slate-300 font-medium transition-colors"
+                      >
+                        ◀ Panah Sebelumnya
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setAduanActiveArrowIndex((idx) =>
+                            Math.min(aduanEditArrows.length - 1, idx + 1)
+                          )
+                        }
+                        disabled={
+                          aduanActiveArrowIndex === aduanEditArrows.length - 1
+                        }
+                        className="py-2 rounded-lg bg-slate-800/80 hover:bg-slate-800 disabled:opacity-40 text-slate-300 font-medium transition-colors"
+                      >
+                        Panah Berikutnya ▶
+                      </button>
+                    </div>
+
+                    <p className="text-[10px] text-slate-500 text-center italic pt-1">
+                      Tip: Anda juga dapat menggunakan keyboard fisik (angka 1-6, +, x, m, Backspace, panah kiri/kanan, ESC untuk keluar).
+                    </p>
+                  </div>
+
+                  {/* Tombol Aksi Simpan & Batal */}
+                  <div className="pt-3 border-t border-slate-800 flex items-center justify-end gap-3">
+                    <button
+                      type="button"
+                      onClick={() => setSelectedAduanModal(null)}
+                      disabled={isSavingAduanScore}
+                      className="px-4 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-semibold transition-colors disabled:opacity-50"
+                    >
+                      Batal
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handleSaveAduanScore}
+                      disabled={isSavingAduanScore}
+                      className="px-5 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-xs font-bold flex items-center gap-2 shadow-lg shadow-blue-600/20 transition-all disabled:opacity-50 active:scale-95"
+                    >
+                      {isSavingAduanScore ? (
+                        <>
+                          <RefreshCw className="w-4 h-4 animate-spin" />
+                          <span>Menyimpan...</span>
+                        </>
+                      ) : (
+                        <>
+                          <Save className="w-4 h-4" />
+                          <span>
+                            Simpan Skor (
+                            {selectedAduanModal.activeAthlete === "A"
+                              ? selectedAduanModal.athleteA.name.split(" ")[0]
+                              : selectedAduanModal.athleteB?.name.split(" ")[0]}
+                            )
                           </span>
                         </>
                       )}
