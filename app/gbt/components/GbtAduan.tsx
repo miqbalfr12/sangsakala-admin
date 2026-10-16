@@ -841,7 +841,7 @@ export default function GbtAduan({
                       const list: any[] = [];
                       if ((c.gelombangEliminasi || 1) === gelombang) {
                         const start = c.startBantalanEliminasi || 1;
-                        const count = Math.ceil((c.kuotaEliminasi || 32) / 2);
+                        const count = Math.ceil((c.kuotaEliminasi || 32) / (c.targetPerBantalanEliminasi || 2));
                         list.push({
                           name: `${c.name} (Eliminasi)`,
                           slug: c.slug,

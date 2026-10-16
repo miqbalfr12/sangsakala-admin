@@ -471,7 +471,7 @@ export default function GbtEliminasi({
                   <span>Kuota Lolos Eliminasi (Atlet)</span>
                   <span className="text-[10px] text-amber-400 font-mono">
                     {kuota > 0
-                      ? `${kuota} Besar (${Math.ceil(kuota / (data?.category?.targetPerBantalanEliminasi || 2))} Bantalan)`
+                      ? `${slots.length > 0 ? `${slots.length} Atlet Terjadwal (${Math.ceil(slots.length / (data?.category?.targetPerBantalanEliminasi || 2))} Bantalan)` : `${kuota} Besar (${Math.ceil(kuota / (data?.category?.targetPerBantalanEliminasi || 2))} Bantalan)`} • Kuota: ${kuota}`
                       : "0 (Direct)"}
                   </span>
                 </label>
@@ -486,10 +486,10 @@ export default function GbtEliminasi({
                     loadPreview(selectedCatId, val, gelombang, startBantalan);
                   }}
                   className="w-full bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-xs font-semibold text-white focus:outline-none focus:border-amber-500 font-mono"
-                  placeholder="Angka bebas (cth: 10, 16, 32)"
+                  placeholder="Angka bebas (cth: 2, 4, 8, 10, 16, 32)"
                 />
                 <div className="flex flex-wrap gap-1 mt-1.5">
-                  {[10, 16, 32, 0].map((presetVal) => (
+                  {[2, 4, 8, 10, 16, 32, 0].map((presetVal) => (
                     <button
                       key={presetVal}
                       type="button"
@@ -625,7 +625,7 @@ export default function GbtEliminasi({
                       const list: any[] = [];
                       if ((c.gelombangEliminasi || 1) === gelombang) {
                         const start = c.startBantalanEliminasi || 1;
-                        const count = Math.ceil((c.kuotaEliminasi || 32) / 2);
+                        const count = Math.ceil((c.kuotaEliminasi || 32) / (c.targetPerBantalanEliminasi || 2));
                         list.push({
                           name: `${c.name} (Eliminasi)`,
                           slug: c.slug,
@@ -638,7 +638,7 @@ export default function GbtEliminasi({
                       }
                       if (c.gelombangAduan === gelombang) {
                         const start = c.startBantalanAduan || 1;
-                        const count = Math.ceil((c.quotaAduan || 16) / 2);
+                        const count = Math.ceil((c.quotaAduan || 16) / (c.targetPerBantalanAduan || 2));
                         list.push({
                           name: `${c.name} (Aduan)`,
                           slug: c.slug,
