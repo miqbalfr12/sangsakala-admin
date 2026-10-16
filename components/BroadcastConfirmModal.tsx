@@ -28,6 +28,7 @@ export interface BroadcastModalProps {
   stage?: "KUALIFIKASI" | "ELIMINASI" | "ADUAN";
   defaultTarget?: string;
   scoreViewerBaseUrl?: string;
+  eventName?: string;
   onSuccess?: () => void;
 }
 
@@ -40,8 +41,9 @@ export default function BroadcastConfirmModal({
   actionType,
   actionTitle = "Broadcast WhatsApp",
   stage = "KUALIFIKASI",
-  defaultTarget = "120363427406135898@g.us",
+  defaultTarget = "120363428232704501@g.us",
   scoreViewerBaseUrl,
+  eventName: propEventName,
   onSuccess,
 }: BroadcastModalProps) {
   const [targetNumber, setTargetNumber] = useState(defaultTarget);
@@ -49,22 +51,84 @@ export default function BroadcastConfirmModal({
   const [durationMinutes, setDurationMinutes] = useState(20);
   const [sending, setSending] = useState(false);
   const [copied, setCopied] = useState(false);
+  const [loadedConfig, setLoadedConfig] = useState<{
+    target: string;
+    scoreUrl: string;
+    eventName: string;
+  }>({
+    target: defaultTarget,
+    scoreUrl: scoreViewerBaseUrl || "",
+    eventName: propEventName || "",
+  });
 
-  // Generate initial template message when modal opens or params change
+  // Fetch configured broadcast target, score viewer base URL, and event name from API
   useEffect(() => {
-    if (isOpen) {
-      setTargetNumber(defaultTarget);
+    if (!isOpen) return;
+    let isMounted = true;
+
+    async function fetchConfig() {
+      try {
+        const res = await fetchApi("/admin/broadcast/config");
+        if (res?.success && res.config && isMounted) {
+          const target = res.config.whatsappBroadcastTarget || defaultTarget;
+          const scoreUrl = res.config.whatsappScoreViewerBaseUrl || scoreViewerBaseUrl || "";
+          const eventName = res.eventName || propEventName || "Turnamen Panahan";
+
+          setLoadedConfig({ target, scoreUrl, eventName });
+          setTargetNumber(target);
+
+          const generated = generateBroadcastMessage({
+            actionType,
+            categoryName,
+            categorySlug,
+            stageName: stage === "ELIMINASI" ? "Eliminasi" : stage === "ADUAN" ? "Aduan 1v1" : "Kualifikasi",
+            scoreViewerBaseUrl: scoreUrl,
+            durationMinutes,
+            eventName,
+          });
+          setMessage(generated);
+          return;
+        }
+      } catch (err) {
+        // Fallback to local params
+      }
+
+      if (isMounted) {
+        setTargetNumber(defaultTarget);
+        const generated = generateBroadcastMessage({
+          actionType,
+          categoryName,
+          categorySlug,
+          stageName: stage === "ELIMINASI" ? "Eliminasi" : stage === "ADUAN" ? "Aduan 1v1" : "Kualifikasi",
+          scoreViewerBaseUrl,
+          durationMinutes,
+          eventName: propEventName,
+        });
+        setMessage(generated);
+      }
+    }
+
+    fetchConfig();
+    return () => {
+      isMounted = false;
+    };
+  }, [isOpen, actionType, categoryName, categorySlug, stage, defaultTarget, scoreViewerBaseUrl, propEventName]);
+
+  // Update template if duration minutes changes
+  useEffect(() => {
+    if (isOpen && actionType === "open_sanggah") {
       const generated = generateBroadcastMessage({
         actionType,
         categoryName,
         categorySlug,
         stageName: stage === "ELIMINASI" ? "Eliminasi" : stage === "ADUAN" ? "Aduan 1v1" : "Kualifikasi",
-        scoreViewerBaseUrl,
+        scoreViewerBaseUrl: loadedConfig.scoreUrl || scoreViewerBaseUrl,
         durationMinutes,
+        eventName: loadedConfig.eventName || propEventName,
       });
       setMessage(generated);
     }
-  }, [isOpen, actionType, categoryName, categorySlug, stage, defaultTarget, scoreViewerBaseUrl, durationMinutes]);
+  }, [durationMinutes]);
 
   if (!isOpen) return null;
 
@@ -96,7 +160,7 @@ export default function BroadcastConfirmModal({
           targetNumber: targetNumber.trim(),
           customMessage: message.trim(),
           durationMinutes,
-          scoreViewerBaseUrl,
+          scoreViewerBaseUrl: loadedConfig.scoreUrl || scoreViewerBaseUrl,
         }),
       });
 
