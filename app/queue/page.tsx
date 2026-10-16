@@ -199,9 +199,39 @@ export default function QueuePage() {
     try {
       const evSlug = activeEventRef.current?.slug;
       const eventQuery = evSlug ? `&event=${encodeURIComponent(evSlug)}` : "";
-      const res = await fetchApi(`/queue?status=${queueStatusRef.current}${eventQuery}`);
+      const res = await fetchApi(`/queue?status=${queueStatusRef.current}${eventQuery}&_t=${Date.now()}`);
       if (res.success) {
-        setQueueItems(res.data || []);
+        const fetchedItems = res.data || [];
+        setQueueItems(fetchedItems);
+
+        // 🚀 Auto-update modal validasi skor jika admin sedang membuka scorecard peserta yang diperbarui runner
+        setSelectedScorecard((currentSelected) => {
+          if (!currentSelected) return null;
+          const matchingQueueItem = fetchedItems.find((item: any) => {
+            const uId = item["ID Peserta"] || item.uniqueId;
+            const pId = item.participantId;
+            return (
+              (pId && pId === currentSelected.participantId) ||
+              (uId && (uId === currentSelected.uniqueId || uId === currentSelected.displayId))
+            );
+          });
+
+          if (matchingQueueItem) {
+            const newPhoto = getPhotoUrl(matchingQueueItem.photoUrl || matchingQueueItem["URL Foto"]);
+            const oldPhoto = currentSelected.photoUrl;
+
+            if (newPhoto && (newPhoto !== oldPhoto || matchingQueueItem.createdAt !== currentSelected.timestamp)) {
+              toast.info(`Foto scorecard terbaru diterima untuk ${currentSelected.pesertaName}!`);
+              return {
+                ...currentSelected,
+                photoUrl: newPhoto,
+                timestamp: matchingQueueItem.Timestamp || matchingQueueItem.createdAt,
+                runnerName: matchingQueueItem.Runner || matchingQueueItem.runnerName,
+              };
+            }
+          }
+          return currentSelected;
+        });
       }
     } catch {
       if (!isSilent) toast.error("Gagal memuat antrean scorecard");
@@ -308,6 +338,7 @@ export default function QueuePage() {
 
     socket.on("queue_added", triggerSilentRefresh);
     socket.on("new_queue_item", triggerSilentRefresh);
+    socket.on("queue_updated", triggerSilentRefresh);
     socket.on("item_completed", triggerSilentRefresh);
     socket.on("queue_completed", triggerSilentRefresh);
     socket.on("livescore_updated", triggerSilentRefresh);

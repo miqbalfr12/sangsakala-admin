@@ -236,6 +236,8 @@ export default function CategorySheetPage() {
     socket.on("item_completed", triggerSilentRefresh);
     socket.on("queue_completed", triggerSilentRefresh);
     socket.on("queue_added", triggerSilentRefresh);
+    socket.on("new_queue_item", triggerSilentRefresh);
+    socket.on("queue_updated", triggerSilentRefresh);
 
     const fallbackInterval = setInterval(() => {
       if (!socket.connected && selectedCatIdRef.current) {
