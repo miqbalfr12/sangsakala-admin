@@ -60,6 +60,7 @@ export default function QueuePage() {
   const [selectedScorecard, setSelectedScorecard] = useState<{
     pesertaName: string;
     uniqueId: string;
+    displayId?: string;
     participantId?: string;
     categorySlug?: string;
     rambahanNomor: number | string;
@@ -464,10 +465,17 @@ export default function QueuePage() {
       const targetCat = categories.find((c) => c.id === selectedCatId || c.slug === selectedCatId);
       const catSlug = selectedScorecard.categorySlug || targetCat?.slug || selectedCatId;
 
+      const idToSubmit =
+        selectedScorecard.uniqueId &&
+        !selectedScorecard.uniqueId.startsWith("Bantalan ") &&
+        selectedScorecard.uniqueId !== "-"
+          ? selectedScorecard.uniqueId
+          : (selectedScorecard.participantId || selectedScorecard.uniqueId);
+
       const res = await fetchApi("/scores/input", {
         method: "POST",
         body: JSON.stringify({
-          idPeserta: selectedScorecard.uniqueId,
+          idPeserta: idToSubmit,
           kategori: catSlug,
           tahapan: activeStage,
           rambahan: Number(selectedScorecard.rambahanNomor),
@@ -1050,9 +1058,12 @@ export default function QueuePage() {
                                                   onClick={() => {
                                                     const catObj = categories.find((c) => c.id === selectedCatId || c.slug === selectedCatId);
                                                     const catSlug = catObj?.slug || "";
+                                                    const realUniqueId = r.uniqueId || r.participantId || "";
+                                                    const displayId = r.uniqueId || (r.bantalan ? `Bantalan ${r.bantalan}` : (r.participantId ? r.participantId.slice(0, 8) : "-"));
                                                     setSelectedScorecard({
                                                       pesertaName: displayName,
-                                                      uniqueId: displayUniqueId,
+                                                      uniqueId: realUniqueId,
+                                                      displayId: displayId,
                                                       participantId: r.participantId,
                                                       categorySlug: catSlug,
                                                       rambahanNomor: rb.nomor || rbIdx + 1,
@@ -1219,7 +1230,7 @@ export default function QueuePage() {
                   {selectedScorecard.pesertaName}
                 </h3>
                 <span className="text-xs font-mono text-slate-400">
-                  ID: {selectedScorecard.uniqueId}
+                  ID: {selectedScorecard.displayId || selectedScorecard.uniqueId || selectedScorecard.participantId || "-"}
                 </span>
               </div>
               <div className="flex items-center gap-2">
