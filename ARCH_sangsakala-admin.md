@@ -89,6 +89,7 @@ sangsakala-admin/
 └── lib/                         # Shared Utilities
     ├── api.ts                   # 🌐 API Client: fetchApi(), token manager (localStorage + cookie sync)
     ├── categoryOrder.ts         # 📋 getCategoryOrderRank() + sortCategoriesCanonical() — FESPATI canonical order
+    ├── targetFace.ts            # 🎯 MULTI-TARGET FACE: Keypads, physical key filtering, tie-breaker columns, local score calculations, shoot-off score options (RING_6, RING_5, MEGA_MENDUNG, RING_PUTA, PUTA)
     └── broadcastTemplates.ts    # 📣 Template generator pesan WA broadcast per tipe event
 ```
 
@@ -528,23 +529,33 @@ flowchart TD
 
 ## 🖼️ 7. Analisis Halaman-Halaman Kritis
 
-### 7.1 `/queue` — Halaman Paling Kompleks (1228 baris, 60KB)
+### 7.1 `/queue` — Halaman Paling Kompleks (2300+ baris)
 
-**Fitur:**
-- Layout dua kolom: antrean scorecard (kiri) + klasemen FESPATI (kanan)
+**Fitur & Pembaruan Arsitektur (Pasca-Selekcab Garut 2026):**
+- Layout dua kolom: antrean scorecard (kiri) + klasemen FESPATI / bagan aduan (kanan)
 - Live Socket.io dengan debounce 500ms
 - Event Switcher inline (PATCH `/admin/active-event`)
 - Toggle babak: Kualifikasi / Eliminasi / Aduan
   - Aduan memiliki sub-filter babak: 1/16 → 1/8 → 1/4 → Semifinal → Final
+- **Isolasi Ketat Foto Scorecard Antar-Tahap**:
+  - `allRambahans` pada item berstatus `ADUAN` diisolasi ketat dari data `viewerData.kualifikasi`.
+  - Mengeliminasi bug rembesan foto Kualifikasi ke Aduan saat rambahan diklik (`switchModalRambahan`).
+- **Dukungan Validasi & Scorecard Tab Aduan (Bagan)**:
+  - Setiap kartu match pada Tab Aduan (Bagan) dan modal detail match (`selectedMatch`) memiliki tombol `[Validasi & Scorecard]`.
+  - Validator dapat memvalidasi lembar skor fisik pertandingan 1v1 kedua atlet secara langsung dari antrean queue.
+- **Keypad Sentuh & Keyboard Fisik Adaptif 5 Sasaran**:
+  - Keypad on-screen dan event listener keyboard fisik laptop menyaring input angka legal sesuai profil sasaran (`RING_6`, `RING_5`, `MEGA_MENDUNG`, `RING_PUTA`, `PUTA`) via `lib/targetFace.ts`.
 - Expandable row: klik baris atlet → tampilkan skor per rambahan per anak panah
 - Modal foto scorecard (preview fullscreen dengan gambar dari API)
-- Modal detail match (H2H aduan per match number)
 - Fallback polling 60 detik saat socket putus
 
-**Kolom Klasemen yang Ditampilkan** (sesuai hierarki FESPATI):
+**Kolom Klasemen & Tie-Breaker Adaptif**:
 ```
-Rank | Nama Atlet | Klub | Total | Jml + | Jml 6 | Jml 5
-                                 ← Merah ← (tie-breaker 1)
+RING_6       : Total | Jml + | Jml 6 | Jml 5
+RING_5       : Total | Jml + | Jml 5 | Jml 4
+MEGA_MENDUNG : Total | Jml 10 | Jml 9 | Jml 8
+RING_PUTA    : Total | Jml 2 | Jml 1
+PUTA         : Total | Jml 1
 ```
 
 Kolom `Jml +` diberikan warna merah untuk menegaskan prioritasnya sebagai tie-breaker utama.
@@ -593,6 +604,26 @@ Fitur lengkap manajemen peserta:
 ```
 
 Saat browser `Ctrl+P`, hanya konten halaman (scoresheet/sertifikat) yang dicetak — sidebar dan navbar hilang otomatis.
+
+### 7.5 `/gbt` & `/category-sheet` — Manajemen Aduan, Multi-Target, & Stage Lock Warning
+
+1. **Pengesahan Cepat Aduan & Kunci Podium (`GbtAduan.tsx`)**:
+   - Toolbar Tab Final: Tombol `[⚡ Sahkan Hasil Final & Kunci Podium]` berada di samping `[Release Sertifikat Juara]` dan `[🟢 Rilis G-BT]`. Memicu `POST /admin/gbt/aduan/categories/:catId/finalize-final` untuk mengesahkan match dan mengunci podium ke tabel `rankings`.
+   - Kartu Match Individu: Tombol `[⚡ Sahkan Selesai]` (`POST /admin/gbt/aduan/matches/:id/finalize-early`) mengesahkan match yang selesai lebih awal (misal 1 rambahan) agar tidak berstatus pending.
+   - Header Bagan: Tombol `[🔄 Re-Seed dari Eliminasi]` (`POST /admin/gbt/aduan/categories/:catId/reseed`) untuk menyusun ulang bagan aduan babak pertama dari hasil peringkat tahap Eliminasi.
+2. **Modal Shoot-Off Adaptif (`ShootoffModal.tsx`)**:
+   - `SCORE_OPTIONS` otomatis berganti menyesuaikan `targetFaceType`:
+     - `RING_6`: `["0 (M)", "1", "2", "3", "4", "5", "6", "+ (Center)"]`
+     - `RING_5`: `["0 (M)", "1", "2", "3", "4", "5", "+ (Center)"]`
+     - `MEGA_MENDUNG`: `["0 (M)", "1", "2", "3", "4", "5", "6", "7", "8", "9", "10"]`
+     - `RING_PUTA`: `["0 (M)", "1", "2"]`
+     - `PUTA`: `["0 (M)", "1"]`
+   - Logika `parseVal` matematis dan penentu anak panah terdekat (*Closest to Center*).
+3. **Banner Peringatan Gembok Tahapan (`app/category-sheet/page.tsx`)**:
+   - Banner amber otomatis muncul jika data skor Eliminasi atau Aduan sedang berlangsung di internal namun tab publik di score-viewer masih berstatus `LOCKED`.
+   - Tombol shortcut langsung mengarahkan panitia ke `/gbt` untuk membuka gembok.
+4. **Isolasi Event Sinkronisasi Sertifikat (`app/print/page.tsx`)**:
+   - `handleSyncCert` mengirim `{ eventId, categoryId }` aktif agar penomoran sertifikat terisolasi penuh pada turnamen yang sedang dibuka.
 
 ---
 
