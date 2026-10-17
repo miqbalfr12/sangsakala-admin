@@ -196,7 +196,14 @@ export default function PrintCenterPage() {
   const handleSyncCert = async () => {
     if (!confirm('Yakin ingin mensinkronkan semua Nomor Sertifikat ke Database? Proses ini memakan waktu beberapa detik.')) return;
     try {
-      const data = await fetchApi('/admin/gbt/aduan/sync-certificates', { method: 'POST' });
+      const activeEventId = categories.find((c: any) => c.id === selectedCatId)?.eventId || (categories[0] as any)?.eventId;
+      const data = await fetchApi('/admin/gbt/aduan/sync-certificates', {
+        method: 'POST',
+        body: JSON.stringify({
+          eventId: activeEventId,
+          categoryId: selectedCatId || undefined,
+        }),
+      });
       if (data.success) {
         alert(`Berhasil mensinkronkan ${data.totalSynced} Sertifikat!`);
       } else {

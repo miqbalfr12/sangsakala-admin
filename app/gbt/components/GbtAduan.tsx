@@ -343,11 +343,37 @@ export default function GbtAduan({
             M{m.matchNumber}
           </div>
           <div>
-            <div className="font-bold text-white text-xs flex items-center gap-2">
+            <div className="font-bold text-white text-xs flex flex-wrap items-center gap-2">
               <span className="text-emerald-400 font-mono">Bantalan {m.bantalan}</span>
               <span className={`text-[10px] px-2 py-0.5 rounded font-mono border ${roundBadgeColor}`}>
                 {m.round}
               </span>
+              {!m.winnerId && m.status !== "DONE" && (m.scoreA !== null || m.scoreB !== null) && (
+                <button
+                  type="button"
+                  onClick={async () => {
+                    if (!confirm(`Sahkan hasil pertandingan M${m.matchNumber} (${m.round}) sekarang? Skor rambahan yang masuk akan disahkan sebagai hasil akhir dan pemenang akan otomatis melaju ke babak berikutnya.`)) return;
+                    try {
+                      const res = await fetchApi(`/admin/gbt/aduan/matches/${m.id}/finalize-early`, {
+                        method: "POST",
+                        body: JSON.stringify({ categoryId: selectedCatId, finalizerName: "Admin" }),
+                      });
+                      if (res.success) {
+                        toast.success(res.message || `Match M${m.matchNumber} berhasil disahkan!`);
+                        loadPreview();
+                      } else {
+                        toast.error(res.message || "Gagal mengesahkan match");
+                      }
+                    } catch (err: any) {
+                      toast.error(err.message || "Terjadi kesalahan jaringan");
+                    }
+                  }}
+                  className="inline-flex items-center gap-1 text-[10px] text-emerald-300 hover:text-white bg-emerald-950/70 hover:bg-emerald-700/80 border border-emerald-500/50 px-2 py-0.5 rounded font-bold transition-all cursor-pointer shadow-sm active:scale-95 ml-auto sm:ml-2"
+                  title="Sahkan pertandingan dengan skor rambahan saat ini"
+                >
+                  ⚡ Sahkan Selesai
+                </button>
+              )}
             </div>
             <div className="text-[11px] text-slate-400 font-mono">
               Gelombang {m.gelombang} &bull; Target A vs Target B
@@ -558,6 +584,33 @@ export default function GbtAduan({
 
                 <button
                   type="button"
+                  onClick={async () => {
+                    if (!confirm("Re-Seed Bagan Aduan? Sistem akan membaca peringkat terakhir dari tahap Eliminasi (atau Kualifikasi jika Eliminasi kosong) dan menyusun ulang pairing babak pertama.")) return;
+                    try {
+                      setLoading(true);
+                      const res = await fetchApi(`/admin/gbt/aduan/categories/${selectedCatId}/reseed`, { method: "POST" });
+                      if (res.success) {
+                        toast.success(res.message || "Bagan aduan berhasil di-reseed!");
+                        loadPreview();
+                      } else {
+                        toast.error(res.message || "Gagal melakukan re-seed");
+                      }
+                    } catch (err: any) {
+                      toast.error(err.message || "Terjadi kesalahan jaringan");
+                    } finally {
+                      setLoading(false);
+                    }
+                  }}
+                  disabled={loading}
+                  className="flex items-center gap-1.5 px-3 py-2 bg-indigo-600/20 hover:bg-indigo-600 border border-indigo-500/40 text-indigo-300 hover:text-white rounded-lg text-xs font-semibold transition-all disabled:opacity-50"
+                  title="Susun ulang bagan aduan babak pertama berdasarkan peringkat Eliminasi terbaru"
+                >
+                  <RefreshCw className="w-3.5 h-3.5" />
+                  <span>🔄 Re-Seed dari Eliminasi</span>
+                </button>
+
+                <button
+                  type="button"
                   onClick={() => loadPreview()}
                   disabled={loading}
                   className="flex items-center gap-1.5 px-3 py-2 bg-slate-800 hover:bg-slate-700 text-slate-300 rounded-lg text-xs font-semibold border border-slate-700 transition-all disabled:opacity-50"
@@ -610,27 +663,55 @@ export default function GbtAduan({
                 </button>
 
                 {activeRoundTab === "final" && (
-                  <button
-                    type="button"
-                    onClick={async () => {
-                      if (!confirm("Rilis Sertifikat Juara 1, 2, & 3? Tindakan ini akan meng-update label juara untuk pemenang di Pusat Cetak Dokumen secara otomatis!")) return;
-                      try {
-                        const res = await fetchApi(`/admin/gbt/aduan/release-juara/${selectedCatId}`, { method: "POST" });
-                        if (res.success) {
-                          toast.success(res.message || "Sertifikat Juara Berhasil Dirilis!");
-                        } else {
-                          toast.error(res.message || "Gagal merilis sertifikat juara");
+                  <>
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        if (!confirm("Sahkan Hasil Final & Kunci Podium? Tindakan ini akan mengesahkan skor pertandingan Final Emas & Perebutan Juara 3 (meski hanya 1 rambahan), menetapkan pemenang, serta mengunci podium Juara 1, 2, 3!")) return;
+                        try {
+                          const res = await fetchApi(`/admin/gbt/aduan/categories/${selectedCatId}/finalize-final`, {
+                            method: "POST",
+                            body: JSON.stringify({ finalizerName: "Admin" }),
+                          });
+                          if (res.success) {
+                            toast.success(res.message || "Hasil Final & Podium Berhasil Disahkan!");
+                            loadPreview();
+                          } else {
+                            toast.error(res.message || "Gagal mengesahkan hasil final");
+                          }
+                        } catch (err: any) {
+                          toast.error(err.message || "Terjadi kesalahan jaringan");
                         }
-                      } catch (err: any) {
-                        toast.error(err.message || "Terjadi kesalahan");
-                      }
-                    }}
-                    className="flex items-center gap-1.5 px-3.5 py-2 bg-purple-600/20 hover:bg-purple-600 border border-purple-500/40 text-purple-300 hover:text-white rounded-lg text-xs font-semibold transition-all shadow-sm"
-                    title="Otomatis tentukan Juara 1, 2, 3 berdasarkan hasil Aduan Final dan setel label sertifikat"
-                  >
-                    <Trophy className="w-3.5 h-3.5" />
-                    <span>Release Sertifikat Juara</span>
-                  </button>
+                      }}
+                      className="flex items-center gap-1.5 px-3.5 py-2 bg-amber-500/20 hover:bg-amber-500 border border-amber-500/50 text-amber-300 hover:text-slate-950 rounded-lg text-xs font-bold transition-all shadow-sm active:scale-95"
+                      title="Sahkan hasil final & kunci podium Juara 1, 2, 3 secara instan"
+                    >
+                      <Sparkles className="w-3.5 h-3.5" />
+                      <span>⚡ Sahkan Hasil Final & Kunci Podium</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        if (!confirm("Rilis Sertifikat Juara 1, 2, & 3? Tindakan ini akan meng-update label juara untuk pemenang di Pusat Cetak Dokumen secara otomatis!")) return;
+                        try {
+                          const res = await fetchApi(`/admin/gbt/aduan/release-juara/${selectedCatId}`, { method: "POST" });
+                          if (res.success) {
+                            toast.success(res.message || "Sertifikat Juara Berhasil Dirilis!");
+                          } else {
+                            toast.error(res.message || "Gagal merilis sertifikat juara");
+                          }
+                        } catch (err: any) {
+                          toast.error(err.message || "Terjadi kesalahan");
+                        }
+                      }}
+                      className="flex items-center gap-1.5 px-3.5 py-2 bg-purple-600/20 hover:bg-purple-600 border border-purple-500/40 text-purple-300 hover:text-white rounded-lg text-xs font-semibold transition-all shadow-sm"
+                      title="Otomatis tentukan Juara 1, 2, 3 berdasarkan hasil Aduan Final dan setel label sertifikat"
+                    >
+                      <Trophy className="w-3.5 h-3.5" />
+                      <span>Release Sertifikat Juara</span>
+                    </button>
+                  </>
                 )}
 
                 {!isCurrentRoundPublished ? (

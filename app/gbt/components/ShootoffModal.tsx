@@ -5,12 +5,15 @@ import { fetchApi } from "@/lib/api";
 import { X, Target, Printer, CheckCircle2, AlertTriangle, ShieldCheck, Sparkles, ArrowDownUp, Swords } from "lucide-react";
 import { toast } from "sonner";
 
+import { getShootoffOptions, normalizeTargetFace } from "@/lib/targetFace";
+
 interface ShootoffModalProps {
   isOpen: boolean;
   onClose: () => void;
   categoryId: string;
   categoryName: string;
   defaultTahap?: "KUALIFIKASI" | "ELIMINASI" | "ADUAN";
+  targetFaceType?: string;
   onSaved?: () => void;
 }
 
@@ -20,6 +23,7 @@ export default function ShootoffModal({
   categoryId,
   categoryName,
   defaultTahap = "KUALIFIKASI",
+  targetFaceType,
   onSaved,
 }: ShootoffModalProps) {
   const [activeTahap, setActiveTahap] = useState<"KUALIFIKASI" | "ELIMINASI" | "ADUAN">(defaultTahap);
@@ -37,11 +41,13 @@ export default function ShootoffModal({
   const [activeRound, setActiveRound] = useState<string>("r16");
   const [aduanMatches, setAduanMatches] = useState<any[]>([]);
 
-  const SCORE_OPTIONS = ["0 (M)", "1", "2", "3", "4", "5", "6", "+ (Center)"];
+  const normalizedTarget = normalizeTargetFace(targetFaceType);
+  const SCORE_OPTIONS = useMemo(() => getShootoffOptions(normalizedTarget), [normalizedTarget]);
 
   const parseVal = (s: string) => {
     if (!s) return 0;
     if (s.includes("+")) return 100;
+    if (s.startsWith("0")) return 0;
     return parseInt(s, 10) || 0;
   };
 

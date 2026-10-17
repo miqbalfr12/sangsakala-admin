@@ -48,6 +48,9 @@ export default function GbtManagerPage() {
   // 3-Stage Format Configuration Modal State
   const [configModalOpen, setConfigModalOpen] = useState(false);
   const [configForm, setConfigForm] = useState({
+    // Target Face Profile
+    targetFaceType: "RING_6",
+
     // Kualifikasi
     rambahanKualifikasi: 5,
     arrowKualifikasi: 9,
@@ -85,6 +88,7 @@ export default function GbtManagerPage() {
       const res = await fetchApi(`/admin/categories/${selectedCatId}/settings`);
       const cat = res.success && res.category ? res.category : categoryData;
       setConfigForm({
+        targetFaceType: (cat?.targetFaceType as any) || "RING_6",
         rambahanKualifikasi: cat?.rambahanKualifikasi ?? 5,
         arrowKualifikasi: cat?.arrowKualifikasi ?? 9,
         maxBantalan: cat?.maxBantalan ?? 50,
@@ -611,6 +615,7 @@ export default function GbtManagerPage() {
         onClose={() => setShootoffModalOpen(false)}
         categoryId={selectedCatId}
         categoryName={categories.find((c) => c.id === selectedCatId)?.name || "Kategori"}
+        targetFaceType={categories.find((c) => c.id === selectedCatId)?.targetFaceType}
         defaultTahap={shootoffTahap}
         onSaved={() => {
           loadGbtData();
@@ -732,6 +737,32 @@ export default function GbtManagerPage() {
             </div>
 
             <form onSubmit={handleSaveConfig} className="space-y-5 text-xs">
+              {/* TARGET FACE PROFILE SELECTOR */}
+              <div className="bg-slate-950/80 border border-slate-800 rounded-xl p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-inner">
+                <div>
+                  <label className="block text-xs font-bold text-white mb-0.5 flex items-center gap-1.5">
+                    <Target className="w-3.5 h-3.5 text-red-500" />
+                    <span>Tipe Target Face (Bantalan Sasaran Kategori)</span>
+                  </label>
+                  <p className="text-[11px] text-slate-400">
+                    Menentukan keypad wasit, hierarki tie-breaker klasemen & aduan, serta opsi skor shoot-off.
+                  </p>
+                </div>
+                <div className="w-full sm:w-80">
+                  <select
+                    value={configForm.targetFaceType || "RING_6"}
+                    onChange={(e) => setConfigForm({ ...configForm, targetFaceType: e.target.value })}
+                    className="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-xs font-semibold text-white focus:outline-none focus:border-red-500 shadow-sm"
+                  >
+                    <option value="RING_6">RING 6 — FESPATI (+, 6, 5, 4, 3, 2, 1, M)</option>
+                    <option value="RING_5">RING 5 — Tradisional (+, 5, 4, 3, 2, 1, M)</option>
+                    <option value="MEGA_MENDUNG">MEGA MENDUNG — 10 Poin (10..1, M)</option>
+                    <option value="RING_PUTA">RING PUTA — 2 Poin (2, 1, M)</option>
+                    <option value="PUTA">PUTA — Hit/Miss 1 Poin (1, M)</option>
+                  </select>
+                </div>
+              </div>
+
               {/* 3-COLUMN GRID: KUALIFIKASI | ELIMINASI | ADUAN */}
               <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
                 {/* KOLOM 1: KUALIFIKASI */}

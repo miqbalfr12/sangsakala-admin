@@ -27,6 +27,14 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { sortCategoriesCanonical } from "@/lib/categoryOrder";
+import {
+  getKeypadButtons,
+  isKeyAllowed,
+  getTieBreakerColumns,
+  calculateLocalScoresDynamic,
+  normalizeTargetFace,
+  TargetFaceType,
+} from "@/lib/targetFace";
 
 export default function QueuePage() {
   const [activeEvent, setActiveEvent] = useState<{ id: string; slug: string; name: string } | null>(null);
@@ -74,6 +82,7 @@ export default function QueuePage() {
     allRambahans?: any[];
     arrowCount?: number;
     numRambahans?: number;
+    targetFaceType?: string;
   } | null>(null);
 
   // State untuk mode edit validator skor admin
@@ -592,38 +601,111 @@ export default function QueuePage() {
       if (match) targetRNum = parseInt(match[1], 10);
     }
 
-    // Ambil rambahan yang sudah ada jika peserta ada di viewerData
+    // Ambil rambahan yang sudah ada dengan isolasi ketat antar-tahap
     const participantId = item.participantId;
     const uniqueId = item["ID Peserta"] || item.uniqueId || "";
-    const currentList = stage === "ELIMINASI" ? viewerData.eliminasi : viewerData.kualifikasi;
-    let participant = currentList.find(
-      (p: any) =>
-        (participantId && p.participantId === participantId) ||
-        (uniqueId && (p.uniqueId === uniqueId || p.participantId === uniqueId))
-    );
+    let allRambahans: any[] = [];
+    let participant: any = null;
 
-    let allRambahans = participant?.rambahanData || [];
+    if (stage === "ELIMINASI") {
+      const currentList = viewerData.eliminasi;
+      participant = currentList.find(
+        (p: any) =>
+          (participantId && p.participantId === participantId) ||
+          (uniqueId && (p.uniqueId === uniqueId || p.participantId === uniqueId))
+      );
+      allRambahans = participant?.rambahanData || [];
 
-    // Jika belum ada di viewerData saat ini (misal kategori beda), fetch viewer data secara spesifik
-    if (allRambahans.length === 0 && catObj?.id) {
-      try {
-        const evSlug = activeEventRef.current?.slug;
-        const evQuery = evSlug ? `?event=${encodeURIComponent(evSlug)}` : "";
-        const res = await fetchApi(`/scores/viewer/${catObj.id}${evQuery}`);
-        if (res.success) {
-          const list = stage === "ELIMINASI" ? res.parsedEliminasiData : res.parsedPesertaData;
-          const found = (list || []).find(
-            (p: any) =>
-              (participantId && p.participantId === participantId) ||
-              (uniqueId && (p.uniqueId === uniqueId || p.participantId === uniqueId))
-          );
-          if (found?.rambahanData) {
-            allRambahans = found.rambahanData;
-            participant = found;
+      if (allRambahans.length === 0 && catObj?.id) {
+        try {
+          const evSlug = activeEventRef.current?.slug;
+          const evQuery = evSlug ? `?event=${encodeURIComponent(evSlug)}` : "";
+          const res = await fetchApi(`/scores/viewer/${catObj.id}${evQuery}`);
+          if (res.success && res.parsedEliminasiData) {
+            const found = res.parsedEliminasiData.find(
+              (p: any) =>
+                (participantId && p.participantId === participantId) ||
+                (uniqueId && (p.uniqueId === uniqueId || p.participantId === uniqueId))
+            );
+            if (found?.rambahanData) {
+              allRambahans = found.rambahanData;
+              participant = found;
+            }
           }
+        } catch (e) {
+          console.error("Gagal load viewer data for queue item", e);
         }
-      } catch (e) {
-        console.error("Gagal load viewer data for queue item", e);
+      }
+    } else if (stage === "KUALIFIKASI") {
+      const currentList = viewerData.kualifikasi;
+      participant = currentList.find(
+        (p: any) =>
+          (participantId && p.participantId === participantId) ||
+          (uniqueId && (p.uniqueId === uniqueId || p.participantId === uniqueId))
+      );
+      allRambahans = participant?.rambahanData || [];
+
+      if (allRambahans.length === 0 && catObj?.id) {
+        try {
+          const evSlug = activeEventRef.current?.slug;
+          const evQuery = evSlug ? `?event=${encodeURIComponent(evSlug)}` : "";
+          const res = await fetchApi(`/scores/viewer/${catObj.id}${evQuery}`);
+          if (res.success && res.parsedPesertaData) {
+            const found = res.parsedPesertaData.find(
+              (p: any) =>
+                (participantId && p.participantId === participantId) ||
+                (uniqueId && (p.uniqueId === uniqueId || p.participantId === uniqueId))
+            );
+            if (found?.rambahanData) {
+              allRambahans = found.rambahanData;
+              participant = found;
+            }
+          }
+        } catch (e) {
+          console.error("Gagal load viewer data for queue item", e);
+        }
+      }
+    } else if (stage === "ADUAN") {
+      // 🔒 ISOLASI KETAT ADUAN: Cegah kebocoran foto/rambahan kualifikasi!
+      const relatedAduanQueue = queueItems.filter((q: any) => {
+        const qTahap = String(q.Tahapan || q.tahapan || q.stage || "").toUpperCase();
+        if (!qTahap.includes("ADUAN")) return false;
+        const qPid = q.participantId || q["ID Peserta"] || q.uniqueId;
+        const curPid = participantId || uniqueId;
+        const sameParticipant = qPid && curPid && (qPid === curPid || qPid === participantId || qPid === uniqueId);
+        const sameMatch = item.aduanMatchId && q.aduanMatchId && item.aduanMatchId === q.aduanMatchId;
+        return sameParticipant || sameMatch;
+      });
+
+      allRambahans = relatedAduanQueue.map((q: any) => {
+        let qRNum = 1;
+        if (typeof q.targetRambahan === "number" && q.targetRambahan > 0) qRNum = q.targetRambahan;
+        else if (typeof q.TargetRambahan === "number" && q.TargetRambahan > 0) qRNum = q.TargetRambahan;
+        else {
+          const m = String(q.Tahapan || q.tahapan || "").match(/rambahan\s*(\d+)/i) || String(q.Tahapan || q.tahapan || "").match(/r(\d+)/i);
+          if (m) qRNum = parseInt(m[1], 10);
+        }
+        return {
+          nomor: qRNum,
+          arrows: q.scores || [],
+          totalRambahan: q.total ?? q.Total ?? "-",
+          photoUrl: q.photoUrl || q["Foto Lembar Skor"] || null,
+          runnerName: q.runnerName || q.Runner || "",
+          dataEntryName: q.dataEntryName || q.Entry || "",
+          timestamp: q.timestamp || q.Timestamp || q.Waktu || "",
+        };
+      });
+
+      if (!allRambahans.find((r: any) => r.nomor === targetRNum)) {
+        allRambahans.push({
+          nomor: targetRNum,
+          arrows: item.scores || [],
+          totalRambahan: item.total ?? item.Total ?? "-",
+          photoUrl: item.photoUrl || item["Foto Lembar Skor"] || null,
+          runnerName: item.runnerName || item.Runner || "",
+          dataEntryName: item.dataEntryName || item.Entry || "",
+          timestamp: item.timestamp || item.Timestamp || item.Waktu || "",
+        });
       }
     }
 
@@ -659,11 +741,59 @@ export default function QueuePage() {
       allRambahans: allRambahans,
       arrowCount: arrowCount,
       numRambahans: numR,
+      targetFaceType: catObj?.targetFaceType || "RING_6",
     });
     setModifiedRambahans({});
     setEditArrowValues(arrows);
     setActiveArrowIndex(0);
     setIsEditingScorecard(true);
+  };
+
+  // Buka Modal Validasi Scorecard dari Match Aduan (Bagan)
+  const handleOpenScorecardForMatch = (match: any, roundTitle?: string) => {
+    // 1. Cari apakah ada queue item untuk match ini
+    const qItem = queueItems.find((q: any) => {
+      const isMatchSame = (q.aduanMatchId && q.aduanMatchId === match.id) ||
+        (q.matchNumber && q.matchNumber === match.matchNumber);
+      const isPartSame = match.participants?.some(
+        (p: any) => p.id && (p.id === q.participantId || p.uniqueId === q["ID Peserta"] || p.uniqueId === q.uniqueId)
+      );
+      return isMatchSame || isPartSame;
+    });
+
+    if (qItem) {
+      openScorecardForQueueItem(qItem);
+      return;
+    }
+
+    // 2. Jika tidak ada di antrean aktif, buat synthetic item dari peserta pertama yang valid
+    const firstPart = match.participants?.find((p: any) => p.name && p.name !== "BYE") || match.participants?.[0];
+    if (!firstPart) {
+      toast.error("Pertandingan ini tidak memiliki peserta aktif (BYE)");
+      return;
+    }
+
+    const catObj = categories.find((c) => c.id === selectedCatId);
+    const syntheticItem = {
+      id: `aduan-${match.id || match.matchNumber}`,
+      aduanMatchId: match.id,
+      matchNumber: match.matchNumber,
+      participantId: firstPart.id || firstPart.participantId,
+      participantName: firstPart.name,
+      uniqueId: firstPart.uniqueId || "",
+      "Nama Peserta": firstPart.name,
+      "ID Peserta": firstPart.uniqueId || "",
+      Tahapan: `ADUAN - ${roundTitle || match.round || "Match"}`,
+      targetRambahan: 1,
+      scores: firstPart.details?.filter((d: any) => !d.header.startsWith("R") && d.header !== "SO").map((d: any) => d.value) || [],
+      categorySlug: catObj?.slug,
+      photoUrl: match.photoUrl || null,
+      status: match.status === "DONE" ? "DONE" : "PENDING",
+      runnerName: match.runnerName || "Runner Aduan",
+      dataEntryName: match.dataEntryName || "Data Entry",
+    };
+
+    openScorecardForQueueItem(syntheticItem);
   };
 
   // Handler Keypad untuk Mode Validasi
@@ -701,10 +831,10 @@ export default function QueuePage() {
       if ((e.target as HTMLElement)?.tagName === "INPUT" || (e.target as HTMLElement)?.tagName === "TEXTAREA") return;
 
       const key = e.key;
-      if (["1", "2", "3", "4", "5", "6"].includes(key)) {
-        e.preventDefault();
-        handleKeypadEdit(key);
-      } else if (key === "+" || key.toLowerCase() === "x") {
+      const tf = normalizeTargetFace(selectedScorecard.targetFaceType);
+      if (!isKeyAllowed(key, tf)) return;
+
+      if (key === "+" || key.toLowerCase() === "x") {
         e.preventDefault();
         handleKeypadEdit("+");
       } else if (key.toLowerCase() === "m" || key === "0") {
@@ -719,6 +849,9 @@ export default function QueuePage() {
       } else if (key === "ArrowRight") {
         e.preventDefault();
         setActiveArrowIndex((idx) => Math.min(editArrowValues.length - 1, idx + 1));
+      } else {
+        e.preventDefault();
+        handleKeypadEdit(key);
       }
     };
 
@@ -1199,10 +1332,24 @@ export default function QueuePage() {
                               >
                                 <div className="flex items-center justify-between text-[10px] text-slate-500 border-b border-slate-800/80 pb-1">
                                   <span>Match #{mIdx + 1}</span>
-                                  <span className="flex items-center gap-1 text-amber-500/80 group-hover:text-amber-400 font-medium">
-                                    <Eye className="w-3 h-3" />
-                                    <span>Lihat Skor</span>
-                                  </span>
+                                  <div className="flex items-center gap-2">
+                                    <button
+                                      type="button"
+                                      onClick={(e) => {
+                                        e.stopPropagation();
+                                        handleOpenScorecardForMatch(match, round.title);
+                                      }}
+                                      className="flex items-center gap-1 text-emerald-400 hover:text-emerald-300 font-semibold px-2 py-0.5 rounded bg-emerald-950/60 border border-emerald-500/30 transition-colors"
+                                      title="Buka validasi dan lihat lembar skor fisik pertandingan ini"
+                                    >
+                                      <Edit3 className="w-3 h-3" />
+                                      <span>Validasi & Scorecard</span>
+                                    </button>
+                                    <span className="flex items-center gap-1 text-amber-500/80 group-hover:text-amber-400 font-medium">
+                                      <Eye className="w-3 h-3" />
+                                      <span>Lihat Skor</span>
+                                    </span>
+                                  </div>
                                 </div>
 
                                 {match.participants?.map((p: any, pIdx: number) => (
@@ -1697,7 +1844,6 @@ export default function QueuePage() {
               </div>
 
               {isEditingScorecard ? (
-                /* ── TAMPILAN MODE EDIT VALIDATOR ADMIN ── */
                 <div className="grid grid-cols-1 md:grid-cols-12 gap-5">
                   {/* Kolom Kiri: Foto Fisik Scorecard sebagai Referensi */}
                   <div className="md:col-span-5 space-y-2">
@@ -1809,99 +1955,47 @@ export default function QueuePage() {
 
                     {/* Live Summary Kalkulasi Skor */}
                     {(() => {
-                      const calc = calculateLocalScores(editArrowValues);
+                      const tf = normalizeTargetFace(selectedScorecard.targetFaceType);
+                      const calc = calculateLocalScoresDynamic(editArrowValues, tf);
+                      const cols = getTieBreakerColumns(tf);
                       return (
-                        <div className="grid grid-cols-4 gap-2 bg-slate-950 border border-slate-800 rounded-xl p-3 text-center font-mono">
-                          <div>
-                            <span className="text-[10px] text-slate-500 uppercase font-sans font-bold block">Total</span>
-                            <span className="text-xl font-bold text-white">{calc.total}</span>
-                          </div>
-                          <div>
-                            <span className="text-[10px] text-red-400 uppercase font-sans font-bold block">Jml (+)</span>
-                            <span className="text-xl font-bold text-red-400">{calc.jmlPlus}</span>
-                          </div>
-                          <div>
-                            <span className="text-[10px] text-blue-400 uppercase font-sans font-bold block">Jml (6)</span>
-                            <span className="text-xl font-bold text-blue-400">{calc.jml6}</span>
-                          </div>
-                          <div>
-                            <span className="text-[10px] text-emerald-400 uppercase font-sans font-bold block">Jml (5)</span>
-                            <span className="text-xl font-bold text-emerald-400">{calc.jml5}</span>
-                          </div>
+                        <div className={`grid grid-cols-${cols.length} gap-2 bg-slate-950 border border-slate-800 rounded-xl p-3 text-center font-mono`}>
+                          {cols.map((col) => (
+                            <div key={col.key}>
+                              <span className={`text-[10px] uppercase font-sans font-bold block ${col.colorClass}`}>
+                                {col.label}
+                              </span>
+                              <span className={`text-xl font-bold ${col.colorClass}`}>
+                                {(calc as any)[col.key] ?? 0}
+                              </span>
+                            </div>
+                          ))}
                         </div>
                       );
                     })()}
 
-                    {/* Keypad FESPATI On-screen */}
+                    {/* Keypad On-screen Dinamis Berdasarkan Target Face */}
                     <div className="space-y-2 pt-1">
-                      <div className="grid grid-cols-3 gap-2">
-                        <button
-                          type="button"
-                          onClick={() => handleKeypadEdit("+")}
-                          className="h-12 rounded-xl bg-red-600 hover:bg-red-500 text-white font-black text-xl flex items-center justify-center shadow transition-colors active:scale-95"
-                          title="Inner Ten (+ / X) bernilai 6 poin"
-                        >
-                          +
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => handleKeypadEdit("6")}
-                          className="h-12 rounded-xl bg-blue-600 hover:bg-blue-500 text-white font-bold text-lg flex items-center justify-center shadow transition-colors active:scale-95"
-                        >
-                          6
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => handleKeypadEdit("5")}
-                          className="h-12 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-lg flex items-center justify-center shadow transition-colors active:scale-95"
-                        >
-                          5
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => handleKeypadEdit("4")}
-                          className="h-12 rounded-xl bg-slate-800 hover:bg-slate-700 text-white font-bold text-base flex items-center justify-center shadow transition-colors active:scale-95"
-                        >
-                          4
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => handleKeypadEdit("3")}
-                          className="h-12 rounded-xl bg-slate-800 hover:bg-slate-700 text-white font-bold text-base flex items-center justify-center shadow transition-colors active:scale-95"
-                        >
-                          3
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => handleKeypadEdit("2")}
-                          className="h-12 rounded-xl bg-slate-800 hover:bg-slate-700 text-white font-bold text-base flex items-center justify-center shadow transition-colors active:scale-95"
-                        >
-                          2
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => handleKeypadEdit("1")}
-                          className="h-12 rounded-xl bg-slate-800 hover:bg-slate-700 text-white font-bold text-base flex items-center justify-center shadow transition-colors active:scale-95"
-                        >
-                          1
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => handleKeypadEdit("M")}
-                          className="h-12 rounded-xl bg-slate-900 border border-slate-700 hover:bg-slate-800 text-slate-300 font-bold text-sm flex items-center justify-center shadow transition-colors active:scale-95"
-                          title="Miss (0 Poin)"
-                        >
-                          M (Miss)
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => handleKeypadEdit("DEL")}
-                          className="h-12 rounded-xl bg-slate-800 hover:bg-amber-950/60 text-amber-400 hover:text-amber-300 border border-slate-700 font-semibold text-xs flex items-center justify-center shadow transition-colors active:scale-95"
-                          title="Hapus panah aktif"
-                        >
-                          DEL
-                        </button>
-                      </div>
+                      {(() => {
+                        const tf = normalizeTargetFace(selectedScorecard.targetFaceType);
+                        const buttons = getKeypadButtons(tf);
+                        const gridClass = tf === "MEGA_MENDUNG" ? "grid-cols-4" : (tf === "PUTA" || tf === "RING_PUTA") ? "grid-cols-2" : "grid-cols-3";
+                        return (
+                          <div className={`grid ${gridClass} gap-2`}>
+                            {buttons.map((btn) => (
+                              <button
+                                key={btn.value}
+                                type="button"
+                                onClick={() => handleKeypadEdit(btn.value)}
+                                className={`h-12 rounded-xl flex items-center justify-center shadow transition-colors active:scale-95 ${btn.className}`}
+                                title={btn.title}
+                              >
+                                {btn.label}
+                              </button>
+                            ))}
+                          </div>
+                        );
+                      })()}
 
                       {/* Tombol Navigasi Panah Sebelumnya / Selanjutnya */}
                       <div className="grid grid-cols-2 gap-2 pt-1 text-xs">
@@ -1964,7 +2058,6 @@ export default function QueuePage() {
                   </div>
                 </div>
               ) : (
-                /* ── TAMPILAN MODE TINJAU / PREVIEW BIASA ── */
                 <div className="space-y-4">
                   {/* Info Runner & Data Entry Badge */}
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 bg-slate-950/80 border border-slate-800 rounded-xl p-3 text-xs">
@@ -2218,7 +2311,18 @@ export default function QueuePage() {
               })()}
             </div>
 
-            <div className="px-5 py-3 border-t border-slate-800 bg-slate-950/80 text-right">
+            <div className="px-5 py-3 border-t border-slate-800 bg-slate-950/80 flex items-center justify-between">
+              <button
+                type="button"
+                onClick={() => {
+                  handleOpenScorecardForMatch(selectedMatch, selectedMatch.roundTitle);
+                  setSelectedMatch(null);
+                }}
+                className="px-4 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold flex items-center gap-1.5 shadow-sm transition-all active:scale-95"
+              >
+                <Edit3 className="w-3.5 h-3.5" />
+                <span>Buka Validasi & View Scorecard</span>
+              </button>
               <button
                 onClick={() => setSelectedMatch(null)}
                 className="px-4 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-white text-xs font-semibold transition-colors"

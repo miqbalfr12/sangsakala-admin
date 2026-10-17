@@ -23,35 +23,22 @@ import {
   RotateCcw,
   AlertCircle,
   Eye,
+  Lock,
 } from "lucide-react";
 import { toast } from "sonner";
 import { sortCategoriesCanonical } from "@/lib/categoryOrder";
+import {
+  getKeypadButtons,
+  isKeyAllowed,
+  getTieBreakerColumns,
+  calculateLocalScoresDynamic,
+  normalizeTargetFace,
+  TargetFaceType,
+} from "@/lib/targetFace";
 
 // Helper kalkulasi skor lokal untuk live feedback
-function calculateLocalScores(arrows: string[]) {
-  let total = 0;
-  let jmlPlus = 0;
-  let jml6 = 0;
-  let jml5 = 0;
-
-  for (const a of arrows) {
-    const s = String(a || "").trim();
-    if (!s || s === "-" || s.toUpperCase() === "M") continue;
-
-    if (s === "+" || s.toUpperCase() === "X") {
-      total += 6;
-      jmlPlus += 1;
-    } else {
-      const num = parseInt(s, 10);
-      if (!isNaN(num)) {
-        total += num;
-        if (num === 6) jml6 += 1;
-        else if (num === 5) jml5 += 1;
-      }
-    }
-  }
-
-  return { total, jmlPlus, jml6, jml5 };
+function calculateLocalScores(arrows: string[], targetFace: TargetFaceType = "RING_6") {
+  return calculateLocalScoresDynamic(arrows, targetFace);
 }
 
 // Helper URL foto
@@ -410,10 +397,10 @@ export default function CategorySheetPage() {
       if ((e.target as HTMLElement)?.tagName === "INPUT" || (e.target as HTMLElement)?.tagName === "TEXTAREA") return;
 
       const key = e.key;
-      if (["1", "2", "3", "4", "5", "6"].includes(key)) {
-        e.preventDefault();
-        handleKeypadEdit(key);
-      } else if (key === "+" || key.toLowerCase() === "x") {
+      const tf = normalizeTargetFace(activeCategory?.targetFaceType);
+      if (!isKeyAllowed(key, tf)) return;
+
+      if (key === "+" || key.toLowerCase() === "x") {
         e.preventDefault();
         handleKeypadEdit("+");
       } else if (key.toLowerCase() === "m" || key === "0") {
@@ -428,6 +415,9 @@ export default function CategorySheetPage() {
       } else if (key === "ArrowRight") {
         e.preventDefault();
         setActiveArrowIndex((idx) => Math.min(editArrowValues.length - 1, idx + 1));
+      } else {
+        e.preventDefault();
+        handleKeypadEdit(key);
       }
     };
 
@@ -435,7 +425,7 @@ export default function CategorySheetPage() {
     return () => {
       window.removeEventListener("keydown", handleKeyDown);
     };
-  }, [selectedValidationModal, activeArrowIndex, editArrowValues.length]);
+  }, [selectedValidationModal, activeArrowIndex, editArrowValues.length, activeCategory?.targetFaceType]);
 
   // Simpan Validasi Skor Batch Multi-Rambahan
   const handleSaveScoreValidation = async () => {
@@ -704,13 +694,15 @@ export default function CategorySheetPage() {
       if ((e.target as HTMLElement)?.tagName === "INPUT" || (e.target as HTMLElement)?.tagName === "TEXTAREA") return;
 
       const key = e.key;
+      const tf = normalizeTargetFace(activeCategory?.targetFaceType);
       if (key === "Escape") {
         e.preventDefault();
         setSelectedAduanModal(null);
-      } else if (["1", "2", "3", "4", "5", "6"].includes(key)) {
-        e.preventDefault();
-        handleAduanKeypadEdit(key);
-      } else if (key === "+" || key.toLowerCase() === "x") {
+        return;
+      }
+      if (!isKeyAllowed(key, tf)) return;
+
+      if (key === "+" || key.toLowerCase() === "x") {
         e.preventDefault();
         handleAduanKeypadEdit("+");
       } else if (key.toLowerCase() === "m" || key === "0") {
@@ -725,6 +717,9 @@ export default function CategorySheetPage() {
       } else if (key === "ArrowRight") {
         e.preventDefault();
         setAduanActiveArrowIndex((idx) => Math.min(aduanEditArrows.length - 1, idx + 1));
+      } else {
+        e.preventDefault();
+        handleAduanKeypadEdit(key);
       }
     };
 
@@ -732,7 +727,7 @@ export default function CategorySheetPage() {
     return () => {
       window.removeEventListener("keydown", handleKeyDown);
     };
-  }, [selectedAduanModal, aduanActiveArrowIndex, aduanEditArrows.length]);
+  }, [selectedAduanModal, aduanActiveArrowIndex, aduanEditArrows.length, activeCategory?.targetFaceType]);
 
   const handleSaveAduanScore = async () => {
     if (!selectedAduanModal) return;
@@ -826,6 +821,27 @@ export default function CategorySheetPage() {
       toast.error("Gagal terhubung ke server untuk menyimpan skor", { id: toastId });
     } finally {
       setIsSavingAduanScore(false);
+    }
+  };
+
+  const handleSaveAndFinalizeAduanScore = async () => {
+    if (!selectedAduanModal) return;
+    const matchId = selectedAduanModal.detail?.matchId || (selectedAduanModal as any).matchId || selectedAduanModal.detail?.id;
+    await handleSaveAduanScore();
+    if (matchId) {
+      try {
+        const catId = activeCategory?.id || selectedCatId;
+        const res = await fetchApi(`/admin/gbt/aduan/matches/${matchId}/finalize-early`, {
+          method: "POST",
+          body: JSON.stringify({ categoryId: catId, finalizerName: "Admin Validator" }),
+        });
+        if (res.success) {
+          toast.success(res.message || "Pertandingan berhasil disahkan selesai!");
+          if (selectedCatId) await loadSheetData(selectedCatId, true);
+        }
+      } catch (err: any) {
+        console.error("Gagal finalize match:", err);
+      }
     }
   };
 
@@ -1389,6 +1405,48 @@ export default function CategorySheetPage() {
           })}
         </div>
       </div>
+
+      {/* Stage Lock Warning Banner */}
+      {(() => {
+        const isElimLocked = (activeCategory as any)?.isEliminasiLocked !== false;
+        const isAduanLocked = (activeCategory as any)?.isAduanLocked !== false;
+        const hasEliminasiScores = sheetData?.rows?.some((r: any) => r.eliminasi?.total !== null && r.eliminasi?.total !== undefined && Number(r.eliminasi?.total) > 0);
+        const hasAduanScores = sheetData?.rows?.some((r: any) => Object.keys(r.aduan?.roundDetails || {}).length > 0);
+
+        const showElimWarning = (viewStage === "all" || viewStage === "eliminasi") && isElimLocked && hasEliminasiScores;
+        const showAduanWarning = (viewStage === "all" || viewStage === "aduan") && isAduanLocked && hasAduanScores;
+
+        if (!showElimWarning && !showAduanWarning) return null;
+
+        return (
+          <div className="bg-amber-950/40 border border-amber-500/40 rounded-xl p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs text-amber-200 shadow-md">
+            <div className="flex items-start sm:items-center gap-2.5">
+              <span className="p-1.5 rounded-lg bg-amber-500/20 text-amber-400 flex-shrink-0">
+                <Lock className="w-4 h-4" />
+              </span>
+              <div>
+                <p className="font-bold text-amber-300">
+                  Perhatian: Status Tahapan Masih DRAFT / TERKUNCI (LOCKED)
+                </p>
+                <p className="text-[11px] text-amber-200/80">
+                  {showElimWarning && showAduanWarning
+                    ? "Skor Eliminasi dan Aduan sedang berjalan di sistem internal, namun bagan & klasemen publik di score-viewer masih terkunci."
+                    : showElimWarning
+                    ? "Skor Eliminasi sedang berjalan di sistem internal, namun klasemen eliminasi publik di score-viewer masih berstatus terkunci."
+                    : "Skor Aduan sedang berjalan di sistem internal, namun bagan aduan publik di score-viewer masih berstatus terkunci."}
+                </p>
+              </div>
+            </div>
+            <a
+              href="/gbt"
+              className="inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold transition-all whitespace-nowrap self-start sm:self-auto text-xs cursor-pointer shadow-sm"
+            >
+              <span>Buka Gembok di G-BT</span>
+              <ExternalLink className="w-3.5 h-3.5" />
+            </a>
+          </div>
+        );
+      })()}
 
       {/* Spreadsheet Formula Bar & Filter Bar */}
       <div className="bg-slate-900 border border-slate-800 rounded-xl p-3 flex flex-col md:flex-row items-stretch md:items-center justify-between gap-3 text-xs print:hidden">
@@ -2225,98 +2283,47 @@ export default function CategorySheetPage() {
 
                   {/* Live Summary Kalkulasi Skor */}
                   {(() => {
-                    const calc = calculateLocalScores(editArrowValues);
+                    const tf = normalizeTargetFace(activeCategory?.targetFaceType);
+                    const calc = calculateLocalScoresDynamic(editArrowValues, tf);
+                    const cols = getTieBreakerColumns(tf);
                     return (
-                      <div className="grid grid-cols-4 gap-2 bg-slate-950 border border-slate-800 rounded-xl p-3 text-center font-mono">
-                        <div>
-                          <span className="text-[10px] text-slate-500 uppercase font-sans font-bold block">Total</span>
-                          <span className="text-xl font-bold text-white">{calc.total}</span>
-                        </div>
-                        <div>
-                          <span className="text-[10px] text-red-400 uppercase font-sans font-bold block">Jml (+)</span>
-                          <span className="text-xl font-bold text-red-400">{calc.jmlPlus}</span>
-                        </div>
-                        <div>
-                          <span className="text-[10px] text-blue-400 uppercase font-sans font-bold block">Jml (6)</span>
-                          <span className="text-xl font-bold text-blue-400">{calc.jml6}</span>
-                        </div>
-                        <div>
-                          <span className="text-[10px] text-emerald-400 uppercase font-sans font-bold block">Jml (5)</span>
-                          <span className="text-xl font-bold text-emerald-400">{calc.jml5}</span>
-                        </div>
+                      <div className={`grid grid-cols-${cols.length} gap-2 bg-slate-950 border border-slate-800 rounded-xl p-3 text-center font-mono`}>
+                        {cols.map((col) => (
+                          <div key={col.key}>
+                            <span className={`text-[10px] uppercase font-sans font-bold block ${col.colorClass}`}>
+                              {col.label}
+                            </span>
+                            <span className={`text-xl font-bold ${col.colorClass}`}>
+                              {(calc as any)[col.key] ?? 0}
+                            </span>
+                          </div>
+                        ))}
                       </div>
                     );
                   })()}
 
-                  {/* Keypad FESPATI On-screen */}
+                  {/* Keypad On-screen Dinamis Berdasarkan Target Face */}
                   <div className="space-y-2 pt-1">
-                    <div className="grid grid-cols-3 gap-2">
-                      <button
-                        type="button"
-                        onClick={() => handleKeypadEdit("+")}
-                        className="h-12 rounded-xl bg-red-600 hover:bg-red-500 text-white font-black text-xl flex items-center justify-center shadow transition-colors active:scale-95"
-                        title="Inner Ten (+ / X) bernilai 6 poin"
-                      >
-                        +
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => handleKeypadEdit("6")}
-                        className="h-12 rounded-xl bg-blue-600 hover:bg-blue-500 text-white font-bold text-lg flex items-center justify-center shadow transition-colors active:scale-95"
-                      >
-                        6
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => handleKeypadEdit("5")}
-                        className="h-12 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-lg flex items-center justify-center shadow transition-colors active:scale-95"
-                      >
-                        5
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => handleKeypadEdit("4")}
-                        className="h-12 rounded-xl bg-slate-800 hover:bg-slate-700 text-white font-bold text-base flex items-center justify-center shadow transition-colors active:scale-95"
-                      >
-                        4
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => handleKeypadEdit("3")}
-                        className="h-12 rounded-xl bg-slate-800 hover:bg-slate-700 text-white font-bold text-base flex items-center justify-center shadow transition-colors active:scale-95"
-                      >
-                        3
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => handleKeypadEdit("2")}
-                        className="h-12 rounded-xl bg-slate-800 hover:bg-slate-700 text-white font-bold text-base flex items-center justify-center shadow transition-colors active:scale-95"
-                      >
-                        2
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => handleKeypadEdit("1")}
-                        className="h-12 rounded-xl bg-slate-800 hover:bg-slate-700 text-white font-bold text-base flex items-center justify-center shadow transition-colors active:scale-95"
-                      >
-                        1
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => handleKeypadEdit("M")}
-                        className="h-12 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-400 font-bold text-base flex items-center justify-center shadow transition-colors active:scale-95"
-                        title="Miss (0 Poin)"
-                      >
-                        M
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => handleKeypadEdit("DEL")}
-                        className="h-12 rounded-xl bg-red-950/80 hover:bg-red-900 border border-red-800/80 text-red-300 font-bold text-xs flex items-center justify-center shadow transition-colors active:scale-95 uppercase tracking-wider"
-                      >
-                        Hapus
-                      </button>
-                    </div>
+                    {(() => {
+                      const tf = normalizeTargetFace(activeCategory?.targetFaceType);
+                      const buttons = getKeypadButtons(tf);
+                      const gridClass = tf === "MEGA_MENDUNG" ? "grid-cols-4" : (tf === "PUTA" || tf === "RING_PUTA") ? "grid-cols-2" : "grid-cols-3";
+                      return (
+                        <div className={`grid ${gridClass} gap-2`}>
+                          {buttons.map((btn) => (
+                            <button
+                              key={btn.value}
+                              type="button"
+                              onClick={() => handleKeypadEdit(btn.value)}
+                              className={`h-12 rounded-xl flex items-center justify-center shadow transition-colors active:scale-95 ${btn.className}`}
+                              title={btn.title}
+                            >
+                              {btn.label}
+                            </button>
+                          ))}
+                        </div>
+                      );
+                    })()}
 
                     <div className="grid grid-cols-2 gap-2 text-xs pt-1">
                       <button
@@ -2865,149 +2872,82 @@ export default function CategorySheetPage() {
 
                   {/* Live Summary Kalkulasi Skor */}
                   {(() => {
-                    const calc = calculateLocalScores(aduanEditArrows);
+                    const tf = normalizeTargetFace(activeCategory?.targetFaceType);
+                    const calc = calculateLocalScoresDynamic(aduanEditArrows, tf);
+                    const cols = getTieBreakerColumns(tf);
                     return (
-                      <div className="grid grid-cols-4 gap-2 bg-slate-950 border border-slate-800 rounded-xl p-3 text-center font-mono">
-                        <div>
-                          <span className="text-[10px] text-slate-500 uppercase font-sans font-bold block">
-                            Total
-                          </span>
-                          <span className="text-xl font-bold text-white">
-                            {calc.total}
-                          </span>
-                        </div>
-                        <div>
-                          <span className="text-[10px] text-red-400 uppercase font-sans font-bold block">
-                            Jml (+)
-                          </span>
-                          <span className="text-xl font-bold text-red-400">
-                            {calc.jmlPlus}
-                          </span>
-                        </div>
-                        <div>
-                          <span className="text-[10px] text-blue-400 uppercase font-sans font-bold block">
-                            Jml (6)
-                          </span>
-                          <span className="text-xl font-bold text-blue-400">
-                            {calc.jml6}
-                          </span>
-                        </div>
-                        <div>
-                          <span className="text-[10px] text-emerald-400 uppercase font-sans font-bold block">
-                            Jml (5)
-                          </span>
-                          <span className="text-xl font-bold text-emerald-400">
-                            {calc.jml5}
-                          </span>
-                        </div>
+                      <div className={`grid grid-cols-${cols.length} gap-2 bg-slate-950 border border-slate-800 rounded-xl p-3 text-center font-mono`}>
+                        {cols.map((col) => (
+                          <div key={col.key}>
+                            <span className={`text-[10px] uppercase font-sans font-bold block ${col.colorClass}`}>
+                              {col.label}
+                            </span>
+                            <span className={`text-xl font-bold ${col.colorClass}`}>
+                              {(calc as any)[col.key] ?? 0}
+                            </span>
+                          </div>
+                        ))}
                       </div>
                     );
                   })()}
 
-                  {/* Keypad FESPATI On-screen */}
+                  {/* Keypad On-screen Dinamis Berdasarkan Target Face */}
                   <div className="space-y-2 pt-1">
-                    <div className="grid grid-cols-3 gap-2">
-                      <button
-                        type="button"
-                        onClick={() => handleAduanKeypadEdit("+")}
-                        className="h-12 rounded-xl bg-red-600 hover:bg-red-500 text-white font-black text-xl flex items-center justify-center shadow transition-colors active:scale-95"
-                        title="Inner Ten (+ / X) bernilai 6 poin"
-                      >
-                        +
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => handleAduanKeypadEdit("6")}
-                        className="h-12 rounded-xl bg-blue-600 hover:bg-blue-500 text-white font-bold text-lg flex items-center justify-center shadow transition-colors active:scale-95"
-                      >
-                        6
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => handleAduanKeypadEdit("5")}
-                        className="h-12 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-lg flex items-center justify-center shadow transition-colors active:scale-95"
-                      >
-                        5
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => handleAduanKeypadEdit("4")}
-                        className="h-12 rounded-xl bg-slate-800 hover:bg-slate-700 text-white font-bold text-base flex items-center justify-center shadow transition-colors active:scale-95"
-                      >
-                        4
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => handleAduanKeypadEdit("3")}
-                        className="h-12 rounded-xl bg-slate-800 hover:bg-slate-700 text-white font-bold text-base flex items-center justify-center shadow transition-colors active:scale-95"
-                      >
-                        3
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => handleAduanKeypadEdit("2")}
-                        className="h-12 rounded-xl bg-slate-800 hover:bg-slate-700 text-white font-bold text-base flex items-center justify-center shadow transition-colors active:scale-95"
-                      >
-                        2
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => handleAduanKeypadEdit("1")}
-                        className="h-12 rounded-xl bg-slate-800 hover:bg-slate-700 text-white font-bold text-base flex items-center justify-center shadow transition-colors active:scale-95"
-                      >
-                        1
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => handleAduanKeypadEdit("M")}
-                        className="h-12 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-400 font-bold text-base flex items-center justify-center shadow transition-colors active:scale-95"
-                        title="Miss (0 Poin)"
-                      >
-                        M
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => handleAduanKeypadEdit("DEL")}
-                        className="h-12 rounded-xl bg-red-950/80 hover:bg-red-900 border border-red-800/80 text-red-300 font-bold text-xs flex items-center justify-center shadow transition-colors active:scale-95 uppercase tracking-wider"
-                      >
-                        Hapus
-                      </button>
-                    </div>
-
-                    <div className="grid grid-cols-2 gap-2 text-xs pt-1">
-                      <button
-                        type="button"
-                        onClick={() =>
-                          setAduanActiveArrowIndex((idx) => Math.max(0, idx - 1))
-                        }
-                        disabled={aduanActiveArrowIndex === 0}
-                        className="py-2 rounded-lg bg-slate-800/80 hover:bg-slate-800 disabled:opacity-40 text-slate-300 font-medium transition-colors"
-                      >
-                        ◀ Panah Sebelumnya
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() =>
-                          setAduanActiveArrowIndex((idx) =>
-                            Math.min(aduanEditArrows.length - 1, idx + 1)
-                          )
-                        }
-                        disabled={
-                          aduanActiveArrowIndex === aduanEditArrows.length - 1
-                        }
-                        className="py-2 rounded-lg bg-slate-800/80 hover:bg-slate-800 disabled:opacity-40 text-slate-300 font-medium transition-colors"
-                      >
-                        Panah Berikutnya ▶
-                      </button>
-                    </div>
-
-                    <p className="text-[10px] text-slate-500 text-center italic pt-1">
-                      Tip: Anda juga dapat menggunakan keyboard fisik (angka 1-6, +, x, m, Backspace, panah kiri/kanan, ESC untuk keluar).
-                    </p>
+                    {(() => {
+                      const tf = normalizeTargetFace(activeCategory?.targetFaceType);
+                      const buttons = getKeypadButtons(tf);
+                      const gridClass = tf === "MEGA_MENDUNG" ? "grid-cols-4" : (tf === "PUTA" || tf === "RING_PUTA") ? "grid-cols-2" : "grid-cols-3";
+                      return (
+                        <div className={`grid ${gridClass} gap-2`}>
+                          {buttons.map((btn) => (
+                            <button
+                              key={btn.value}
+                              type="button"
+                              onClick={() => handleAduanKeypadEdit(btn.value)}
+                              className={`h-12 rounded-xl flex items-center justify-center shadow transition-colors active:scale-95 ${btn.className}`}
+                              title={btn.title}
+                            >
+                              {btn.label}
+                            </button>
+                          ))}
+                        </div>
+                      );
+                    })()}
                   </div>
 
+                  <div className="grid grid-cols-2 gap-2 text-xs pt-1">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setAduanActiveArrowIndex((idx) => Math.max(0, idx - 1))
+                      }
+                      disabled={aduanActiveArrowIndex === 0}
+                      className="py-2 rounded-lg bg-slate-800/80 hover:bg-slate-800 disabled:opacity-40 text-slate-300 font-medium transition-colors"
+                    >
+                      ◀ Panah Sebelumnya
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setAduanActiveArrowIndex((idx) =>
+                          Math.min(aduanEditArrows.length - 1, idx + 1)
+                        )
+                      }
+                      disabled={
+                        aduanActiveArrowIndex === aduanEditArrows.length - 1
+                      }
+                      className="py-2 rounded-lg bg-slate-800/80 hover:bg-slate-800 disabled:opacity-40 text-slate-300 font-medium transition-colors"
+                    >
+                      Panah Berikutnya ▶
+                    </button>
+                  </div>
+
+                  <p className="text-[10px] text-slate-500 text-center italic pt-1">
+                    Tip: Anda juga dapat menggunakan keyboard fisik (angka, +, x, m, Backspace, panah kiri/kanan, ESC untuk keluar).
+                  </p>
+
                   {/* Tombol Aksi Simpan & Batal */}
-                  <div className="pt-3 border-t border-slate-800 flex items-center justify-end gap-3">
+                  <div className="pt-3 border-t border-slate-800 flex flex-wrap items-center justify-end gap-3">
                     <button
                       type="button"
                       onClick={() => setSelectedAduanModal(null)}
@@ -3015,6 +2955,16 @@ export default function CategorySheetPage() {
                       className="px-4 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-semibold transition-colors disabled:opacity-50"
                     >
                       Batal
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handleSaveAndFinalizeAduanScore}
+                      disabled={isSavingAduanScore}
+                      className="px-4 py-2.5 rounded-xl bg-gradient-to-r from-amber-600 to-emerald-600 hover:from-amber-500 hover:to-emerald-500 text-white text-xs font-bold flex items-center gap-1.5 shadow-lg shadow-emerald-600/20 transition-all disabled:opacity-50 active:scale-95"
+                      title="Simpan skor atlet ini dan langsung sahkan pertandingan selesai (meski baru 1 rambahan)"
+                    >
+                      <Trophy className="w-4 h-4" />
+                      <span>🏆 Simpan & Sahkan Selesai</span>
                     </button>
                     <button
                       type="button"
