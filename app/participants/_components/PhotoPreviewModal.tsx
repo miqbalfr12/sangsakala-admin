@@ -1,0 +1,80 @@
+"use client";
+
+import React from "react";
+import { Camera, X } from "lucide-react";
+import { PhotoModalState } from "./types";
+
+interface PhotoPreviewModalProps {
+  photoModal: PhotoModalState;
+  onClose: () => void;
+  getPhotoUrl: (url?: string) => string;
+}
+
+export function PhotoPreviewModal({
+  photoModal,
+  onClose,
+  getPhotoUrl,
+}: PhotoPreviewModalProps) {
+  if (!photoModal.isOpen) return null;
+
+  return (
+    <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4 animate-in fade-in duration-150">
+      <div className="bg-slate-900 border border-slate-800 rounded-2xl w-full max-w-md max-h-[92vh] flex flex-col shadow-2xl overflow-hidden">
+        {/* Header */}
+        <div className="p-4 border-b border-slate-800 flex items-center justify-between bg-slate-950/60">
+          <div>
+            <h2 className="text-sm sm:text-base font-bold text-white flex items-center gap-2">
+              <Camera className="w-4 h-4 text-purple-400" />
+              <span>{photoModal.title}</span>
+            </h2>
+            {photoModal.subtitle && (
+              <p className="text-xs text-slate-400 mt-0.5">{photoModal.subtitle}</p>
+            )}
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            className="text-slate-400 hover:text-white p-1.5 rounded-lg hover:bg-slate-800 transition-colors cursor-pointer"
+          >
+            <X className="w-5 h-5" />
+          </button>
+        </div>
+
+        {/* Content Body */}
+        <div className="p-4 overflow-y-auto space-y-3 flex-1 flex flex-col items-center justify-center">
+          <div className="rounded-xl overflow-hidden border border-slate-800 bg-slate-950 flex items-center justify-center w-full min-h-[260px] max-h-[60vh] p-2">
+            <img
+              src={getPhotoUrl(photoModal.url)}
+              alt={photoModal.title}
+              className="max-h-full max-w-full object-contain rounded-lg shadow-md"
+              onError={(e) => {
+                (e.target as any).src =
+                  "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='100' height='100' viewBox='0 0 24 24' fill='none' stroke='%2364748b' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect width='18' height='18' x='3' y='3' rx='2' ry='2'/%3E%3Ccircle cx='9' cy='9' r='2'/%3E%3Cpath d='m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21'/%3E%3C/svg%3E";
+              }}
+            />
+          </div>
+
+          <a
+            href={getPhotoUrl(photoModal.url)}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="text-xs text-purple-400 hover:text-purple-300 underline font-mono self-start"
+          >
+            Buka Foto Asli di Tab Baru &rarr;
+          </a>
+        </div>
+
+        {/* Footer */}
+        <div className="p-3 border-t border-slate-800 bg-slate-950/80 flex items-center justify-end">
+          <button
+            type="button"
+            onClick={onClose}
+            className="px-4 py-1.5 rounded-lg text-xs font-semibold text-slate-400 hover:text-white bg-slate-800 hover:bg-slate-700 transition-colors cursor-pointer"
+          >
+            Tutup
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
