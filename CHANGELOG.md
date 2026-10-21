@@ -4,6 +4,12 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.62.1] - 2026-10-21
+### Security
+- build(deps): upgrade Next.js to 16.4.2 & React 19.3.1
+- patch CVE RCE Image Optimization SVG (CVE-2026-96889) and use cache typed arrays (GHSA-673q-mjm6-r5xr)
+- patch DoS Server Actions CPU exhaustion (GHSA-p3m5-59mp-jv5r)
+
 ## [2.62.0] - 2026-10-17
 ### Changed
 - feat: multi-target scoring, aduan validation, and bracket re-seed
