@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useState, useEffect, useRef } from "react";
-import { fetchApi } from "@/lib/api";
+import { fetchApi, getStoredToken } from "@/lib/api";
 import { io, Socket } from "socket.io-client";
 import {
   Award,
@@ -123,6 +123,7 @@ export default function CertificateSettingsCard({ activeEventSlug, eventName }: 
 
     const s: Socket = io(SOCKET_URL, {
       query: { event: activeEventSlug },
+      auth: { token: getStoredToken() || "" },
       transports: ["websocket", "polling"],
       reconnectionAttempts: 5,
     });
@@ -164,7 +165,7 @@ export default function CertificateSettingsCard({ activeEventSlug, eventName }: 
   const handleSetCertRelease = (status: "pending" | "loading" | "done") => {
     setCertRelease(status);
     if (socket) {
-      socket.emit("set_global_state", { eventSlug: activeEventSlug, sertifikat: status });
+      socket.emit("set_global_state", { eventSlug: activeEventSlug, sertifikat: status, token: getStoredToken() || "" });
     }
     const label =
       status === "done"
