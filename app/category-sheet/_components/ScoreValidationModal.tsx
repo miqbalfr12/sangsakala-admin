@@ -248,6 +248,8 @@ export function ScoreValidationModal({
       const res = await fetchApi("/scores/input", {
         method: "POST",
         body: JSON.stringify({
+          eventId: activeCategory?.eventId,
+          eventSlug: activeCategory?.eventSlug,
           idPeserta: idToSubmit,
           kategori: catSlug,
           tahapan: modalData.stage,

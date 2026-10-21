@@ -893,6 +893,7 @@ export default function QueuePage() {
       const res = await fetchApi("/scores/input", {
         method: "POST",
         body: JSON.stringify({
+          eventSlug: activeEventRef.current?.slug || activeEvent?.slug,
           idPeserta: idToSubmit,
           kategori: catSlug,
           tahapan: selectedScorecard.tahapan || activeStage,

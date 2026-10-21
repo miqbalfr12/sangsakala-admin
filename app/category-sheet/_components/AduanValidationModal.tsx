@@ -282,6 +282,8 @@ export function AduanValidationModal({
       const res = await fetchApi("/scores/input", {
         method: "POST",
         body: JSON.stringify({
+          eventId: activeCategory?.eventId,
+          eventSlug: activeCategory?.eventSlug,
           idPeserta: idToSubmit,
           kategori: catSlug,
           tahapan: `ADUAN - ${modalData.detail.roundTitle}`,
