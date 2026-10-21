@@ -391,29 +391,24 @@ export default function QueuePage() {
     });
   }, [queueItems, queueSearchQuery]);
 
-  // Kalkulasi Skor Lokal untuk Validator Admin
-  const calculateLocalScores = (scores: string[]) => {
-    let total = 0, jmlPlus = 0, jml6 = 0, jml5 = 0;
-    for (const s of scores) {
-      const str = String(s).trim().toUpperCase();
-      if (!str || str === "-") continue;
-      if (str === "+" || str === "X") {
-        total += 6;
-        jmlPlus++;
-      } else if (str === "6") {
-        total += 6;
-        jml6++;
-      } else if (str === "5") {
-        total += 5;
-        jml5++;
-      } else if (str === "M") {
-        total += 0;
-      } else {
-        const num = parseInt(str, 10);
-        if (!isNaN(num)) total += num;
-      }
-    }
-    return { total, jmlPlus, jml6, jml5 };
+  // Profil Kategori & Target Face Aktif
+  const currentCat = useMemo(
+    () => categories.find((c) => c.id === selectedCatId || c.slug === selectedCatId),
+    [categories, selectedCatId]
+  );
+  const currentTargetFace = useMemo(
+    () => normalizeTargetFace(currentCat?.targetFaceType),
+    [currentCat]
+  );
+  const currentTieBreakerCols = useMemo(
+    () => getTieBreakerColumns(currentTargetFace),
+    [currentTargetFace]
+  );
+
+  // Kalkulasi Skor Lokal untuk Validator Admin (Adaptif terhadap Target Face)
+  const calculateLocalScores = (scores: string[], targetFace?: string) => {
+    const tf = normalizeTargetFace(targetFace || selectedScorecard?.targetFaceType || currentTargetFace);
+    return calculateLocalScoresDynamic(scores, tf);
   };
 
   // Helper Tampilan tiap Rambahan dalam Modal Scorecard
@@ -421,9 +416,10 @@ export default function QueuePage() {
     if (!selectedScorecard) return { total: "-" as number | string, hasScores: false, isModified: false, scores: [] as string[] };
     const isActive = selectedScorecard.rambahanNomor === rNum;
     const currentModified = isActive && isEditingScorecard ? editArrowValues : modifiedRambahans[rNum];
+    const tf = normalizeTargetFace(selectedScorecard.targetFaceType || currentTargetFace);
 
     if (currentModified && currentModified.some((v) => v.trim() !== "" && v.trim() !== "-")) {
-      const calc = calculateLocalScores(currentModified);
+      const calc = calculateLocalScoresDynamic(currentModified, tf);
       return {
         total: calc.total,
         hasScores: true,
@@ -435,7 +431,7 @@ export default function QueuePage() {
     const rec = (selectedScorecard.allRambahans || []).find((r: any) => Number(r.nomor) === rNum);
     if (rec && rec.arrows && rec.arrows.some((v: any) => v !== undefined && v !== null && v !== "" && v !== "-")) {
       return {
-        total: rec.totalRambahan ?? calculateLocalScores(rec.arrows).total,
+        total: rec.totalRambahan ?? calculateLocalScoresDynamic(rec.arrows, tf).total,
         hasScores: true,
         isModified: false,
         scores: (rec.arrows || []).filter((s: any) => s !== "" && s !== "-"),
@@ -558,6 +554,7 @@ export default function QueuePage() {
       allRambahans: participant.rambahanData || [],
       arrowCount: arrowCount,
       numRambahans: numR,
+      targetFaceType: catObj?.targetFaceType || "RING_6",
     });
     setModifiedRambahans({});
     setEditArrowValues(arrows);
@@ -1395,22 +1392,23 @@ export default function QueuePage() {
                       <th className="px-3 py-3 text-center w-12">Rank</th>
                       <th className="px-4 py-3">Nama Atlet</th>
                       <th className="px-4 py-3">Klub</th>
-                      <th className="px-4 py-3 text-right">Total</th>
-                      <th className="px-4 py-3 text-right text-red-400">Jml +</th>
-                      <th className="px-4 py-3 text-right">Jml 6</th>
-                      <th className="px-4 py-3 text-right">Jml 5</th>
+                      {currentTieBreakerCols.map((col) => (
+                        <th key={col.key} className={`px-4 py-3 text-right ${col.colorClass}`}>
+                          {col.label}
+                        </th>
+                      ))}
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-800/60 text-xs">
                     {loadingRankings ? (
                       <tr>
-                        <td colSpan={8} className="px-4 py-10 text-center text-slate-500">
+                        <td colSpan={4 + currentTieBreakerCols.length} className="px-4 py-10 text-center text-slate-500">
                           Memuat klasemen...
                         </td>
                       </tr>
                     ) : currentRankingsList.length === 0 ? (
                       <tr>
-                        <td colSpan={8} className="px-4 py-10 text-center text-slate-500">
+                        <td colSpan={4 + currentTieBreakerCols.length} className="px-4 py-10 text-center text-slate-500">
                           Belum ada skor yang diinput untuk tahap {activeStage} kategori ini.
                         </td>
                       </tr>
@@ -1461,20 +1459,25 @@ export default function QueuePage() {
                               <td className="px-4 py-3 text-slate-300 truncate max-w-[140px]">
                                 {r.kontingen || "-"}
                               </td>
-                              <td className="px-4 py-3 text-right font-mono font-bold text-white text-sm">
-                                {r.totalSkor ?? 0}
-                              </td>
-                              <td className="px-4 py-3 text-right font-mono font-bold text-red-400">
-                                {r.jmlPlus ?? 0}
-                              </td>
-                              <td className="px-4 py-3 text-right font-mono text-slate-300">{r.jml6 ?? 0}</td>
-                              <td className="px-4 py-3 text-right font-mono text-slate-400">{r.jml5 ?? 0}</td>
+                              {currentTieBreakerCols.map((col) => {
+                                const val = col.key === "total" ? (r.totalSkor ?? 0) : ((r as any)[col.key] ?? 0);
+                                return (
+                                  <td
+                                    key={col.key}
+                                    className={`px-4 py-3 text-right font-mono font-bold ${col.colorClass} ${
+                                      col.key === "total" ? "text-white text-sm" : ""
+                                    }`}
+                                  >
+                                    {val}
+                                  </td>
+                                );
+                              })}
                             </tr>
 
                             {/* EXPANDABLE ROW RINCIAN NILAI PER RAMBAHAN */}
                             {isExpanded && (
                               <tr className="bg-slate-950/70 border-b border-slate-800">
-                                <td colSpan={8} className="p-4 pl-12">
+                                <td colSpan={4 + currentTieBreakerCols.length} className="p-4 pl-12">
                                   {rambahans.length === 0 ? (
                                     <div className="text-xs text-slate-500 italic">
                                       Belum ada rincian anak panah yang tercatat untuk atlet ini.
@@ -1487,15 +1490,16 @@ export default function QueuePage() {
                                           <span>Rincian Poin per Rambahan ({displayName})</span>
                                         </h4>
                                         <div className="flex items-center gap-2 text-[11px]">
-                                          <span className="px-2 py-0.5 rounded bg-red-950/60 border border-red-500/30 text-red-400 font-bold">
-                                            Jml (+): {r.jmlPlus ?? 0}
-                                          </span>
-                                          <span className="px-2 py-0.5 rounded bg-blue-950/60 border border-blue-500/30 text-blue-400 font-bold">
-                                            Jml (6): {r.jml6 ?? 0}
-                                          </span>
-                                          <span className="px-2 py-0.5 rounded bg-emerald-950/60 border border-emerald-500/30 text-emerald-400 font-bold">
-                                            Jml (5): {r.jml5 ?? 0}
-                                          </span>
+                                          {currentTieBreakerCols
+                                            .filter((c) => c.key !== "total")
+                                            .map((col) => (
+                                              <span
+                                                key={col.key}
+                                                className={`px-2 py-0.5 rounded bg-slate-900 border border-slate-700/80 ${col.colorClass} font-bold`}
+                                              >
+                                                {col.label}: {(r as any)[col.key] ?? 0}
+                                              </span>
+                                            ))}
                                         </div>
                                       </div>
 
@@ -1562,6 +1566,7 @@ export default function QueuePage() {
                                                       allRambahans: r.rambahanData || [],
                                                       arrowCount: arrowCount,
                                                       numRambahans: numR,
+                                                      targetFaceType: catObj?.targetFaceType || "RING_6",
                                                     });
                                                     setModifiedRambahans({});
                                                     setEditArrowValues(arrows);
