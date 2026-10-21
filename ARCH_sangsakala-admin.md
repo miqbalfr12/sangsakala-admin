@@ -1,7 +1,9 @@
 # 🛡️ ARCH: `sangsakala-admin` — Dokumen Arsitektur Internal
 
 > **Status**: Aktif (Living Document)
+> **Versi SemVer**: `v2.62.7`
 > **Tanggal Dibuat**: 25 September 2026
+> **Terakhir Diperbarui**: 21 Oktober 2026 (Gen-2 SSOT: Explicit eventId & eventSlug Scoping on Score Validation Modals, Universal Multi-Target Scoring)
 > **Penulis Analisis**: Senior Frontend Developer (AI Agent)
 > **Scope**: HANYA `sangsakala-admin`. Sub-project lain diabaikan penuh.
 > **Referensi Kode**: Seluruh analisis merujuk kode aktual yang dibaca dari filesystem.
