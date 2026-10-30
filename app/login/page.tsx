@@ -172,11 +172,6 @@ export default function LoginPage() {
                     ) : (
                       <span className="text-white/20 text-xs font-mono">{idx + 1}</span>
                     )}
-
-                    {/* Indicator minimum threshold */}
-                    {idx === 3 && (
-                      <div className="absolute -bottom-1.5 left-1/2 -translate-x-1/2 w-1.5 h-1.5 rounded-full bg-amber-500/60" title="Batas Minimal PIN (4 Digit)" />
-                    )}
                   </div>
                 );
               })}
