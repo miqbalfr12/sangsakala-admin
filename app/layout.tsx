@@ -5,6 +5,7 @@ import Navbar from "@/components/Navbar";
 import AuthGuard from "@/components/AuthGuard";
 import { SidebarProvider } from "@/components/SidebarContext";
 import { Toaster } from "sonner";
+import { ChunkErrorListener } from "@/components/ChunkErrorListener";
 
 export const metadata: Metadata = {
   metadataBase: new URL("https://admin.sangsakala.com"),
@@ -42,6 +43,7 @@ export default function RootLayout({
         </SidebarProvider>
         <div className="print:hidden">
           <Toaster richColors position="top-right" theme="dark" />
+          <ChunkErrorListener />
         </div>
       </body>
     </html>
