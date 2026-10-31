@@ -272,6 +272,7 @@ export function CertificateView({
                     style={{
                       top: "59%",
                       left: "7%",
+                      maxWidth: "42%",
                       fontFamily: "'Poppins', sans-serif",
                       fontWeight: 300,
                       fontStyle: "italic",
@@ -325,24 +326,6 @@ export function CertificateView({
                       {signer2.title}
                     </div>
                   </div>
-
-                  {/* Tanda Tangan - Dewan Wasit/Juri */}
-                  {signer3.name && (
-                    <div
-                      className="absolute text-black"
-                      style={{
-                        top: "82%",
-                        left: "47%",
-                        fontFamily: "'Poppins', sans-serif",
-                        fontSize: "9pt",
-                        lineHeight: 1.4,
-                      }}>
-                      <div style={{ fontWeight: 700 }}>{signer3.name}</div>
-                      <div style={{ fontWeight: 400, fontSize: "8pt" }}>
-                        {signer3.title}
-                      </div>
-                    </div>
-                  )}
 
                   {/* Footer */}
                   <div
