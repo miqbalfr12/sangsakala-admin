@@ -3,6 +3,7 @@
 import { useEffect, useState, useMemo } from "react";
 import { fetchApi } from "@/lib/api";
 import {
+  LogOut,
   Users,
   UserPlus,
   Search,
@@ -106,6 +107,26 @@ export default function PanitiaUsersPage() {
   });
   const [showPin, setShowPin] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+  const [loggingOutAll, setLoggingOutAll] = useState(false);
+
+  const handleForceLogoutAll = async () => {
+    if (!confirm("PERINGATAN KEAMANAN:\n\nApakah Anda yakin ingin me-reset dan mengeluarkan (FORCE LOGOUT) seluruh sesi petugas panitia?\n\nSemua petugas lapangan yang sedang login harus memasukkan PIN ulang.")) {
+      return;
+    }
+    setLoggingOutAll(true);
+    try {
+      const res = await fetchApi("/admin/force-logout-all", { method: "POST" });
+      if (res.success) {
+        toast.success(res.message || "Seluruh sesi panitia berhasil dikeluarkan!");
+      } else {
+        toast.error(res.message || "Gagal memproses force logout");
+      }
+    } catch (err: any) {
+      toast.error("Terjadi kesalahan jaringan");
+    } finally {
+      setLoggingOutAll(false);
+    }
+  };
 
   const loadUsers = async () => {
     setLoading(true);
@@ -282,6 +303,16 @@ export default function PanitiaUsersPage() {
         </div>
 
         <div className="flex items-center gap-2.5 self-start">
+          <button
+            onClick={handleForceLogoutAll}
+            disabled={loggingOutAll}
+            className="flex items-center gap-2 bg-red-950/50 hover:bg-red-900/80 border border-red-700/50 text-red-200 px-3.5 py-2.5 rounded-lg text-sm font-semibold transition-all cursor-pointer disabled:opacity-50"
+            title="Keluarkan seluruh sesi login panitia seketika"
+          >
+            <LogOut className={`w-4 h-4 ${loggingOutAll ? "animate-spin" : ""}`} />
+            <span>{loggingOutAll ? "Memproses..." : "Force Logout All"}</span>
+          </button>
+
           <button
             onClick={openAddModal}
             className="flex items-center gap-2 bg-red-600 hover:bg-red-500 text-white px-4 py-2.5 rounded-lg text-sm font-semibold shadow-lg shadow-red-950/40 transition-all cursor-pointer"
