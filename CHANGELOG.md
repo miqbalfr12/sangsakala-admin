@@ -4,6 +4,10 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.63.2] - 2026-10-31
+### Changed
+- feat(print): add full-event sync button and continuous numbering support
+
 ## [2.63.1] - 2026-10-31
 ### Changed
 - fix(pwa): tactical pwa install banner with chamfer and light dark theme
