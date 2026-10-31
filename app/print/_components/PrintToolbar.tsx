@@ -51,7 +51,7 @@ interface PrintToolbarProps {
   handlePickAllEtiket: (list: any[]) => void;
   handleUnpickAllEtiket: (list: any[]) => void;
   handlePrint: () => void;
-  handleSyncCert: () => void;
+  handleSyncCert: (syncAllEvent?: boolean) => void;
   handleClearJuara: () => void;
   totalInScope: number;
   totalHadir: number;
@@ -199,28 +199,39 @@ export function PrintToolbar({
 
           {/* Kategori Turnamen */}
           <div>
-            <div className="flex items-center justify-between mb-1.5">
+            <div className="flex items-center justify-between mb-1.5 flex-wrap gap-1">
               <label className="block text-xs font-medium text-slate-400">
                 Kategori Turnamen
               </label>
-              {selectedCatId && selectedCatId !== "all" && (
-                <div className="flex gap-2">
-                  <button
-                    type="button"
-                    onClick={handleSyncCert}
-                    className="text-[10px] text-blue-400 hover:text-blue-300 underline font-bold px-2 py-0.5 border border-blue-900 rounded bg-blue-950/30 cursor-pointer"
-                  >
-                    Sinkronkan No Surat
-                  </button>
-                  <button
-                    type="button"
-                    onClick={handleClearJuara}
-                    className="text-[10px] text-red-400 hover:text-red-300 underline font-bold px-2 py-0.5 border border-red-900 rounded bg-red-950/30 cursor-pointer"
-                  >
-                    Reset Status Juara
-                  </button>
-                </div>
-              )}
+              <div className="flex gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => handleSyncCert(true)}
+                  className="text-[10px] text-emerald-400 hover:text-emerald-300 underline font-bold px-2 py-0.5 border border-emerald-900 rounded bg-emerald-950/30 cursor-pointer"
+                  title="Sinkronkan Nomor Surat seluruh kategori dalam event ini sekaligus secara kontinu (001 s/d selesai)"
+                >
+                  Sinkronkan Semua Kategori
+                </button>
+                {selectedCatId && selectedCatId !== "all" && (
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => handleSyncCert(false)}
+                      className="text-[10px] text-blue-400 hover:text-blue-300 underline font-bold px-2 py-0.5 border border-blue-900 rounded bg-blue-950/30 cursor-pointer"
+                      title="Sinkronkan kategori ini saja (melanjutkan nomor tertinggi yang sudah ada di event ini)"
+                    >
+                      Kategori Ini Saja
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handleClearJuara}
+                      className="text-[10px] text-red-400 hover:text-red-300 underline font-bold px-2 py-0.5 border border-red-900 rounded bg-red-950/30 cursor-pointer"
+                    >
+                      Reset Juara
+                    </button>
+                  </>
+                )}
+              </div>
             </div>
             <select
               value={selectedCatId}

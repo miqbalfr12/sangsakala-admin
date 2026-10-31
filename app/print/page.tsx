@@ -156,13 +156,13 @@ export default function PrintCenterPage() {
     }
   }, [selectedCatId, selectedTahap, docType, selectedAduanRound]);
 
-  const handleSyncCert = async () => {
-    if (
-      !confirm(
-        "Yakin ingin mensinkronkan semua Nomor Sertifikat ke Database? Proses ini memakan waktu beberapa detik.",
-      )
-    )
-      return;
+  const handleSyncCert = async (syncAllEvent = false) => {
+    const confirmMsg = syncAllEvent
+      ? "Yakin ingin mensinkronkan Nomor Surat untuk SELURUH KATEGORI di event ini secara urut dan berkelanjutan (001 s/d selesai)? Proses ini memakan waktu beberapa detik."
+      : "Yakin ingin mensinkronkan Nomor Surat untuk kategori ini ke Database? Nomor akan otomatis melanjutkan dari nomor urut tertinggi di event ini.";
+    
+    if (!confirm(confirmMsg)) return;
+
     try {
       const activeEventId =
         categories.find((c: any) => c.id === selectedCatId)?.eventId ||
@@ -171,11 +171,14 @@ export default function PrintCenterPage() {
         method: "POST",
         body: JSON.stringify({
           eventId: activeEventId,
-          categoryId: selectedCatId || undefined,
+          categoryId: syncAllEvent ? undefined : (selectedCatId || undefined),
         }),
       });
       if (data.success) {
         alert(`Berhasil mensinkronkan ${data.totalSynced} Sertifikat!`);
+        if (selectedCatId) {
+          loadSlots(selectedCatId, selectedTahap, docType);
+        }
       } else {
         alert("Gagal: " + data.message);
       }
