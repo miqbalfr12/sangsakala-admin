@@ -39,6 +39,7 @@ export default function ViewerHeaderSettingsCard() {
   const [sponsors, setSponsors] = useState<SponsorItem[]>([]);
   const [newSponsorName, setNewSponsorName] = useState("");
   const [newSponsorUrl, setNewSponsorUrl] = useState("");
+  const [eventSlug, setEventSlug] = useState("");
 
   const loadConfig = async () => {
     setLoading(true);
@@ -49,6 +50,9 @@ export default function ViewerHeaderSettingsCard() {
         setCustomBadgeText(res.viewerHeader?.customBadgeText || "STANDAR RESMI FESPATI");
         setLogos(res.viewerHeader?.logos || []);
         setSponsors(res.sponsors || []);
+        if (res.event?.slug) {
+          setEventSlug(res.event.slug);
+        }
       }
     } catch (err: any) {
       toast.error("Gagal memuat konfigurasi header score-viewer");
@@ -60,6 +64,27 @@ export default function ViewerHeaderSettingsCard() {
   useEffect(() => {
     loadConfig();
   }, []);
+
+  /**
+   * Helper untuk resolusi gambar preview di Admin:
+   * 1. Jika sudah absolut http/https: langsung tampilkan.
+   * 2. Jika /uploads/... : arahkan ke https://api.sangsakala.com/uploads/...
+   * 3. Jika path relatif score-viewer (/kormi.png, /sponsor/...): arahkan ke domain score-viewer event terkait.
+   */
+  const resolveAdminPreviewUrl = (url: string | undefined): string => {
+    if (!url || !url.trim()) return "";
+    const clean = url.trim();
+    if (clean.startsWith("http://") || clean.startsWith("https://")) {
+      return clean;
+    }
+    if (clean.startsWith("/uploads/")) {
+      return `https://api.sangsakala.com${clean}`;
+    }
+    const currentViewerDomain = eventSlug
+      ? `https://${eventSlug}.sangsakala.com`
+      : "https://indonesia-horsebow-competition-2026.sangsakala.com";
+    return `${currentViewerDomain}${clean.startsWith("/") ? "" : "/"}${clean}`;
+  };
 
   const handleSave = async () => {
     setSaving(true);
@@ -119,9 +144,10 @@ export default function ViewerHeaderSettingsCard() {
             folder: "logos",
           }),
         });
-        if (res.success) {
-          handleUpdateLogo(idx, "url", res.url);
-          toast.success("Logo berhasil diunggah!");
+        if (res.success && res.url) {
+          const fullUrl = res.url.startsWith("http") ? res.url : `https://api.sangsakala.com${res.url}`;
+          handleUpdateLogo(idx, "url", fullUrl);
+          toast.success("Logo berhasil diunggah ke cloud storage!");
         } else {
           toast.error(res.message || "Gagal mengunggah logo");
         }
@@ -166,12 +192,13 @@ export default function ViewerHeaderSettingsCard() {
             folder: "sponsors",
           }),
         });
-        if (res.success) {
-          setNewSponsorUrl(res.url);
+        if (res.success && res.url) {
+          const fullUrl = res.url.startsWith("http") ? res.url : `https://api.sangsakala.com${res.url}`;
+          setNewSponsorUrl(fullUrl);
           if (!newSponsorName) {
             setNewSponsorName(file.name.replace(/\.[^/.]+$/, ""));
           }
-          toast.success("File logo sponsor terunggah!");
+          toast.success("File logo sponsor berhasil diunggah!");
         } else {
           toast.error(res.message || "Gagal mengunggah");
         }
@@ -284,65 +311,73 @@ export default function ViewerHeaderSettingsCard() {
               Belum ada logo terkonfigurasi. Klik Tambah Logo untuk memasukkan logo turnamen.
             </div>
           ) : (
-            logos.map((logo, idx) => (
-              <div
-                key={idx}
-                className="bg-slate-950 border border-slate-800/80 rounded-xl p-3.5 flex flex-col sm:flex-row items-center gap-3"
-              >
-                {/* Preview Thumbnail */}
-                <div className="w-16 h-12 rounded-lg bg-slate-900 border border-slate-800 flex items-center justify-center shrink-0 p-1">
-                  {logo.url ? (
-                    <img src={logo.url} alt={logo.alt || "Logo"} className="max-h-full max-w-full object-contain" />
-                  ) : (
-                    <ImageIcon className="w-5 h-5 text-slate-600" />
-                  )}
-                </div>
+            logos.map((logo, idx) => {
+              const previewSrc = resolveAdminPreviewUrl(logo.url);
+              return (
+                <div
+                  key={idx}
+                  className="bg-slate-950 border border-slate-800/80 rounded-xl p-3.5 flex flex-col sm:flex-row items-center gap-3"
+                >
+                  {/* Preview Thumbnail */}
+                  <div className="w-16 h-12 rounded-lg bg-slate-900 border border-slate-800 flex items-center justify-center shrink-0 p-1">
+                    {previewSrc ? (
+                      <img
+                        src={previewSrc}
+                        alt={logo.alt || "Logo"}
+                        className="max-h-full max-w-full object-contain filter contrast-105"
+                      />
+                    ) : (
+                      <ImageIcon className="w-5 h-5 text-slate-600" />
+                    )}
+                  </div>
 
-                {/* Input Fields */}
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 flex-1 w-full text-xs">
-                  <input
-                    type="text"
-                    value={logo.alt || ""}
-                    onChange={(e) => handleUpdateLogo(idx, "alt", e.target.value)}
-                    placeholder="Label / Alt (misal: Logo KORMI)"
-                    className="bg-slate-900 border border-slate-700 text-white rounded-lg px-2.5 py-1.5 focus:outline-none focus:ring-1 focus:ring-cyan-500"
-                  />
-                  <input
-                    type="text"
-                    value={logo.url}
-                    onChange={(e) => handleUpdateLogo(idx, "url", e.target.value)}
-                    placeholder="URL Logo Default (Terang/Natural)"
-                    className="bg-slate-900 border border-slate-700 text-white rounded-lg px-2.5 py-1.5 focus:outline-none focus:ring-1 focus:ring-cyan-500 font-mono text-[11px]"
-                  />
-                  <input
-                    type="text"
-                    value={logo.darkUrl || ""}
-                    onChange={(e) => handleUpdateLogo(idx, "darkUrl", e.target.value)}
-                    placeholder="Opsional: URL Khusus Mode Gelap"
-                    className="bg-slate-900 border border-slate-700 text-white rounded-lg px-2.5 py-1.5 focus:outline-none focus:ring-1 focus:ring-cyan-500 font-mono text-[11px]"
-                  />
-                </div>
-
-                {/* Upload & Delete Actions */}
-                <div className="flex items-center gap-1.5 shrink-0">
-                  <label className="p-2 bg-slate-800 hover:bg-slate-700 text-slate-300 rounded-lg cursor-pointer transition-all">
-                    <Upload className={`w-3.5 h-3.5 ${uploadingLogo === idx ? "animate-spin" : ""}`} />
+                  {/* Input Fields */}
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 flex-1 w-full text-xs">
                     <input
-                      type="file"
-                      accept="image/*"
-                      className="hidden"
-                      onChange={(e) => handleUploadLogoFile(idx, e)}
+                      type="text"
+                      value={logo.alt || ""}
+                      onChange={(e) => handleUpdateLogo(idx, "alt", e.target.value)}
+                      placeholder="Label / Alt (misal: Logo KORMI)"
+                      className="bg-slate-900 border border-slate-700 text-white rounded-lg px-2.5 py-1.5 focus:outline-none focus:ring-1 focus:ring-cyan-500"
                     />
-                  </label>
-                  <button
-                    onClick={() => handleRemoveLogo(idx)}
-                    className="p-2 bg-red-950/40 hover:bg-red-900 text-red-400 hover:text-white rounded-lg transition-all cursor-pointer"
-                  >
-                    <Trash2 className="w-3.5 h-3.5" />
-                  </button>
+                    <input
+                      type="text"
+                      value={logo.url}
+                      onChange={(e) => handleUpdateLogo(idx, "url", e.target.value)}
+                      placeholder="URL Logo Default (Terang/Natural)"
+                      className="bg-slate-900 border border-slate-700 text-white rounded-lg px-2.5 py-1.5 focus:outline-none focus:ring-1 focus:ring-cyan-500 font-mono text-[11px]"
+                    />
+                    <input
+                      type="text"
+                      value={logo.darkUrl || ""}
+                      onChange={(e) => handleUpdateLogo(idx, "darkUrl", e.target.value)}
+                      placeholder="Opsional: URL Khusus Mode Gelap"
+                      className="bg-slate-900 border border-slate-700 text-white rounded-lg px-2.5 py-1.5 focus:outline-none focus:ring-1 focus:ring-cyan-500 font-mono text-[11px]"
+                    />
+                  </div>
+
+                  {/* Upload & Delete Actions */}
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    <label className="p-2 bg-slate-800 hover:bg-slate-700 text-slate-300 rounded-lg cursor-pointer transition-all" title="Unggah file logo baru">
+                      <Upload className={`w-3.5 h-3.5 ${uploadingLogo === idx ? "animate-spin" : ""}`} />
+                      <input
+                        type="file"
+                        accept="image/*"
+                        className="hidden"
+                        onChange={(e) => handleUploadLogoFile(idx, e)}
+                      />
+                    </label>
+                    <button
+                      onClick={() => handleRemoveLogo(idx)}
+                      className="p-2 bg-red-950/40 hover:bg-red-900 text-red-400 hover:text-white rounded-lg transition-all cursor-pointer"
+                      title="Hapus logo ini"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
                 </div>
-              </div>
-            ))
+              );
+            })
           )}
         </div>
       </div>
@@ -393,24 +428,31 @@ export default function ViewerHeaderSettingsCard() {
 
         {/* Grid Sponsor */}
         <div className="grid grid-cols-2 sm:grid-cols-4 md:grid-cols-6 gap-2.5 pt-1">
-          {sponsors.map((s, idx) => (
-            <div
-              key={idx}
-              className="group relative bg-slate-950 border border-slate-800 rounded-xl p-2.5 flex flex-col items-center justify-center gap-1 text-center"
-            >
-              <div className="w-full h-12 flex items-center justify-center">
-                <img src={s.logoUrl} alt={s.name || "Sponsor"} className="max-h-full max-w-full object-contain" />
-              </div>
-              <span className="text-[10px] text-slate-400 truncate w-full">{s.name || `Sponsor ${idx + 1}`}</span>
-              <button
-                onClick={() => handleRemoveSponsor(idx)}
-                className="absolute top-1 right-1 p-1 bg-red-950/80 hover:bg-red-800 text-red-200 rounded-md opacity-0 group-hover:opacity-100 transition-opacity cursor-pointer"
-                title="Hapus sponsor"
+          {sponsors.map((s, idx) => {
+            const previewSrc = resolveAdminPreviewUrl(s.logoUrl);
+            return (
+              <div
+                key={idx}
+                className="group relative bg-slate-950 border border-slate-800 rounded-xl p-2.5 flex flex-col items-center justify-center gap-1 text-center"
               >
-                <Trash2 className="w-3 h-3" />
-              </button>
-            </div>
-          ))}
+                <div className="w-full h-12 flex items-center justify-center">
+                  <img
+                    src={previewSrc}
+                    alt={s.name || "Sponsor"}
+                    className="max-h-full max-w-full object-contain filter contrast-105"
+                  />
+                </div>
+                <span className="text-[10px] text-slate-400 truncate w-full">{s.name || `Sponsor ${idx + 1}`}</span>
+                <button
+                  onClick={() => handleRemoveSponsor(idx)}
+                  className="absolute top-1 right-1 p-1 bg-red-950/80 hover:bg-red-800 text-red-200 rounded-md opacity-0 group-hover:opacity-100 transition-opacity cursor-pointer"
+                  title="Hapus sponsor"
+                >
+                  <Trash2 className="w-3 h-3" />
+                </button>
+              </div>
+            );
+          })}
         </div>
       </div>
     </div>
