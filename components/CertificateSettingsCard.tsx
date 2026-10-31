@@ -24,6 +24,8 @@ interface CertificateConfig {
   bgCert: string;
   qrLogoUrl: string;
   eventTitle?: string;
+  eventDate?: string;
+  eventLocation?: string;
   eventDateLocation?: string;
   signerPelaksana: {
     name: string;
@@ -66,7 +68,9 @@ export default function CertificateSettingsCard({ activeEventSlug, eventName }: 
     bgCert: "",
     qrLogoUrl: isSelekcab ? "/logo-fespati-garut.png" : "/logo-ihc.png",
     eventTitle: isSelekcab ? "SCORING DAY & SELEKCAB FESPATI GARUT 2026" : "INDONESIA HORSEBOW COMPETITION 2026",
-    eventDateLocation: isSelekcab ? "yang diselenggarakan pada tanggal 17 Oktober 2026 di Kabupaten Garut" : "yang diselenggarakan pada tanggal 19 September 2026 di Stadion Sepakbola Jayaraga, Kabupaten Garut",
+    eventDate: isSelekcab ? "17 Oktober 2026" : "19 September 2026",
+    eventLocation: isSelekcab ? "Lapangan Panahan Fespati Garut SOR Raa Adiwijaya, Kabupaten Garut" : "Stadion Sepakbola Jayaraga, Kabupaten Garut",
+    eventDateLocation: isSelekcab ? "yang diselenggarakan pada tanggal 17 Oktober 2026 di Lapangan Panahan Fespati Garut SOR Raa Adiwijaya, Kabupaten Garut" : "yang diselenggarakan pada tanggal 19 September 2026 di Stadion Sepakbola Jayaraga, Kabupaten Garut",
     signerPelaksana: {
       name: isSelekcab ? "" : "LIA NURLAELA",
       title: "Ketua Pelaksana",
@@ -494,17 +498,33 @@ export default function CertificateSettingsCard({ activeEventSlug, eventName }: 
 
           <div>
             <label className="text-xs font-semibold text-slate-300 block mb-1">
-              Sub-teks Tempat & Waktu Penyelenggaraan
+              Tanggal Pelaksanaan Kejuaraan
             </label>
             <input
               type="text"
-              value={config.eventDateLocation || ""}
-              onChange={(e) => setConfig({ ...config, eventDateLocation: e.target.value })}
-              placeholder="yang diselenggarakan pada tanggal 19 September 2026 di Stadion..."
+              value={config.eventDate || ""}
+              onChange={(e) => setConfig({ ...config, eventDate: e.target.value })}
+              placeholder="15 Agustus 2026"
               className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3.5 py-2.5 text-xs text-white focus:border-red-500 focus:outline-none"
             />
             <span className="text-[10px] text-slate-500 mt-1 block">
-              Teks italic keterangan tempat dan tanggal kejuaraan.
+              Diformat otomatis: yang diselenggarakan pada tanggal [Tanggal]
+            </span>
+          </div>
+
+          <div>
+            <label className="text-xs font-semibold text-slate-300 block mb-1">
+              Tempat / Lokasi Kejuaraan
+            </label>
+            <input
+              type="text"
+              value={config.eventLocation || ""}
+              onChange={(e) => setConfig({ ...config, eventLocation: e.target.value })}
+              placeholder="Lapangan Panahan Fespati Garut SOR Raa Adiwijaya, Kabupaten Garut"
+              className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3.5 py-2.5 text-xs text-white focus:border-red-500 focus:outline-none"
+            />
+            <span className="text-[10px] text-slate-500 mt-1 block">
+              Diformat otomatis: di [Tempat/Lokasi] (Baris ke-2)
             </span>
           </div>
         </div>

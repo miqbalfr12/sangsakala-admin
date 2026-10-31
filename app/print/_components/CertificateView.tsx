@@ -60,7 +60,13 @@ export function CertificateView({
           const bgCert = certificateConfig?.bgCert || "/bg-sertifikat-ihc-01.png";
           const eventTitle =
             certificateConfig?.eventTitle || "INDONESIA HORSEBOW COMPETITION 2026";
-          const eventDateLocation = certificateConfig?.eventDateLocation || (
+          const eventDateLocation = certificateConfig?.eventDate && certificateConfig?.eventLocation ? (
+            <>
+              yang diselenggarakan pada tanggal {certificateConfig.eventDate}
+              <br />
+              di {certificateConfig.eventLocation}
+            </>
+          ) : certificateConfig?.eventDateLocation || (
             <>
               yang diselenggarakan pada tanggal 19 September 2026
               <br />
