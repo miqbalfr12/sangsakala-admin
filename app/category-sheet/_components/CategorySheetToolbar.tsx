@@ -8,6 +8,8 @@ import {
   RefreshCw,
   ArrowUpDown,
   Filter,
+  Plus,
+  Edit2,
 } from "lucide-react";
 
 interface Props {
@@ -34,6 +36,8 @@ interface Props {
   filteredCount: number;
   lunasCount: number;
   hadirCount: number;
+  onAddCategory?: () => void;
+  onEditCategory?: () => void;
 }
 
 export function CategorySheetToolbar({
@@ -58,6 +62,8 @@ export function CategorySheetToolbar({
   filteredCount,
   lunasCount,
   hadirCount,
+  onAddCategory,
+  onEditCategory,
 }: Props) {
   return (
     <div className="space-y-4 print:hidden">
@@ -145,8 +151,8 @@ export function CategorySheetToolbar({
       </div>
 
       {/* Category Tabs (Google Sheets Tabs Style) */}
-      <div className="bg-slate-900 border border-slate-800 rounded-xl p-2">
-        <div className="flex gap-1.5 overflow-x-auto pb-1 scrollbar-thin">
+      <div className="bg-slate-900 border border-slate-800 rounded-xl p-2 flex items-center justify-between gap-2">
+        <div className="flex gap-1.5 overflow-x-auto pb-1 scrollbar-thin flex-1">
           {categories.map((c) => {
             const isSelected = selectedCatId === c.id;
             const isOfficial = c.isOfficial || c.slug === "official";
@@ -172,6 +178,33 @@ export function CategorySheetToolbar({
               </button>
             );
           })}
+        </div>
+
+        {/* Buttons: Edit Current Category & Add Category */}
+        <div className="flex items-center gap-1.5 pl-2 border-l border-slate-800 shrink-0">
+          {onEditCategory && selectedCatId && (
+            <button
+              type="button"
+              onClick={onEditCategory}
+              className="flex items-center gap-1 px-2.5 py-1.5 bg-slate-800 hover:bg-slate-700 active:scale-95 text-slate-200 rounded-lg text-xs font-semibold border border-slate-700 transition-colors shadow-sm"
+              title="Edit Nama, Biaya Pendaftaran, atau Pengaturan Kategori Ini"
+            >
+              <Edit2 className="w-3.5 h-3.5 text-amber-400" />
+              <span className="hidden sm:inline">Edit Kategori</span>
+            </button>
+          )}
+
+          {onAddCategory && (
+            <button
+              type="button"
+              onClick={onAddCategory}
+              className="flex items-center gap-1 px-2.5 py-1.5 bg-emerald-700/80 hover:bg-emerald-600 active:scale-95 text-white rounded-lg text-xs font-semibold border border-emerald-600/50 transition-colors shadow-sm"
+              title="Tambah Kategori Baru ke Database"
+            >
+              <Plus className="w-3.5 h-3.5" />
+              <span className="hidden sm:inline">Tambah Kategori</span>
+            </button>
+          )}
         </div>
       </div>
 

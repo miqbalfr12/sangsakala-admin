@@ -38,6 +38,7 @@ import { sortCategoriesCanonical } from "@/lib/categoryOrder";
 import BroadcastConfirmModal from "@/components/BroadcastConfirmModal";
 import CertificateSettingsCard from "@/components/CertificateSettingsCard";
 import ViewerHeaderSettingsCard from "@/components/ViewerHeaderSettingsCard";
+import EventWebSettingsCard from "@/components/EventWebSettingsCard";
 
 interface StageCategory {
   id: string;
@@ -635,6 +636,21 @@ export default function SettingsPage() {
                   </p>
                 </div>
               </div>
+            </div>
+          );
+        })()}
+
+        {/* Konfigurasi Publikasi Website (Deskripsi, Deadline, Manual Transfer, THB, WAG, Kontak) */}
+        {(() => {
+          const currentEv = eventsList.find((e) => e.slug === activeEventSlug);
+          if (!currentEv) return null;
+          return (
+            <div className="mt-4 pt-4 border-t border-slate-800">
+              <EventWebSettingsCard
+                activeEventSlug={activeEventSlug}
+                eventId={currentEv.id}
+                eventName={currentEv.name}
+              />
             </div>
           );
         })()}

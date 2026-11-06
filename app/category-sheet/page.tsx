@@ -11,6 +11,7 @@ import { CategorySheetToolbar } from "./_components/CategorySheetToolbar";
 import { CategorySheetTable } from "./_components/CategorySheetTable";
 import { ScoreValidationModal } from "./_components/ScoreValidationModal";
 import { AduanValidationModal } from "./_components/AduanValidationModal";
+import CategoryFormModal from "@/components/CategoryFormModal";
 
 export default function CategorySheetPage() {
   const [categories, setCategories] = useState<any[]>([]);
@@ -28,6 +29,10 @@ export default function CategorySheetPage() {
 
   // State Modal Validasi Skor Babak Aduan 1v1
   const [selectedAduanModal, setSelectedAduanModal] = useState<AduanModalState | null>(null);
+
+  // State Modal Tambah/Edit Kategori
+  const [categoryModalOpen, setCategoryModalOpen] = useState(false);
+  const [categoryModalData, setCategoryModalData] = useState<any | null>(null);
 
   const selectedCatIdRef = useRef(selectedCatId);
   useEffect(() => {
@@ -313,6 +318,16 @@ export default function CategorySheetPage() {
         filteredCount={filteredRows.length}
         lunasCount={lunasCount}
         hadirCount={hadirCount}
+        onAddCategory={() => {
+          setCategoryModalData(null);
+          setCategoryModalOpen(true);
+        }}
+        onEditCategory={() => {
+          if (activeCategory) {
+            setCategoryModalData(activeCategory);
+            setCategoryModalOpen(true);
+          }
+        }}
       />
 
       {/* Main Spreadsheet Table */}
@@ -355,6 +370,22 @@ export default function CategorySheetPage() {
           }}
         />
       )}
+
+      {/* Modal Tambah / Edit Kategori */}
+      <CategoryFormModal
+        isOpen={categoryModalOpen}
+        category={categoryModalData}
+        onClose={() => {
+          setCategoryModalOpen(false);
+          setCategoryModalData(null);
+        }}
+        onSuccess={async () => {
+          await loadCategories();
+          if (selectedCatId) {
+            await loadSheetData(selectedCatId, true);
+          }
+        }}
+      />
     </div>
   );
 }
