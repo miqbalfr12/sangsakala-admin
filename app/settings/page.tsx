@@ -69,6 +69,10 @@ export default function SettingsPage() {
   const [loadingEvents, setLoadingEvents] = useState(true);
   const [switchingEvent, setSwitchingEvent] = useState(false);
   const [eventConfigForm, setEventConfigForm] = useState({
+    status: "published",
+    isLocked: false,
+    lockMessage: "",
+    lockBypassKey: "",
     ktaRequirement: "NOT_REQUIRED",
     paymentMethod: "MANUAL",
     evaluationTagLabel: "",
@@ -276,7 +280,12 @@ export default function SettingsPage() {
   useEffect(() => {
     const current = eventsList.find((e) => e.slug === activeEventSlug);
     if (current) {
+      const lock = current.config?.lock || {};
       setEventConfigForm({
+        status: current.status || "published",
+        isLocked: current.status === "draft" || Boolean(lock.isLocked),
+        lockMessage: lock.message || "",
+        lockBypassKey: lock.bypassKey || `${current.slug}-preview`,
         ktaRequirement: current.ktaRequirement || "NOT_REQUIRED",
         paymentMethod: current.paymentMethod || "MANUAL",
         evaluationTagLabel: current.evaluationTagLabel || "",
@@ -288,19 +297,27 @@ export default function SettingsPage() {
     const current = eventsList.find((e) => e.slug === activeEventSlug);
     if (!current) return;
     setSavingEventConfig(true);
-    const toastId = toast.loading("Menyimpan konfigurasi KTA & Pembayaran...");
+    const toastId = toast.loading("Menyimpan konfigurasi event & status lock...");
     try {
+      const payload = {
+        status: eventConfigForm.isLocked ? "draft" : eventConfigForm.status,
+        ktaRequirement: eventConfigForm.ktaRequirement,
+        paymentMethod: eventConfigForm.paymentMethod,
+        evaluationTagLabel: eventConfigForm.evaluationTagLabel,
+        lock: {
+          isLocked: eventConfigForm.isLocked,
+          message: eventConfigForm.lockMessage,
+          bypassKey: eventConfigForm.lockBypassKey,
+        },
+      };
+
       const res = await fetchApi(`/admin/events/${current.id}`, {
         method: "PATCH",
-        body: JSON.stringify(eventConfigForm),
+        body: JSON.stringify(payload),
       });
       if (res.success) {
         toast.success(res.message || "Konfigurasi event berhasil disimpan!", { id: toastId });
-        setEventsList((prev) =>
-          prev.map((e) =>
-            e.id === current.id ? { ...e, ...eventConfigForm } : e
-          )
-        );
+        await loadEvents();
       } else {
         toast.error(res.message || "Gagal menyimpan konfigurasi", { id: toastId });
       }
@@ -568,6 +585,93 @@ export default function SettingsPage() {
                   <Save className="w-3.5 h-3.5" />
                   {savingEventConfig ? "Menyimpan..." : "Simpan Perubahan"}
                 </button>
+              </div>
+
+              {/* Kontrol Kunci & Proteksi Draft Event */}
+              <div className="bg-slate-950/70 border border-amber-500/30 rounded-xl p-3.5 space-y-3">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-2 border-b border-slate-800">
+                  <div className="flex items-center gap-2">
+                    {eventConfigForm.isLocked ? (
+                      <Lock className="w-4 h-4 text-amber-400 animate-pulse" />
+                    ) : (
+                      <Unlock className="w-4 h-4 text-emerald-400" />
+                    )}
+                    <span className="text-xs font-bold text-white uppercase tracking-wider">
+                      Status Akses Publik: {eventConfigForm.isLocked ? (
+                        <span className="text-amber-400">TERKUNCI (MODE DRAFT)</span>
+                      ) : (
+                        <span className="text-emerald-400">TERBUKA (PUBLISHED)</span>
+                      )}
+                    </span>
+                  </div>
+                  <label className="relative inline-flex items-center cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={eventConfigForm.isLocked}
+                      onChange={(e) =>
+                        setEventConfigForm((prev) => ({
+                          ...prev,
+                          isLocked: e.target.checked,
+                          status: e.target.checked ? "draft" : "published",
+                        }))
+                      }
+                      className="sr-only peer"
+                    />
+                    <div className="w-9 h-5 bg-slate-800 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-amber-600"></div>
+                    <span className="ml-2 text-xs font-semibold text-slate-300">
+                      {eventConfigForm.isLocked ? "Kunci Event (Draft)" : "Buka Publik"}
+                    </span>
+                  </label>
+                </div>
+
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
+                  <div>
+                    <label className="text-[11px] font-bold text-slate-400 uppercase tracking-wider block mb-1">
+                      Bypass Access Token (Via Parameter URL ?bypass=TOKEN)
+                    </label>
+                    <div className="flex items-center gap-2">
+                      <input
+                        type="text"
+                        value={eventConfigForm.lockBypassKey}
+                        onChange={(e) =>
+                          setEventConfigForm((prev) => ({ ...prev, lockBypassKey: e.target.value }))
+                        }
+                        placeholder="Contoh: formasprov2026-preview"
+                        className="w-full bg-slate-900 border border-slate-700 text-white text-xs rounded-lg px-2.5 py-2 focus:ring-1 focus:ring-amber-500 font-mono"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const url = `https://${currentEv.slug}.sangsakala.com/?bypass=${eventConfigForm.lockBypassKey}`;
+                          navigator.clipboard.writeText(url);
+                          toast.success("Tautan bypass berhasil disalin ke clipboard!");
+                        }}
+                        className="px-2.5 py-2 bg-slate-800 hover:bg-slate-700 text-slate-300 rounded-lg text-xs font-mono shrink-0"
+                        title="Salin Tautan Bypass Preview"
+                      >
+                        Salin URL
+                      </button>
+                    </div>
+                    <p className="text-[10px] text-slate-500 mt-1 font-mono">
+                      https://{currentEv.slug}.sangsakala.com/?bypass={eventConfigForm.lockBypassKey}
+                    </p>
+                  </div>
+
+                  <div>
+                    <label className="text-[11px] font-bold text-slate-400 uppercase tracking-wider block mb-1">
+                      Keterangan Layar Kunci (Ditampilkan saat diakses publik)
+                    </label>
+                    <textarea
+                      rows={2}
+                      value={eventConfigForm.lockMessage}
+                      onChange={(e) =>
+                        setEventConfigForm((prev) => ({ ...prev, lockMessage: e.target.value }))
+                      }
+                      placeholder="Pesan keterangan ketika pengunjung membuka event..."
+                      className="w-full bg-slate-900 border border-slate-700 text-white text-xs rounded-lg px-2.5 py-1.5 focus:ring-1 focus:ring-amber-500 resize-none"
+                    />
+                  </div>
+                </div>
               </div>
 
               <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
