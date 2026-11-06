@@ -16,6 +16,9 @@ import {
   Plus,
   Trash2,
   Calendar,
+  Upload,
+  RefreshCw,
+  Image as ImageIcon,
 } from "lucide-react";
 import { toast } from "sonner";
 
@@ -28,8 +31,12 @@ interface Props {
 export default function EventWebSettingsCard({ activeEventSlug, eventId, eventName }: Props) {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [revalidating, setRevalidating] = useState(false);
+  const [uploadingPoster, setUploadingPoster] = useState(false);
+  const [uploadingThb, setUploadingThb] = useState(false);
 
   const [description, setDescription] = useState("");
+  const [imageUrl, setImageUrl] = useState("");
   const [apresiasiJuara, setApresiasiJuara] = useState("");
   const [thbUrl, setThbUrl] = useState("");
   const [wagUrl, setWagUrl] = useState("");
@@ -58,6 +65,7 @@ export default function EventWebSettingsCard({ activeEventSlug, eventId, eventNa
       if (res.success && res.event) {
         const ev = res.event;
         setDescription(ev.description || "");
+        setImageUrl(ev.imageUrl || "");
         setApresiasiJuara(ev.apresiasiJuara || "");
         setThbUrl(ev.thbUrl || "");
         setWagUrl(ev.wagUrl || "");
@@ -95,6 +103,7 @@ export default function EventWebSettingsCard({ activeEventSlug, eventId, eventNa
           description,
           web: {
             description,
+            imageUrl,
             apresiasiJuara,
             thbUrl,
             wagUrl,
@@ -127,6 +136,83 @@ export default function EventWebSettingsCard({ activeEventSlug, eventId, eventNa
       setSaving(false);
     }
   };
+
+  const handleFileUpload = (type: "poster" | "pdf", e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    if (type === "poster") {
+      if (!file.type.startsWith("image/")) {
+        toast.error("Format poster harus berupa gambar (JPG, PNG, atau WEBP)");
+        return;
+      }
+      setUploadingPoster(true);
+    } else {
+      if (file.type !== "application/pdf" && !file.name.toLowerCase().endsWith(".pdf")) {
+        toast.error("Berkas Technical Handbook harus berupa dokumen PDF");
+        return;
+      }
+      setUploadingThb(true);
+    }
+
+    const reader = new FileReader();
+    reader.onload = async () => {
+      try {
+        const base64Data = reader.result as string;
+        const res = await fetchApi("/admin/events-upload", {
+          method: "POST",
+          body: JSON.stringify({
+            fileBase64: base64Data,
+            fileName: file.name,
+            type: type === "pdf" ? "pdf" : "image",
+          }),
+        });
+
+        if (res.success && res.url) {
+          if (type === "poster") {
+            setImageUrl(res.url);
+            toast.success("Poster berhasil diunggah! Jangan lupa klik 'Simpan Pengaturan Web'");
+          } else {
+            setThbUrl(res.url);
+            toast.success("Dokumen THB PDF berhasil diunggah! Jangan lupa klik 'Simpan Pengaturan Web'");
+          }
+        } else {
+          toast.error(res.message || "Gagal mengunggah berkas");
+        }
+      } catch (err: any) {
+        toast.error("Terjadi kesalahan saat mengunggah berkas");
+      } finally {
+        if (type === "poster") setUploadingPoster(false);
+        else setUploadingThb(false);
+      }
+    };
+    reader.onerror = () => {
+      toast.error("Gagal membaca file lokal");
+      if (type === "poster") setUploadingPoster(false);
+      else setUploadingThb(false);
+    };
+    reader.readAsDataURL(file);
+  };
+
+  const handleManualRevalidate = async () => {
+    setRevalidating(true);
+    try {
+      const res = await fetchApi("/admin/revalidate-web", {
+        method: "POST",
+        body: JSON.stringify({ tag: "events" }),
+      });
+      if (res.success) {
+        toast.success(res.message || "Cache website sangsakala.com berhasil di-refresh!");
+      } else {
+        toast.error(res.message || "Gagal memicu sinkronisasi website");
+      }
+    } catch (err: any) {
+      toast.error("Terjadi kesalahan jaringan saat memicu revalidasi");
+    } finally {
+      setRevalidating(false);
+    }
+  };
+
 
   const handleAddContact = () => {
     setContacts([...contacts, { name: "", phone: "" }]);
@@ -170,19 +256,79 @@ export default function EventWebSettingsCard({ activeEventSlug, eventId, eventNa
           </div>
         </div>
 
-        <button
-          onClick={handleSave}
-          disabled={saving}
-          className="flex items-center gap-2 bg-indigo-600 hover:bg-indigo-500 text-white font-bold px-5 py-2.5 rounded-xl text-xs transition-all shadow-lg shadow-indigo-600/20 disabled:opacity-50 cursor-pointer"
-        >
-          <Save className={`w-4 h-4 ${saving ? "animate-spin" : ""}`} />
-          <span>{saving ? "Menyimpan..." : "Simpan Pengaturan Web"}</span>
-        </button>
+        <div className="flex items-center gap-2">
+          <button
+            onClick={handleManualRevalidate}
+            disabled={revalidating}
+            className="flex items-center gap-1.5 bg-slate-800 hover:bg-slate-700 text-indigo-300 border border-indigo-500/30 font-bold px-3.5 py-2.5 rounded-xl text-xs transition-all disabled:opacity-50 cursor-pointer"
+            title="Segarkan cache publikasi website sangsakala.com seketika"
+          >
+            <RefreshCw className={`w-3.5 h-3.5 ${revalidating ? "animate-spin text-indigo-400" : ""}`} />
+            <span>{revalidating ? "Menyinkronkan..." : "Sinkronkan Website"}</span>
+          </button>
+
+          <button
+            onClick={handleSave}
+            disabled={saving}
+            className="flex items-center gap-2 bg-indigo-600 hover:bg-indigo-500 text-white font-bold px-5 py-2.5 rounded-xl text-xs transition-all shadow-lg shadow-indigo-600/20 disabled:opacity-50 cursor-pointer"
+          >
+            <Save className={`w-4 h-4 ${saving ? "animate-spin" : ""}`} />
+            <span>{saving ? "Menyimpan..." : "Simpan Pengaturan Web"}</span>
+          </button>
+        </div>
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 text-xs">
         {/* Kolom 1: Informasi Event & Registrasi */}
         <div className="space-y-4">
+          {/* Setting Poster Event */}
+          <div className="bg-slate-950 border border-slate-800 rounded-xl p-4 space-y-3">
+            <div className="flex items-center justify-between">
+              <label className="text-slate-300 font-semibold flex items-center gap-1.5">
+                <ImageIcon className="w-3.5 h-3.5 text-pink-400" />
+                Poster Banner Event (Flyer):
+              </label>
+              <label className="flex items-center gap-1 text-[11px] bg-pink-950/60 hover:bg-pink-900 border border-pink-500/30 text-pink-300 font-semibold px-2.5 py-1 rounded-lg cursor-pointer transition-colors">
+                <Upload className={`w-3 h-3 ${uploadingPoster ? "animate-spin" : ""}`} />
+                <span>{uploadingPoster ? "Mengunggah..." : "Upload Poster"}</span>
+                <input
+                  type="file"
+                  accept="image/jpeg,image/png,image/webp"
+                  className="hidden"
+                  onChange={(e) => handleFileUpload("poster", e)}
+                  disabled={uploadingPoster}
+                />
+              </label>
+            </div>
+
+            <input
+              type="text"
+              value={imageUrl}
+              onChange={(e) => setImageUrl(e.target.value)}
+              placeholder="Contoh: /images/poster.png atau https://.../banner.jpg"
+              className="w-full bg-slate-900 border border-slate-700 text-white rounded-lg px-2.5 py-1.5 focus:outline-none focus:ring-1 focus:ring-pink-500 font-mono text-[11px]"
+            />
+
+            {imageUrl && (
+              <div className="flex items-center gap-3 pt-1">
+                <div className="w-14 h-20 bg-slate-900 border border-slate-700 rounded-lg overflow-hidden shrink-0 flex items-center justify-center">
+                  <img
+                    src={imageUrl.startsWith("http") ? imageUrl : `https://sangsakala.com${imageUrl.startsWith("/") ? "" : "/"}${imageUrl}`}
+                    alt="Preview Poster"
+                    className="w-full h-full object-cover"
+                    onError={(e) => {
+                      (e.target as HTMLElement).style.display = "none";
+                    }}
+                  />
+                </div>
+                <div className="text-[11px] text-slate-400 space-y-0.5">
+                  <span className="text-white font-medium block">Preview Poster Tampil</span>
+                  <p className="line-clamp-2 text-slate-500 font-mono text-[10px] break-all">{imageUrl}</p>
+                </div>
+              </div>
+            )}
+          </div>
+
           <div className="space-y-1.5">
             <label className="text-slate-300 font-semibold">Deskripsi Lengkap Event (Landing Page):</label>
             <textarea
@@ -266,15 +412,42 @@ export default function EventWebSettingsCard({ activeEventSlug, eventId, eventNa
 
         {/* Kolom 2: Tautan Komunikasi, Rekening Bank & Helpdesk */}
         <div className="space-y-4">
-          <div className="space-y-1.5">
-            <label className="text-slate-300 font-semibold">Link Technical Handbook (THB PDF):</label>
+          <div className="bg-slate-950 border border-slate-800 rounded-xl p-4 space-y-2.5">
+            <div className="flex items-center justify-between">
+              <label className="text-slate-300 font-semibold flex items-center gap-1.5">
+                <FileText className="w-3.5 h-3.5 text-amber-400" />
+                Technical Handbook (THB PDF):
+              </label>
+              <label className="flex items-center gap-1 text-[11px] bg-amber-950/60 hover:bg-amber-900 border border-amber-500/30 text-amber-300 font-semibold px-2.5 py-1 rounded-lg cursor-pointer transition-colors">
+                <Upload className={`w-3 h-3 ${uploadingThb ? "animate-spin" : ""}`} />
+                <span>{uploadingThb ? "Mengunggah..." : "Upload PDF"}</span>
+                <input
+                  type="file"
+                  accept="application/pdf,.pdf"
+                  className="hidden"
+                  onChange={(e) => handleFileUpload("pdf", e)}
+                  disabled={uploadingThb}
+                />
+              </label>
+            </div>
+
             <input
               type="text"
               value={thbUrl}
               onChange={(e) => setThbUrl(e.target.value)}
-              placeholder="Contoh: /thb/THB-IHC-2026.pdf atau https://drive.google.com/..."
-              className="w-full bg-slate-950 border border-slate-700 text-white rounded-xl px-3 py-2 focus:outline-none focus:ring-1 focus:ring-indigo-500 font-mono text-[11px]"
+              placeholder="Contoh: /documents/THB-IHC-2026.pdf atau https://..."
+              className="w-full bg-slate-900 border border-slate-700 text-white rounded-lg px-2.5 py-1.5 focus:outline-none focus:ring-1 focus:ring-amber-500 font-mono text-[11px]"
             />
+            {thbUrl && (
+              <a
+                href={thbUrl.startsWith("http") ? thbUrl : `https://sangsakala.com${thbUrl.startsWith("/") ? "" : "/"}${thbUrl}`}
+                target="_blank"
+                rel="noreferrer"
+                className="inline-flex items-center gap-1 text-[11px] text-amber-400 hover:text-amber-300 underline font-mono"
+              >
+                Pratinjau Dokumen PDF
+              </a>
+            )}
           </div>
 
           <div className="space-y-1.5">
